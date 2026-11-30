@@ -44,7 +44,8 @@ export function classifyFont(name: string, family = ""): { font: FontKey; bold: 
  */
 export function letterSpaced(str: string): boolean {
   const t = str.trim().split(/ +/);
-  return t.length >= 4 && t.every((x) => [...x].length === 1);
+  // BUG-1745: a kerned pair can stay together ("S U M M A RY")
+  return t.length >= 4 && t.every((x) => [...x].length <= 2) && t.filter((x) => [...x].length === 1).length >= t.length * 0.75;
 }
 
 export function respace(str: string, shown: string[]): string {
@@ -177,6 +178,7 @@ export function groupRuns(runs: Run[], page: number): Block[] {
     blocks.push(b);
   }
   const minX = Math.min(...blocks.flatMap((b) => b.lines.map((l) => l.x0)));
+  const maxX = Math.max(...blocks.flatMap((b) => b.lines.map((l) => l.x1)));
   return blocks.map((b, i) => {
     const ls = b.lines;
     const x0 = Math.min(...ls.map((l) => l.x0));
@@ -218,6 +220,7 @@ export function groupRuns(runs: Run[], page: number): Block[] {
       rtl,
       starts: ls.flatMap((l) => l.runs.filter((r) => r.str.trim()).map((r) => ({ x: r.ux, y: r.uy }))),
       minX,
+      maxX,
     };
   });
 }
@@ -279,6 +282,7 @@ export function detectBlocks(doc: PdfDoc, n: number): Promise<Block[]> {
       }
     }
     const blocks = groupRuns(runs, n);
+    for (const b of blocks) b.pageW = vp.width; // BUG-1746
     if (blocks.length) {
       const scale = 2;
       const c = await renderPage(doc, n, scale);

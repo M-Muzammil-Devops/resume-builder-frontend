@@ -45,6 +45,15 @@ export function clearToken() {
   if (typeof window === "undefined") return;
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(REFRESH_KEY);
+  // BUG-1731: saved Sign PDF signatures (rb_sigs:<user>) and the "remember" choice leave with the session.
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && (k.startsWith("rb_sigs:") || k === "rb_sigs_on" || k === "rb_sigs_off")) localStorage.removeItem(k);
+    }
+  } catch {
+    /* storage blocked */
+  }
 }
 
 export async function logoutSession() {

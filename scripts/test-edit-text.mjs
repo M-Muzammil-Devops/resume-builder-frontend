@@ -53,6 +53,7 @@ async function blocksOf(file, n = 1) {
     runs.push({ str: it.str, x: tx[4], w: it.width, base: tx[5], asc: Math.max(0.5, Math.min(1.2, Number.isFinite(st.ascent) ? st.ascent : 0.8)) * size, desc: Math.max(0.1, Math.min(0.5, Math.abs(Number.isFinite(st.descent) ? st.descent : -0.2))) * size, size, font: c.font, bold: c.bold || !!(f?.bold || f?.black), italic: c.italic || !!f?.italic, fontName: name, ux: it.transform[4], uy: it.transform[5] });
   }
   const blocks = tb.groupRuns(runs, n);
+  for (const b of blocks) b.pageW = vp.width;
   const img = ppm(file, n, 144);
   for (const b of blocks) Object.assign(b, tb.sampleColors(img, b, img.width / vp.width));
   await doc.loadingTask.destroy();
@@ -321,6 +322,13 @@ async function run(file, label) {
   const vf = await jiti.import(FE + "/src/lib/pdf/edit/verify.ts");
   const leak = vf.leakedOldWords(ur.orig, NEW, inside);
   ok("1721 QA-text-A page 1 is not flattened (no old words left)", leak.length === 0, JSON.stringify({ leak, inside }));
+  // BUG-1746: a replacement wider than the column stays on the page, inside both text margins.
+  const LONG = "QA-" + "اردو متن ٹیسٹ پاکستان زندہ باد ".repeat(5).trim();
+  const r3 = await ops.applyEdits({ name: "a.pdf", bytes: new Uint8Array(readFileSync(src)) }, [{ ...edits[0], text: LONG }], { suffix: "a" });
+  writeFileSync(`${OUT}/qa-text-a-long.pdf`, r3.file.bytes);
+  const w3 = [...execFileSync("pdftotext", ["-bbox", `${OUT}/qa-text-a-long.pdf`, "-"]).toString().matchAll(/xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)"/g)].map((m) => [+m[1], +m[2], +m[3]]).filter(([, y]) => y > ur.y - 6 && y < ur.y + ur.h + 6);
+  const pw = ur.pageW, lo = Math.min(...w3.map((w) => w[0])), hi = Math.max(...w3.map((w) => w[2]));
+  ok("1746 long Urdu replacement stays inside the margins", w3.length > 5 && lo >= 90.1 - 1 && hi <= pw - 90.1 + 1, `x ${lo.toFixed(1)}..${hi.toFixed(1)} page ${pw}`);
   // BUG-1703: Start = right for Urdu; Left moves the line to the box's left edge.
   const tps = await jiti.import(FE + "/src/lib/pdf/edit/types.ts");
   ok("1703 Start is the right side for Urdu, left for English", tps.editAlign({ align: "start", rtl: true }) === "right" && tps.editAlign({ align: "start", rtl: false }) === "left");
@@ -329,6 +337,25 @@ async function run(file, label) {
   const w2 = [...execFileSync("pdftotext", ["-bbox", `${OUT}/qa-text-a-left.pdf`, "-"]).toString().matchAll(/xMin="([\d.]+)" yMin="([\d.]+)"/g)].map((m) => [+m[1], +m[2]]).filter(([, y]) => y > ur.y - 6 && y < ur.y + ur.h + 6);
   ok("1703 alignment-only change is saved (Left)", w2.length > 0 && Math.abs(Math.min(...w2.map(([x]) => x)) - ur.x) < 1.5, JSON.stringify(w2.map(([x]) => Math.round(x))));
   await d.cleanup?.();
+}
+
+// BUG-1740 / 1741 (QA run19): comment appearance streams and custom document properties are scrubbed too.
+{
+  const src = path.join(FE, "tests/fixtures/edit-text/qa-priv-ap.pdf");
+  const bl = await blocksOf(src, 1);
+  const edits = bl.filter((b) => /QA-Priv Salary 7373/.test(b.orig)).map((b) => ({ ...b, id: b.key, text: b.orig.replace("7373", "0000") }));
+  ok("1740 fixture: value detected", edits.length === 1, bl.map((b) => b.orig).join(" | "));
+  const r = await ops.applyEdits({ name: "p.pdf", bytes: new Uint8Array(readFileSync(src)) }, edits, { suffix: "p" });
+  const { PDFDocument, PDFName, PDFDict, PDFArray, PDFString, PDFHexString } = await import(FE + "/node_modules/pdf-lib/cjs/index.js");
+  const d = await PDFDocument.load(r.file.bytes, { updateMetadata: false });
+  const info = d.context.lookup(d.context.trailerInfo.Info);
+  const vals = info.keys().map((k) => [k.decodeText(), info.lookup(k)]).filter(([, v]) => v instanceof PDFString || v instanceof PDFHexString).map(([k, v]) => [k, v.decodeText()]);
+  ok("1741 no document property keeps the old value (custom keys too)", vals.length > 0 && vals.every(([, v]) => !/7373/.test(v)), JSON.stringify(vals));
+  const annots = d.getPages()[0].node.lookup(PDFName.of("Annots"));
+  const list = annots instanceof PDFArray ? annots.asArray().map((x) => d.context.lookup(x)).filter((a) => a instanceof PDFDict && a.lookup(PDFName.of("Subtype")) !== PDFName.of("Widget")) : [];
+  const bad = list.filter((a) => { const c = a.lookup(PDFName.of("Contents")); return (c && /7373/.test(c.decodeText())) || a.has(PDFName.of("AP")) && /7373/.test(String(c?.decodeText?.() ?? "")); });
+  ok("1740 comment text replaced and its old appearance dropped", list.length > 0 && bad.length === 0 && list.every((a) => !a.has(PDFName.of("AP"))), JSON.stringify(list.map((a) => ({ c: a.lookup(PDFName.of("Contents"))?.decodeText?.(), ap: a.has(PDFName.of("AP")) }))));
+  ok("1740 user is told", r.scrubbed.some((x) => /comment/.test(x)), JSON.stringify(r.scrubbed));
 }
 
 const files = process.argv.slice(2);

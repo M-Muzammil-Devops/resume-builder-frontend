@@ -34,7 +34,7 @@ import {
 } from "pdf-lib";
 import { openPdf, PdfOpError, type OpResult } from "../ops";
 import { baseName } from "../ranges";
-import { ATTACH_MAX, ROTATABLE, RTL_RE, safeLinkUrl, type Attachment, type Bookmark, type LinkObj, type DiffBox, type EditObj, type FieldObj, type FontKey, type FormFieldInfo, type FormValues, type TextEditObj, type TextObj, editAlign, editChanged, rightShift } from "./types";
+import { ATTACH_MAX, ROTATABLE, RTL_RE, safeLinkUrl, type Attachment, type Bookmark, type LinkObj, type DiffBox, type EditObj, type FieldObj, type FontKey, type FormFieldInfo, type FormValues, type TextEditObj, type TextObj, editAlign, editChanged, fitRight } from "./types";
 import { SYMBOLS, squigglePath } from "./symbols";
 import { drawShaped, paragraphRtl, shapeLine, shapedFonts, type ShapedFont } from "./shape";
 import { removeText, sharedContentRefs, type Target } from "./content";
@@ -346,11 +346,13 @@ async function drawTextEdit(page: PDFPage, o: TextEditObj, fonts: ReturnType<typ
     shapedLines.push({ line, base, sh, wd: sh.width * size });
   }
   const align = editAlign(o);
-  const shift = align === "right" ? rightShift(o, Math.max(0, ...shapedLines.map((l) => l.wd))) : 0;
-  for (const { line, base, sh, wd } of shapedLines) {
-    const x = align === "right" ? o.x + o.w - wd + shift : align === "center" ? o.x + (o.w - wd) / 2 : o.x;
-    if (!sh) page.drawText(line, { x, y: H - base, size, font: await fonts(line, "mono", o.bold), color: color(o.color) });
-    else drawShaped(page, sh, x, H - base, size, rgbOf(o.color), o.italic);
+  const fit = align === "right" ? fitRight({ ...o, pageW: o.pageW ?? geo(page).W }, Math.max(0, ...shapedLines.map((l) => l.wd))) : { shift: 0, scale: 1 };
+  const sz = size * fit.scale;
+  for (const { line, base, sh, wd: wd0 } of shapedLines) {
+    const wd = wd0 * fit.scale;
+    const x = align === "right" ? o.x + o.w - wd + fit.shift : align === "center" ? o.x + (o.w - wd) / 2 : o.x;
+    if (!sh) page.drawText(line, { x, y: H - base, size: sz, font: await fonts(line, "mono", o.bold), color: color(o.color) });
+    else drawShaped(page, sh, x, H - base, sz, rgbOf(o.color), o.italic);
   }
 }
 

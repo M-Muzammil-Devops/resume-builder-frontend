@@ -1,7 +1,8 @@
 /**
  * BUG-1692: signatures, initials and stamps made in Sign PDF are kept on this device (localStorage),
  * per account (the user id from the access token), so they are still there after a reload. The user
- * can remove each one, or switch "Remember on this device" off (which also deletes them). Only PNG
+ * can remove each one; "Remember on this device" decides whether NEW ones are saved (BUG-1750). BUG-1731:
+ * remembering is opt-in (off by default), and sign-out clears every saved signature (clearToken). Only PNG
  * data URLs we drew ourselves are stored, at most 6, about 1.5 MB in total.
  */
 import { getToken } from "@/lib/api";
@@ -55,17 +56,31 @@ export function saveSigs(list: Signature[]): void {
   }
 }
 
-const OFF = "rb_sigs_off";
-export const rememberSigs = () => typeof localStorage !== "undefined" && localStorage.getItem(OFF) !== "1";
+/** BUG-1731: opt-in; removed on sign-out together with the signatures. */
+const ON = "rb_sigs_on";
+export const rememberSigs = () => typeof localStorage !== "undefined" && localStorage.getItem(ON) === "1";
+
+/** BUG-1750: a new signature is saved only when Remember is on; the ones already saved are never touched by that. */
+export function addSavedSig(sg: Signature): void {
+  saveSigs([sg, ...loadSigs().filter((x) => x.src !== sg.src)]);
+}
+
+/** Removes one saved signature (the × button). */
+export function removeSavedSig(src: string): void {
+  saveSigs(loadSigs().filter((x) => x.src !== src));
+}
+
+/**
+ * Remember on: this visit's signatures are saved too. Remember off (BUG-1750): new ones are not saved;
+ * the saved ones stay (remove them one by one with ×; sign-out removes all of them).
+ */
 export function setRememberSigs(on: boolean, current: Signature[]) {
   try {
     if (on) {
-      localStorage.removeItem(OFF);
-      saveSigs(current);
-    } else {
-      localStorage.setItem(OFF, "1");
-      saveSigs([]);
-    }
+      localStorage.setItem(ON, "1");
+      const saved = loadSigs();
+      saveSigs([...current, ...saved.filter((x) => !current.some((c) => c.src === x.src))]);
+    } else localStorage.removeItem(ON);
   } catch {
     /* ignore */
   }

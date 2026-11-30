@@ -105,8 +105,10 @@ function ServerFileTool({
   );
 }
 
-function PasswordInput({ value, onChange, label, hint, testId, autoComplete }: { value: string; onChange: (v: string) => void; label: string; hint?: string; testId: string; autoComplete: string }) {
+function PasswordInput({ value, onChange, label, hint, testId, autoComplete, limit }: { value: string; onChange: (v: string) => void; label: string; hint?: string; testId: string; autoComplete: string; limit?: number }) {
   const [show, setShow] = useState(false);
+  // BUG-1751: no silent cut (no maxLength); the byte count is shown, and over the limit it turns into a warning.
+  const used = limit ? new TextEncoder().encode(value).length : 0;
   return (
     <Field label={label} hint={hint}>
       <span className={s.pwWrap}>
@@ -114,15 +116,21 @@ function PasswordInput({ value, onChange, label, hint, testId, autoComplete }: {
           className={s.input}
           type={show ? "text" : "password"}
           value={value}
-          maxLength={120}
           autoComplete={autoComplete}
           data-testid={testId}
-          onChange={(e) => onChange(e.target.value.replace(/[\r\n]/g, ""))}
+          aria-invalid={limit ? used > limit : undefined}
+          aria-describedby={limit ? `${testId}-count` : undefined}
+          onChange={(e) => onChange(e.target.value.replace(/[\r\n]/g, "").slice(0, 1000))}
         />
         <button type="button" className={s.pwEye} aria-label={show ? "Hide password" : "Show password"} onClick={() => setShow(!show)}>
           {show ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
         </button>
       </span>
+      {limit && value.length > 0 && (
+        <small id={`${testId}-count`} className={used > limit ? s.bad : undefined} data-testid={`${testId}-count`}>
+          {used} / {limit} bytes{used > limit ? " — too long, shorten the password" : ""}
+        </small>
+      )}
     </Field>
   );
 }
@@ -185,7 +193,9 @@ function StrengthMeter({ pw }: { pw: string }) {
   );
 }
 
-const PW_MAX = 128;
+/** BUG-1733: AES-256 (R6) uses at most 127 UTF-8 bytes of a password (Urdu letters take 2 bytes each). */
+const PW_MAX = 127;
+const pwBytes = (v: string) => new TextEncoder().encode(v).length;
 
 export function Protect() {
   const [pw, setPw] = useState("");
@@ -199,7 +209,7 @@ export function Protect() {
   const [forms, setForms] = useState(false);
   const [assemble, setAssemble] = useState(false);
   const short = pw.length > 0 && pw.length < 4;
-  const long = pw.length > PW_MAX || owner.length > PW_MAX;
+  const long = pwBytes(pw) > PW_MAX || pwBytes(owner) > PW_MAX;
   const mismatch = pw2.length > 0 && pw !== pw2;
   const ownerBad = owner.length > 0 && (owner.length < 4 || owner === pw);
   return (
@@ -223,7 +233,7 @@ export function Protect() {
       side={() => (
         <>
           <p className={s.sideTitle}>Set a password</p>
-          <PasswordInput label="Password" value={pw} onChange={setPw} testId="pw" autoComplete="new-password" hint={short ? "At least 4 characters." : long ? `At most ${PW_MAX} characters.` : undefined} />
+          <PasswordInput label="Password" value={pw} onChange={setPw} testId="pw" autoComplete="new-password" limit={PW_MAX} hint={short ? "At least 4 characters." : long ? `Too long: at most ${PW_MAX} English characters (about 60 Urdu letters).` : undefined} />
           <StrengthMeter pw={pw} />
           <PasswordInput label="Repeat password" value={pw2} onChange={setPw2} testId="pw2" autoComplete="new-password" hint={mismatch ? "Passwords do not match." : undefined} />
           <p className={s.sideTitle}>Allow</p>
@@ -253,7 +263,8 @@ export function Protect() {
               onChange={setOwner}
               testId="pw-owner"
               autoComplete="new-password"
-              hint={ownerBad ? (owner === pw ? "Use a different password than the open password." : "At least 4 characters.") : "Lets you change these rights later. Leave empty for a random one nobody knows."}
+              limit={PW_MAX}
+              hint={pwBytes(owner) > PW_MAX ? `Too long: at most ${PW_MAX} English characters (about 60 Urdu letters).` : ownerBad ? (owner === pw ? "Use a different password than the open password." : "At least 4 characters.") : "Lets you change these rights later. Leave empty for a random one nobody knows."}
             />
           </details>
           <p className={s.muted}>AES-256 encryption. The password is needed to open the file. Text extraction for accessibility tools (screen readers) is always allowed in AES-256 PDFs.</p>

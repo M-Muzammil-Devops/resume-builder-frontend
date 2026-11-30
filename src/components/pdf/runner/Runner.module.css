@@ -243,3 +243,5 @@
 .styleRow { display: flex; gap: 6px; }
 .styleBtn { width: 36px; height: 34px; border-radius: 9px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; font-size: 15px; font-family: Georgia, serif; }
 .styleOn { background: var(--ink); color: var(--panel, #fff); border-color: var(--ink); }
+/* BUG-1734 / 1732: a warning that must stay readable in both themes (AA: #78350f on #fef3c7 is 8.9:1). */
+.warn { margin: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid #f59e0b; background: #fef3c7; color: #78350f; font-size: 12.5px; line-height: 1.45; font-weight: 600; }

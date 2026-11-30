@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { loadSigs, rememberSigs, saveSigs, setRememberSigs } from "@/lib/pdf/savedSigs";
+import { useRef, useState } from "react";
+import { addSavedSig, loadSigs, rememberSigs, removeSavedSig, setRememberSigs } from "@/lib/pdf/savedSigs";
 import { CalendarDays, PenTool, Stamp, Type, UserRound } from "lucide-react";
 import { readFileBytes, runEditOp } from "@/lib/pdf/client";
 import { pagesOf, parseRanges } from "@/lib/pdf/ranges";
@@ -90,16 +90,23 @@ export default function SignPdf() {
   // BUG-1692: saved signatures come back after a reload (this device, this account). The list is only
   // shown once a PDF is open (client only), so reading localStorage here cannot cause a hydration mismatch.
   const [remember, setRemember] = useState(() => typeof window !== "undefined" && rememberSigs());
-  const [sigs, setSigsRaw] = useState<Signature[]>(() => (typeof window !== "undefined" && rememberSigs() ? loadSigs() : []));
-  const setSigs = (f: (l: Signature[]) => Signature[]) =>
-    setSigsRaw((l) => {
-      const next = f(l);
-      if (remember) saveSigs(next);
-      return next;
-    });
+  // BUG-1750: saved signatures always show; Remember only decides whether a NEW one is saved.
+  const [sigs, setSigs] = useState<Signature[]>(() => (typeof window !== "undefined" ? loadSigs() : []));
+  const addSig = (sg: Signature) => {
+    setSigs((l) => [sg, ...l].slice(0, 6));
+    if (remember) addSavedSig(sg);
+  };
+  const removeSig = (i: number) => {
+    const sg = sigs[i];
+    setSigs((l) => l.filter((_, k) => k !== i));
+    if (sg) removeSavedSig(sg.src);
+  };
   const [fullName, setFullName] = useState("");
   // BUG-1665: optional certificate-based signature (self-signed, PAdES), made on the server
   const [digital, setDigital] = useState(false);
+  // BUG-1734: a PDF that is already digitally signed (any signer): saving it again breaks that signature.
+  const [alreadySigned, setAlreadySigned] = useState(false);
+  const sigFile = useRef<File | null>(null);
   const [reason, setReason] = useState("");
   const [certMsg, setCertMsg] = useState<string | null>(null);
   const downloadCert = async () => {
@@ -146,7 +153,19 @@ export default function SignPdf() {
       slug="sign"
       actionLabel="Sign PDF"
       canRun={store.objs.length > 0 || digital}
-      onFile={() => store.reset()}
+      onFile={(f) => {
+        store.reset();
+        setAlreadySigned(false);
+        sigFile.current = f ?? null;
+        if (f)
+          void hasSignature(f)
+            .then((yes) => {
+              if (sigFile.current !== f) return; // another file was chosen meanwhile
+              setAlreadySigned(yes);
+              if (yes) setDigital(false);
+            })
+            .catch(() => undefined);
+      }}
       main={({ doc, pages }) =>
         doc && (
           <PdfEditor
@@ -187,6 +206,18 @@ export default function SignPdf() {
           <button type="button" className={edStyles.btn + " " + edStyles.btnMain} onClick={() => setOpen("signature")}>
             {sigs.length ? "New signature" : "Create your signature"}
           </button>
+          <label className={s.check}>
+            <input
+              type="checkbox"
+              checked={remember}
+              onChange={(e) => {
+                setRemember(e.target.checked);
+                setRememberSigs(e.target.checked, sigs);
+              }}
+              data-testid="sig-remember"
+            />{" "}
+            Remember new signatures on this device
+          </label>
           {sigs.length > 0 && (
             <>
               <p className={edStyles.label}>Your signatures, initials and stamps · click, then click on the page</p>
@@ -197,24 +228,12 @@ export default function SignPdf() {
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={sg.src} alt="" />
                     </button>
-                    <button type="button" className={edStyles.sigDel} onClick={() => setSigs((l) => l.filter((_, k) => k !== i))} aria-label={`Remove saved ${sg.kind ?? "signature"} ${i + 1}`} data-testid="sig-remove">
+                    <button type="button" className={edStyles.sigDel} onClick={() => removeSig(i)} aria-label={`Remove saved ${sg.kind ?? "signature"} ${i + 1}`} data-testid="sig-remove">
                       ×
                     </button>
                   </span>
                 ))}
               </div>
-              <label className={s.check}>
-                <input
-                  type="checkbox"
-                  checked={remember}
-                  onChange={(e) => {
-                    setRemember(e.target.checked);
-                    setRememberSigs(e.target.checked, sigs);
-                  }}
-                  data-testid="sig-remember"
-                />{" "}
-                Remember on this device
-              </label>
             </>
           )}
           <label className={edStyles.label} htmlFor="sign-full-name">
@@ -230,8 +249,13 @@ export default function SignPdf() {
             <CopyToPages key={store.sel.id} obj={store.sel} total={pages} onCopy={(list) => store.addMany(list.map((page) => ({ ...store.sel!, id: objId(), page }) as EditObj))} />
           )}
           <EditorPanel store={store} compact />
+          {alreadySigned && (
+            <p className={s.warn} role="alert" data-testid="sign-already-signed">
+              This PDF already has a digital signature. Signing it here saves a new copy, so readers will show the existing signature as invalid (changed after signing). A second digital signature cannot be added to it.
+            </p>
+          )}
           <label className={s.check}>
-            <input type="checkbox" checked={digital} onChange={(e) => setDigital(e.target.checked)} data-testid="sign-digital" /> Also add a digital signature (self-signed certificate)
+            <input type="checkbox" checked={digital} disabled={alreadySigned} onChange={(e) => setDigital(e.target.checked)} data-testid="sign-digital" /> Also add a digital signature (self-signed certificate)
           </label>
           {digital && (
             <>
@@ -256,7 +280,7 @@ export default function SignPdf() {
               kind={open}
               onClose={() => setOpen(null)}
               onDone={(sg) => {
-                setSigs((l) => [sg, ...l].slice(0, 6));
+                addSig(sg);
                 setOpen(null);
                 place(sg);
               }}
@@ -286,4 +310,21 @@ export default function SignPdf() {
       }
     />
   );
+}
+
+const BYTE_RANGE = new TextEncoder().encode("/ByteRange");
+
+/** BUG-1734: a signature dictionary (/ByteRange) anywhere in the file. */
+async function hasSignature(f: File): Promise<boolean> {
+  try {
+    const b = new Uint8Array(await f.arrayBuffer());
+    const n = BYTE_RANGE.length;
+    outer: for (let i = b.indexOf(0x2f); i >= 0 && i <= b.length - n; i = b.indexOf(0x2f, i + 1)) {
+      for (let k = 1; k < n; k++) if (b[i + k] !== BYTE_RANGE[k]) continue outer;
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }

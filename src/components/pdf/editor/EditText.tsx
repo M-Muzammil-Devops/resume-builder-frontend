@@ -7,7 +7,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PdfDoc } from "@/lib/pdf/pdfjs";
-import { editAlign, rightShift, type Align, type TextEditObj } from "@/lib/pdf/edit/types";
+import { editAlign, fitRight, type Align, type TextEditObj } from "@/lib/pdf/edit/types";
 import { detectBlocks, type Block } from "@/lib/pdf/edit/textblocks";
 import t from "./EditText.module.css";
 
@@ -110,12 +110,17 @@ const justifyFor = (side: "left" | "center" | "right", rtl: boolean) => (side ==
  * Where the text box goes, as the save does (edit/ops.ts): right-aligned text keeps the original
  * right edge; a wider line moves the box right just enough not to start left of the text margin (BUG-1726).
  */
-function placeBox(o: Pick<TextEditObj, "x" | "w" | "minX" | "align" | "rtl">, k: number, widestPx: number) {
+function placeBox(o: Pick<TextEditObj, "x" | "w" | "minX" | "maxX" | "pageW" | "align" | "rtl">, k: number, widestPx: number) {
   const side = editAlign(o);
+  if (side === "right") {
+    // BUG-1726 / 1746: same rule as the save (fitRight): right edge kept, inside both margins, smaller if needed
+    const fit = fitRight(o, widestPx / k);
+    const w = Math.max(o.w * k, widestPx * fit.scale);
+    return { side, w, left: (o.x + o.w) * k - w + fit.shift * k, scale: fit.scale };
+  }
   const w = Math.max(o.w * k, widestPx);
-  if (side === "right") return { side, w, left: (o.x + o.w) * k - w + rightShift(o, w / k) * k };
-  if (side === "center") return { side, w, left: (o.x + o.w / 2) * k - w / 2 };
-  return { side, w, left: o.x * k };
+  if (side === "center") return { side, w, left: (o.x + o.w / 2) * k - w / 2, scale: 1 };
+  return { side, w, left: o.x * k, scale: 1 };
 }
 
 function widest(o: Pick<TextEditObj, "font" | "bold" | "italic" | "size" | "color" | "lineH" | "rtl">, k: number, text: string) {
@@ -135,7 +140,7 @@ function Preview({ o, k }: { o: TextEditObj; k: number }) {
   return (
     <>
       <span className={t.cover} style={{ left: (o.x - pad) * k, top: (o.y - pad) * k, width: (o.w + pad * 2) * k, height: (o.h + pad * 2) * k, background: o.bg }} />
-      <span className={t.preview} style={{ ...lineStyle(o, k), left: box.left, width: box.w, top: topFor(o.lines[0] ?? o.y + o.size, o.size, lh) * k }} dir={o.rtl ? "rtl" : "ltr"}>
+      <span className={t.preview} style={{ ...lineStyle(o, k), fontSize: o.size * k * box.scale, left: box.left, width: box.w, top: topFor(o.lines[0] ?? o.y + o.size, o.size, lh) * k }} dir={o.rtl ? "rtl" : "ltr"}>
         {lines.map((l, i) => (
           <span key={i} className={t.previewLine} style={{ justifyContent: justifyFor(box.side, o.rtl) }}>
             {l || " "}

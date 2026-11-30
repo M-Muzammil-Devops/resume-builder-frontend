@@ -427,7 +427,8 @@ function PageView({ doc, n, width, store, extra }: { doc: PdfDoc; n: number; wid
   const url = usePageImage(doc, n, width, visible);
   useEffect(() => {
     let alive = true;
-    void pageSize(doc, n).then((s) => alive && setSize(s));
+    // the file can be replaced while this runs (its document is then closed): ignore that
+    void pageSize(doc, n).then((s) => alive && setSize(s)).catch(() => undefined);
     return () => {
       alive = false;
     };

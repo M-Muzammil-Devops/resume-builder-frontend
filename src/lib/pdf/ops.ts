@@ -294,10 +294,15 @@ export type NumberFormat = "n" | "page-n" | "n-of-total" | "page-n-of-total" | "
  * Label of a page number. Templates (BUG-1667, iLovePDF tokens): {n} = this number, {p} = last number,
  * {r} = how many pages are numbered, {rf} = last number counting from the start number (same as {p}).
  */
-export function numberLabel(format: NumberFormat, n: number, last: number, template?: string, count?: number): string {
+/**
+ * Text of one page number. Custom template tokens (BUG-1737, as on iLovePDF): {n} = this page's number,
+ * {p} = total pages of the document, {r} = pages numbered (the range), {rf} = last number printed
+ * (the range counted from the start number).
+ */
+export function numberLabel(format: NumberFormat, n: number, last: number, template?: string, count?: number, total?: number): string {
   if (format === "custom") {
     const r = String(count ?? last);
-    return (template || "{n}").slice(0, 80).replace(/\{rf\}/g, String(last)).replace(/\{r\}/g, r).replace(/\{n\}/g, String(n)).replace(/\{p\}/g, String(last));
+    return (template || "{n}").slice(0, 80).replace(/\{rf\}/g, String(last)).replace(/\{r\}/g, r).replace(/\{n\}/g, String(n)).replace(/\{p\}/g, String(total ?? last));
   }
   return format === "page-n" ? `Page ${n}` : format === "n-of-total" ? `${n} / ${last}` : format === "page-n-of-total" ? `Page ${n} of ${last}` : String(n);
 }
@@ -333,7 +338,7 @@ export async function pageNumbers(
   const color = o.color || "#111111";
   const start = o.start ?? 1;
   const last = start + count - 1;
-  const labels = Array.from({ length: count }, (_, k) => numberLabel(o.format, start + k, last, o.template, count));
+  const labels = Array.from({ length: count }, (_, k) => numberLabel(o.format, start + k, last, o.template, count, total));
   const unicode = labels.some((l) => NEEDS_UNICODE.test(l));
   const font = unicode ? null : await stdFont(doc, o);
   const uni = unicode ? await unicodeShaper(doc, !!o.bold) : null;

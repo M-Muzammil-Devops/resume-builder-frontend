@@ -84,8 +84,9 @@ export function scrubDocument(doc: PDFDocument, edits: EditPair[]): string[] {
   // document properties
   const info = ctx.lookup(ctx.trailerInfo.Info);
   if (info instanceof PDFDict) {
-    // personal properties only (Producer / Creator name software, dates are dates)
-    const keys = ["Title", "Subject", "Keywords", "Author"];
+    // BUG-1741: every text property, custom ones (e.g. /Company) too; Producer / Creator name software, dates are dates
+    const skip = new Set(["Producer", "Creator", "CreationDate", "ModDate", "Trapped"]);
+    const keys = info.keys().map((k) => k.decodeText()).filter((k) => !skip.has(k));
     const changed = keys.filter((k) => fix(info, k));
     if (changed.includes("Title")) done.push("the document title");
     if (changed.some((k) => k !== "Title")) done.push("the document properties");
@@ -131,8 +132,12 @@ export function scrubDocument(doc: PDFDocument, edits: EditPair[]): string[] {
       if (!(a instanceof PDFDict) || a.lookup(PDFName.of("Subtype")) === PDFName.of("Widget")) continue;
       const c = [fix(a, "Contents"), fix(a, "T"), fix(a, "Subj")].some(Boolean);
       const popup = a.lookup(PDFName.of("RC"));
-      if (popup && textOf(popup) != null && mentions(textOf(popup)!, m)) { a.delete(PDFName.of("RC")); notes++; continue; }
-      if (c) notes++;
+      const rc = Boolean(popup && textOf(popup) != null && mentions(textOf(popup)!, m));
+      if (rc) a.delete(PDFName.of("RC"));
+      // BUG-1740: the saved appearance (e.g. a FreeText box) still draws the old text: drop it, readers draw
+      // the comment again from its (new) text.
+      if (c || rc) a.delete(PDFName.of("AP"));
+      if (c || rc) notes++;
     }
   }
   if (notes) done.push(notes === 1 ? "1 comment" : `${notes} comments`);

@@ -9,6 +9,8 @@ import { SinglePdfTool } from "../frame";
 import { PagePreview } from "../pages";
 import { Field, Seg, cx, runnerStyles as s } from "../kit";
 import { StyleButtons, cssFamily } from "./common";
+import { paintsBackground } from "@/lib/pdf/background";
+import type { PdfDoc } from "@/lib/pdf/pdfjs";
 
 const GRID: WmPos[] = ["tl", "tc", "tr", "ml", "center", "mr", "bl", "bc", "br"];
 
@@ -95,7 +97,7 @@ export default function WatermarkTool() {
           <p className={s.muted}>Preview (approximate)</p>
         </div>
       )}
-      side={({ pages }) => (
+      side={({ pages, doc }) => (
         <>
           <p className={s.sideTitle}>Watermark options</p>
           <Seg label="Watermark type" value={mode} options={[["text", "Text"], ["image", "Image"]]} onChange={setMode} />
@@ -149,7 +151,7 @@ export default function WatermarkTool() {
           <Field label="Layer">
             <Seg label="Layer" value={layer} options={[["over", "Over the content"], ["below", "Below the content"]]} onChange={setLayer} />
           </Field>
-          {layer === "below" && <p className={s.muted}>Below the content, the watermark only shows where the page has no white background of its own (e.g. not on scanned pages).</p>}
+          {layer === "below" && <BelowNote doc={doc} n={Math.max(1, from)} />}
           <div className={s.two}>
             <Field label="From page">
               <input className={s.input} type="number" min={1} max={pages} value={from} onChange={(e) => setFrom(Math.max(1, Math.min(pages, Number(e.target.value) || 1)))} />
@@ -180,4 +182,26 @@ export default function WatermarkTool() {
       }
     />
   );
+}
+
+/** BUG-1732: "Below the content" is hidden on pages that paint their own background: say so before the run. */
+function BelowNote({ doc, n }: { doc: PdfDoc | null; n: number }) {
+  const [opaque, setOpaque] = useState<{ doc: PdfDoc; n: number; yes: boolean } | null>(null);
+  useEffect(() => {
+    if (!doc) return;
+    let alive = true;
+    paintsBackground(doc, n)
+      .then((yes) => alive && setOpaque({ doc, n, yes }))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [doc, n]);
+  if (opaque && opaque.doc === doc && opaque.n === n && opaque.yes)
+    return (
+      <p className={s.warn} role="alert" data-testid="wm-below-hidden">
+        Page {n} of this PDF has its own white background (like PDFs exported from a browser, Word or a scanner), so a watermark below the content will not show. Choose &quot;Over the content&quot; and lower the opacity instead.
+      </p>
+    );
+  return <p className={s.muted}>Below the content, the watermark only shows where the page has no background of its own.</p>;
 }

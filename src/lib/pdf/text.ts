@@ -1,9 +1,10 @@
 "use client";
 
 import { loadPdfJs, type PdfDoc } from "./pdfjs";
+import { letterSpaced, respace, shownStrings } from "./edit/textblocks";
 
 /** One text run from pdf.js, in points on the page as the reader sees it (origin top-left). */
-export type TextItem = { str: string; x: number; y: number; w: number; h: number; size: number; bold: boolean; font: string; eol: boolean };
+export type TextItem = { str: string; x: number; y: number; w: number; h: number; size: number; bold: boolean; font: string; eol: boolean; lossy?: boolean };
 
 const cache = new WeakMap<PdfDoc, Map<number, Promise<TextItem[]>>>();
 
@@ -24,8 +25,21 @@ export function pageText(doc: PdfDoc, n: number, withFonts = false): Promise<Tex
     const { Util } = await loadPdfJs();
     const page = await doc.getPage(n);
     const vp = page.getViewport({ scale: 1 });
-    if (withFonts) await page.getOperatorList();
+    let ol = withFonts ? await page.getOperatorList() : null;
     const tc = await page.getTextContent();
+    // BUG-1745: letter-spaced text (e.g. "S U M M A RY" headings) gets its real words from the text operators.
+    let shown: string[] | null = null;
+    const fixSpaced = async (str: string) => {
+      if (!letterSpaced(str)) return str;
+      if (!shown) {
+        ol ??= await page.getOperatorList();
+        const { OPS } = await loadPdfJs();
+        shown = shownStrings(ol, OPS);
+      }
+      const r = respace(str, shown);
+      // no operator match: wider gaps (2+ spaces) are word breaks, single spaces are letter spacing
+      return r !== str ? r : str.trim().split(/ {2,}/).map((w) => w.replace(/ /g, "")).join(" ");
+    };
     const out: TextItem[] = [];
     for (const it of tc.items) {
       if (!("str" in it)) continue;
@@ -44,7 +58,15 @@ export function pageText(doc: PdfDoc, n: number, withFonts = false): Promise<Tex
         }
       }
       const w = it.width * vp.scale;
-      out.push({ str: it.str, x: tx[4], y: tx[5] - size * 0.86, w, h: size * 1.08, size, bold, font, eol: Boolean(it.hasEOL) });
+      // BUG-1744: presentation forms (shaped Urdu / Arabic) -> base letters; unmapped glyphs (NUL) dropped
+      const str = (await fixSpaced(it.str)).normalize("NFKC").replace(/\u0000/g, "");
+      out.push({ str, x: tx[4], y: tx[5] - size * 0.86, w, h: size * 1.08, size, bold, font, eol: Boolean(it.hasEOL), ...(str.length < it.str.length * 0.8 && /\u0000/.test(it.str) ? { lossy: true } : {}) });
+    }
+    // BUG-1744 / 1743: a glyph run that could not be read (NUL only) makes its neighbours on the line unreliable too
+    const lost = out.filter((it) => it.lossy && !it.str.trim());
+    for (const it of out) {
+      if (it.lossy || !it.str.trim()) continue;
+      if (lost.some((l) => Math.abs(l.y + l.h - (it.y + it.h)) <= it.size * 0.3 && l.x <= it.x + it.w + it.size * 1.5 && l.x + l.w >= it.x - it.size * 1.5)) it.lossy = true;
     }
     page.cleanup();
     return out;

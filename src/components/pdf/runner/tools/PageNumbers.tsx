@@ -49,7 +49,8 @@ export default function PageNumbersTool() {
   const [cover, setCover] = useState(false);
   const opts = (toVal: number) => ({ position, start, from, to: toVal, format, size, margin, color, family, bold, italic, underline, template, facing, skipFirst: cover });
 
-  const label = (n: number, last: number) => numberLabel(format, n, last, template);
+  // BUG-1737: the preview passes the same count and document total as the output
+  const label = (n: number, last: number, count: number, total: number) => numberLabel(format, n, last, template, count, total);
 
   return (
     <SinglePdfTool
@@ -86,7 +87,7 @@ export default function PageNumbersTool() {
                     ...(side === "l" ? { left: margin * k } : side === "r" ? { right: margin * k } : { left: "50%", transform: "translateX(-50%)" }),
                   }}
                 >
-                  {label(start, last)}
+                  {label(start, last, end - first + 1, pages)}
                 </span>
               )}
             />
@@ -115,7 +116,7 @@ export default function PageNumbersTool() {
             </select>
           </Field>
           {format === "custom" && (
-            <Field label="Text" hint="{n} = page number, {p} = last number, {r} = pages numbered, {rf} = last number from the start number. Example: Page {n} of {p}">
+            <Field label="Text" hint="{n} = page number, {p} = total pages in the document, {r} = pages numbered, {rf} = last number printed. Example: Page {n} of {p}">
               <input className={s.input} value={template} maxLength={80} onChange={(e) => setTemplate(e.target.value)} data-testid="pn-template" />
             </Field>
           )}

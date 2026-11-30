@@ -30,6 +30,9 @@ const nextConfig: NextConfig = {
       },
       // QA SHA gate: always the live build.
       { source: "/version.json", headers: [{ key: "Cache-Control", value: "no-store" }] },
+      // BUG-1730: OG images are built once per deploy; browsers / crawlers may keep them a day.
+      { source: "/tools/opengraph-image", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
+      { source: "/tools/pdf/:slug/opengraph-image", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
     ];
   },
   /** The user area lives under /user. Old paths keep working (temporary redirects keep query strings). */

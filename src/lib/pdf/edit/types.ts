@@ -51,6 +51,9 @@ export type TextEditObj = Base & {
   starts: Array<{ x: number; y: number }>;
   /** BUG-1726: left edge of the page's text (a longer right-aligned line never starts left of it). */
   minX?: number;
+  /** BUG-1746: right edge of the page's text, and the page width (the line also stays inside the right margin). */
+  maxX?: number;
+  pageW?: number;
   /** BUG-1703: the detected alignment, so an alignment-only change still counts as an edit. */
   origAlign?: Align;
 };
@@ -75,6 +78,21 @@ export function editAlign(o: Pick<TextEditObj, "align" | "rtl">): "left" | "cent
 export function rightShift(o: Pick<TextEditObj, "x" | "w" | "minX">, widest: number): number {
   const limit = Math.min(o.x, o.minX ?? o.x);
   return Math.max(0, limit - (o.x + o.w - widest));
+}
+
+/**
+ * BUG-1726 / 1746: a right-aligned box keeps the original right edge; a wider line moves right (not left of
+ * the text margin) and, when it is wider than the space between the margins, the text is made smaller to fit
+ * (at most down to 60 %). The right margin is the page's rightmost text or the left margin mirrored.
+ */
+export function fitRight(o: Pick<TextEditObj, "x" | "w" | "minX" | "maxX" | "pageW">, widest: number): { shift: number; scale: number } {
+  const left = Math.min(o.x, o.minX ?? o.x);
+  const right = Math.max(o.x + o.w, o.maxX ?? 0, o.pageW && o.minX != null ? o.pageW - o.minX : 0);
+  const room = right - left;
+  const scale = widest > room && room > 0 ? Math.max(0.6, room / widest) : 1;
+  const wd = widest * scale;
+  const shift = Math.max(0, left - (o.x + o.w - wd));
+  return { shift: Math.min(shift, Math.max(0, right - (o.x + o.w))), scale };
 }
 
 export type EditObj = TextEditObj | TextObj | ImageObj | ShapeObj | LineObj | PenObj | MarkupObj | WhiteoutObj | NoteObj | FieldObj | SymbolObj | LinkObj;

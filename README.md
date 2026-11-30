@@ -290,6 +290,23 @@ The **Edit Text** toggle in the editor toolbar finds the PDF's existing text and
 - **Batch on 1-file plans (BUG-1685):** Watermark, Rotate and Page numbers always show "Batch: add more PDFs (same settings, up to N on Pro)" when Pro allows more than one file; adding a file on Free opens the upgrade popup.
 - **Password prompt contrast (BUG-1727):** the unlock card is always light, so its text uses fixed dark colours (17.9:1, 10.4:1 and 7.6:1, WCAG AA).
 
+## Fix batch R18 (QA runs 18 and 19)
+
+- **Protect password length (BUG-1733):** at most 127 UTF-8 bytes (AES-256 R6), checked in the UI and on the server; Urdu letters take 2 bytes ("about 60 Urdu letters").
+- **Already-signed PDFs (BUG-1734):** Sign PDF warns when the file already has a digital signature (a `/ByteRange`), and the digital-signature option is switched off for it; the API refuses it too (409 `ALREADY_SIGNED`), so an earlier signature is never broken silently.
+- **Saved signatures (BUG-1731):** "Remember on this device" is off by default (opt-in, `rb_sigs_on`), and sign-out (`clearToken`) removes every `rb_sigs:*` entry.
+- **OG images (BUG-1730):** `force-static` + `dynamicParams = false`: built once for the 24 tools, served with `Cache-Control: public, max-age=86400`; unknown slugs are 404.
+- **Page-number tokens (BUG-1737):** `{p}` = total pages of the document (as on iLovePDF), `{r}` = pages numbered, `{rf}` = last number printed; the preview uses the same values as the output.
+- **Watermark below the content (BUG-1732):** when the page paints its own background (a full-page fill or image, e.g. browser / Word exports and scans) the tool warns that a watermark below the content will not show (`src/lib/pdf/background.ts`).
+- **Remember off keeps saved signatures (BUG-1750):** turning "Remember new signatures on this device" off only stops saving new ones; signatures saved earlier stay (remove one with its ×). The checkbox is shown above the list, also before the first signature.
+- **Protect password counter (BUG-1751):** no silent `maxlength` cut; the fields show `used / 127 bytes` and a warning (and block Protect) when the password is too long.
+- **Editable PowerPoint of browser-made PDFs (BUG-1744):** Chrome / Skia PDFs (and our own resume exports) use Type3 fonts, which are drawn as paths, so the "no text" background still showed the text. The converter now finds such lines (the background still has ink where the text is) and paints them out with the colour around the line; the text colour is measured against that colour (no more white boxes). Lines whose letters cannot be read back from the PDF (unmapped glyphs, e.g. Urdu in Chrome PDFs) are left in the picture, not turned into garbage text, and the result says how many. Presentation forms are normalised (NFKC).
+- **Letter-spaced headings in Word / PowerPoint (BUG-1745):** the converters use the same detection as Edit Text ("S U M M A RY" becomes "SUMMARY").
+- **Comments after Edit Text (BUG-1740):** when a comment's text is scrubbed, its saved appearance (`/AP`, e.g. a FreeText box) is removed too, so readers draw the new text.
+- **Document properties (BUG-1741):** every text property is scrubbed, custom ones too (only Producer, Creator, the dates and Trapped are left alone).
+- **Forms auto-detect (BUG-1742 / 1743):** no fields from icons (small curvy paths, or with paths inside), table borders (lines that meet a perpendicular line), captions above a table, or a pale rule after a heading (pale lines need a "Label:"); the label must be close to the line (≤ 60 pt). Urdu labels are looked for right of the line, and Urdu checkbox labels left of the box; Chrome's one-letter-per-item Urdu is joined first. Labels with unreadable letters get a generic name (`text_3`).
+- **Long Urdu replacements (BUG-1746):** a right-aligned edited line stays between the page's text margins; when it does not fit, the text is made smaller (down to 60 %).
+
 ## Site pages: Privacy, Terms, Contact
 
 | Route | What |

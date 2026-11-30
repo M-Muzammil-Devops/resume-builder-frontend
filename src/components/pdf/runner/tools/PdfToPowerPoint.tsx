@@ -33,7 +33,10 @@ export default function PdfToPowerPointTool() {
           </p>
         </>
       )}
-      onRun={({ file, doc, task }) => void task.run([file], async (progress) => ({ file: await pdfToPowerPoint(doc!, file.name, { dpi: Number(dpi), editable: kind === "edit" }, progress), count: 1 }))}
+      onRun={({ file, doc, task }) => void task.run([file], async (progress) => {
+        const { note, ...out } = await pdfToPowerPoint(doc!, file.name, { dpi: Number(dpi), editable: kind === "edit" }, progress);
+        return { file: out, count: 1, ...(note ? { note } : {}) };
+      })}
     />
   );
 }

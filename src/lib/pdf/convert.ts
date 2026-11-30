@@ -397,14 +397,47 @@ async function editableSlide(doc: PdfDoc, n: number, dpi: number): Promise<Slide
   const bg = await renderPage(doc, n, scale, undefined, { noText: true });
   const a = full.getContext("2d")!.getImageData(0, 0, full.width, full.height).data;
   const b = bg.getContext("2d")!.getImageData(0, 0, bg.width, bg.height).data;
-  const colorAt = (x0: number, y0: number, x1: number, y1: number) => {
+  const W = full.width, H = full.height;
+  const px = (v: number, max: number) => Math.max(0, Math.min(max, Math.round(v * scale)));
+  const dist = (k: number, c: number[]) => Math.abs(a[k] - c[0]) + Math.abs(a[k + 1] - c[1]) + Math.abs(a[k + 2] - c[2]);
+  /** Most common colour on a ring just outside a box (the background behind the text). */
+  const ringColor = (x0: number, y0: number, x1: number, y1: number): number[] => {
+    // bucket by colour, then the mean of the real pixels of the biggest bucket (exact white stays #ffffff)
+    const count = new Map<number, number[]>();
+    const X0 = px(x0, W - 1) - 2, X1 = px(x1, W - 1) + 2, Y0 = px(y0, H - 1) - 2, Y1 = px(y1, H - 1) + 2;
+    const add = (x: number, y: number) => {
+      if (x < 0 || y < 0 || x >= W || y >= H) return;
+      const k = (y * W + x) * 4;
+      const q = ((a[k] >> 3) << 10) | ((a[k + 1] >> 3) << 5) | (a[k + 2] >> 3);
+      const c = count.get(q) ?? [0, 0, 0, 0];
+      c[0]++; c[1] += a[k]; c[2] += a[k + 1]; c[3] += a[k + 2];
+      count.set(q, c);
+    };
+    for (let x = X0; x <= X1; x++) { add(x, Y0); add(x, Y1); }
+    for (let y = Y0; y <= Y1; y++) { add(X0, y); add(X1, y); }
+    const c = [...count.values()].sort((m, n) => n[0] - m[0])[0];
+    return c ? [c[1] / c[0], c[2] / c[0], c[3] / c[0]].map(Math.round) : [255, 255, 255];
+  };
+  /** BUG-1744: does the no-text background still show this box's text (Type3 fonts are drawn as paths)? */
+  const stillThere = (x0: number, y0: number, x1: number, y1: number) => {
+    let diff = 0, ink = 0;
+    const ring = ringColor(x0, y0, x1, y1);
+    for (let y = px(y0, H - 1); y < px(y1, H); y++)
+      for (let x = px(x0, W - 1); x < px(x1, W); x++) {
+        const k = (y * W + x) * 4;
+        if (Math.abs(a[k] - b[k]) + Math.abs(a[k + 1] - b[k + 1]) + Math.abs(a[k + 2] - b[k + 2]) > 60) diff++;
+        if (dist(k, ring) > 60) ink++;
+      }
+    return ink > 0 && diff < ink * 0.3;
+  };
+  /** Text colour: the pixel most unlike the background behind it (the no-text render, or the ring colour). */
+  const colorAt = (x0: number, y0: number, x1: number, y1: number, ring: number[] | null) => {
     let best = -1;
     let col = "000000";
-    const W = full.width;
-    for (let y = Math.max(0, Math.floor(y0 * scale)); y < Math.min(full.height, Math.ceil(y1 * scale)); y += 1)
-      for (let x = Math.max(0, Math.floor(x0 * scale)); x < Math.min(W, Math.ceil(x1 * scale)); x += 1) {
+    for (let y = px(y0, H - 1); y < px(y1, H); y++)
+      for (let x = px(x0, W - 1); x < px(x1, W); x++) {
         const k = (y * W + x) * 4;
-        const d = Math.abs(a[k] - b[k]) + Math.abs(a[k + 1] - b[k + 1]) + Math.abs(a[k + 2] - b[k + 2]);
+        const d = ring ? dist(k, ring) : Math.abs(a[k] - b[k]) + Math.abs(a[k + 1] - b[k + 1]) + Math.abs(a[k + 2] - b[k + 2]);
         if (d > best) {
           best = d;
           col = hex2(a[k]) + hex2(a[k + 1]) + hex2(a[k + 2]);
@@ -412,7 +445,10 @@ async function editableSlide(doc: PdfDoc, n: number, dpi: number): Promise<Slide
       }
     return col;
   };
+  const bgCtx = bg.getContext("2d")!;
+  const patches: Array<{ x: number; y: number; w: number; h: number; c: number[] }> = [];
   const texts: SlideText[] = [];
+  let lossy = 0;
   for (const line of lines(await pageText(doc, n, true))) {
     let seg: TextItem[] = [];
     const flush = () => {
@@ -422,8 +458,17 @@ async function editableSlide(doc: PdfDoc, n: number, dpi: number): Promise<Slide
       const y0 = Math.min(...seg.map((i) => i.y));
       const h = Math.max(...seg.map((i) => i.h));
       const all = seg.map((i) => i.str).join("");
+      // text that cannot be read back (unmapped glyphs) stays in the picture
+      if (seg.some((i) => i.lossy) || !all.trim()) {
+        if (seg.some((i) => i.lossy)) lossy++;
+        seg = [];
+        return;
+      }
       const rtl = (all.match(new RegExp(RTL.source, "g")) || []).length >= Math.max(1, (all.match(/[A-Za-z]/g) || []).length);
-      texts.push({ x: x0, y: y0, w: x1 - x0, h, rtl, runs: slideRuns(seg, rtl, (i) => ({ font: fontFamily(i.font), color: colorAt(i.x, i.y, i.x + i.w, i.y + i.h) })) });
+      const baked = stillThere(x0, y0, x1, y0 + h);
+      const ring = baked ? ringColor(x0, y0, x1, y0 + h) : null;
+      if (ring) patches.push({ x: x0, y: y0, w: x1 - x0, h, c: ring });
+      texts.push({ x: x0, y: y0, w: x1 - x0, h, rtl, runs: slideRuns(seg, rtl, (i) => ({ font: fontFamily(i.font), color: colorAt(i.x, i.y, i.x + i.w, i.y + i.h, ring) })) });
       seg = [];
     };
     for (const it of line) {
@@ -433,13 +478,19 @@ async function editableSlide(doc: PdfDoc, n: number, dpi: number): Promise<Slide
     }
     flush();
   }
+  // BUG-1744: paint the text out of the background where pdf.js could not leave it out
+  for (const p of patches) {
+    bgCtx.fillStyle = `rgb(${p.c[0]},${p.c[1]},${p.c[2]})`;
+    const pad = Math.max(1, p.h * 0.08);
+    bgCtx.fillRect((p.x - pad) * scale, (p.y - pad) * scale, (p.w + 2 * pad) * scale, (p.h + 2 * pad) * scale);
+  }
   const blob = await new Promise<Blob | null>((r) => bg.toBlob(r, "image/jpeg", 0.85));
   full.width = full.height = bg.width = bg.height = 0;
   if (!blob) throw new Error("Could not draw a page.");
-  return { bytes: new Uint8Array(await blob.arrayBuffer()), w: size.w, h: size.h, texts };
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), w: size.w, h: size.h, texts, lossy };
 }
 
-export async function pdfToPowerPoint(doc: PdfDoc, name: string, o: { dpi: number; editable?: boolean }, progress: Progress): Promise<OutFile> {
+export async function pdfToPowerPoint(doc: PdfDoc, name: string, o: { dpi: number; editable?: boolean }, progress: Progress): Promise<OutFile & { note?: string }> {
   const slides: SlideIn[] = [];
   for (let n = 1; n <= doc.numPages; n++) {
     progress(`Drawing slide ${n} of ${doc.numPages}…`, (n - 1) / doc.numPages);
@@ -448,7 +499,14 @@ export async function pdfToPowerPoint(doc: PdfDoc, name: string, o: { dpi: numbe
   progress("Writing the PowerPoint file…", 0.97);
   const first = slides[0];
   const bytes = buildPptx(slides, { w: first.w, h: first.h });
-  return { name: `${baseName(name)}.pptx`, bytes, type: "application/vnd.openxmlformats-officedocument.presentationml.presentation" };
+  const lossy = slides.reduce((t, sl) => t + (sl.lossy ?? 0), 0);
+  return {
+    name: `${baseName(name)}.pptx`,
+    bytes,
+    type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    // BUG-1744: lines whose letters cannot be read back stay as part of the slide picture
+    ...(lossy ? { note: `${lossy} line${lossy === 1 ? "" : "s"} of text could not be read from this PDF, so ${lossy === 1 ? "it stays" : "they stay"} in the slide picture (not editable).` } : {}),
+  };
 }
 
 /** "1,234.50", "(12)", "-3", "45%" -> number; anything else stays text. */

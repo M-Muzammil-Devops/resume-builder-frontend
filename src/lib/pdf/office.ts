@@ -205,7 +205,7 @@ const EMPTY_TREE = '<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpP
 const RTL_CS = "Times New Roman";
 
 export type SlideText = { x: number; y: number; w: number; h: number; rtl: boolean; runs: Array<{ text: string; size: number; bold: boolean; font: string; color: string }> };
-export type SlideIn = { bytes: Uint8Array; w: number; h: number; texts?: SlideText[] };
+export type SlideIn = { bytes: Uint8Array; w: number; h: number; texts?: SlideText[]; lossy?: number };
 
 function textBox(t: SlideText, id: number, ox: number, oy: number, f: number): string {
   const E = 12700;
