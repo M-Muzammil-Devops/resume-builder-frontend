@@ -36,3 +36,6 @@ next-env.d.ts.bak
 ADMIN_PASSWORD*.txt
 data/geoip/
 .next/
+
+# pdf.js worker (copied from node_modules by scripts/copy-pdf-worker.mjs)
+public/pdfjs/

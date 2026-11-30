@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { ArrowRight, AudioLines, ChevronDown } from "lucide-react";
-import { PDF_EDITOR, PDF_TOOL_GROUPS, TOOL_LINKS } from "./tools";
+import { PDF_TOOL_GROUPS, TOOL_LINKS } from "./tools";
 import { PdfIcon } from "./PdfIcon";
 import s from "./ToolsMenu.module.css";
 
@@ -20,11 +20,8 @@ export function ToolsMenu({ className }: { className?: string }) {
   const itemsRef = useRef<Array<HTMLAnchorElement | null>>([]);
   const onTool = pathname === "/tools" || pathname?.startsWith("/tools/");
   const audioTools = TOOL_LINKS.filter((tool) => tool.tone !== "c");
-  // PDF section: the editor plus one entry per group (each group opens its block on /tools).
-  const pdfLinks = [
-    { href: `/tools/pdf/${PDF_EDITOR.slug}`, title: PDF_EDITOR.title, icon: PDF_EDITOR.icon },
-    ...PDF_TOOL_GROUPS.map((g) => ({ href: `/tools#${g.id}`, title: g.title, icon: g.tools[0].icon })),
-  ];
+  // PDF section: one entry per group (each opens its column on /tools).
+  const pdfLinks = PDF_TOOL_GROUPS.map((g) => ({ href: `/tools#${g.id}`, title: g.title, icon: g.tools[0].icon }));
 
   useEffect(() => {
     if (!open) return;
@@ -120,7 +117,7 @@ export function ToolsMenu({ className }: { className?: string }) {
           </Link>
         ))}
         <p className={s.sec}>
-          PDF tools <span className={s.soon}>Coming soon</span>
+          PDF tools <span className={s.soon}>New</span>
         </p>
         <div className={s.pdfGrid}>
           {pdfLinks.map((link, j) => (
@@ -150,7 +147,7 @@ export function ToolsMenu({ className }: { className?: string }) {
           className={cx(s.all, pathname === "/tools" && s.cur)}
           onClick={() => setOpen(false)}
         >
-          Browse all tools <ArrowRight size={15} aria-hidden="true" />
+          All PDF tools <ArrowRight size={15} aria-hidden="true" />
         </Link>
       </div>
     </div>

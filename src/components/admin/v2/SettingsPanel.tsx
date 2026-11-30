@@ -6,6 +6,7 @@ import { apiFetch } from "@/lib/api";
 import type { AdminAccess, AdminSettings, Integration } from "./types";
 import { cx } from "./format";
 import { Toast, type ToastMsg } from "./Dialog";
+import { PdfToolLimitsCard } from "./PdfToolLimitsCard";
 import s from "./AdminV2.module.css";
 
 type Resp = { settings: AdminSettings; integrations: Integration[] };
@@ -185,6 +186,8 @@ export function SettingsPanel({ access }: { access: AdminAccess | null }) {
               </div>
             </div>
           </section>
+
+          <PdfToolLimitsCard access={access} />
 
           <section className={cx(s.card, s.pad)} style={{ marginTop: 18 }}>
             <div className={s.ttl}><div><h3>Integrations</h3><small>Read-only · set on the server, secrets are never shown here</small></div></div>

@@ -29,6 +29,8 @@ ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} \
     NEXT_TELEMETRY_DISABLED=1 \
     NEXT_STANDALONE=1 \
     NODE_ENV=production
+# prebuild (scripts/copy-pdf-worker.mjs) copies the pdf.js worker into public/pdfjs/, so it ships in the
+# runtime image below. PDF tools run in the browser: no extra system packages are needed here.
 RUN npm run build
 
 # ---------- runtime ----------

@@ -66,7 +66,7 @@ export function navGroups(counts: NavCounts): NavGroup[] {
       label: "Tools",
       items: [
         { key: "noise-remover", label: "Noise Remover", icon: AudioLines, href: "/user/noise-remover" },
-        { key: "pdf-tools", label: "PDF Tools", icon: FileType2, href: "/user/pdf-tools", badge: { text: "SOON", tone: "gr" } },
+        { key: "pdf-tools", label: "PDF Tools", icon: FileType2, href: "/user/pdf-tools", badge: { text: "NEW", tone: "bl" } },
       ],
     },
     {

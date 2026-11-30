@@ -1,0 +1,90 @@
+"use client";
+
+import { ApiError, apiFetch } from "@/lib/api";
+
+export type PdfPlan = "free" | "pro" | "admin";
+export type ToolLimit = {
+  live: boolean;
+  enabled: boolean;
+  multi: boolean;
+  maxMb: number;
+  maxFiles: number;
+  perHour: number;
+  usedThisHour: number;
+  pro: { maxMb: number; maxFiles: number; perHour: number };
+};
+export type PdfLimits = { plan: PdfPlan; tools: Record<string, ToolLimit> };
+
+/** Why a task was blocked (drives the Upgrade popup text). */
+export type LimitHit = {
+  reason: "files" | "file_size" | "hourly" | "unavailable" | "other";
+  message: string;
+  limit?: number;
+  plan: PdfPlan;
+  upgrade: boolean;
+  retryAfter?: number;
+};
+
+let cached: { at: number; value: PdfLimits } | null = null;
+
+export async function fetchPdfLimits(fresh = false): Promise<PdfLimits> {
+  if (!fresh && cached && Date.now() - cached.at < 20_000) return cached.value;
+  const value = await apiFetch<PdfLimits>("/pdf-tools/limits", { cache: "no-store" });
+  cached = { at: Date.now(), value };
+  return value;
+}
+
+const MB = 1024 * 1024;
+
+/** Client pre-check (the server checks again and records the task). */
+export function precheck(limits: PdfLimits, tool: string, files: Array<{ size: number }>): LimitHit | null {
+  const t = limits.tools[tool];
+  if (!t) return null;
+  const plan = limits.plan;
+  const upgrade = plan === "free";
+  if (!t.live || !t.enabled) return { reason: "unavailable", message: "This tool is not available right now.", plan, upgrade: false };
+  const maxFiles = t.multi ? t.maxFiles : 1;
+  if (files.length > maxFiles) {
+    return { reason: "files", limit: maxFiles, plan, upgrade, message: `Your ${planName(plan)} plan allows up to ${maxFiles} file${maxFiles === 1 ? "" : "s"} per task.` };
+  }
+  const big = files.find((f) => f.size > t.maxMb * MB);
+  if (big) return { reason: "file_size", limit: t.maxMb, plan, upgrade, message: `Your ${planName(plan)} plan allows files up to ${t.maxMb} MB.` };
+  if (t.perHour > 0 && t.usedThisHour >= t.perHour) {
+    return { reason: "hourly", limit: t.perHour, plan, upgrade, message: `You've used this tool ${t.perHour} time${t.perHour === 1 ? "" : "s"} this hour, the limit on your ${planName(plan)} plan.` };
+  }
+  return null;
+}
+
+export function planName(plan: PdfPlan) {
+  return plan === "pro" ? "Pro" : plan === "admin" ? "Admin" : "Free";
+}
+
+/**
+ * Asks the server to start a task: it checks the plan limits and records the task (no file is uploaded,
+ * only file sizes). Returns null when allowed, else the limit that was hit.
+ */
+export async function startTask(tool: string, files: Array<{ size: number }>): Promise<LimitHit | null> {
+  try {
+    await apiFetch("/pdf-tools/usage", { method: "POST", body: JSON.stringify({ tool, files: files.map((f) => ({ size: f.size })) }) });
+    if (cached?.value.tools[tool]) cached.value.tools[tool].usedThisHour += 1;
+    return null;
+  } catch (err) {
+    if (err instanceof ApiError) {
+      const b = (err.body && typeof err.body === "object" ? err.body : {}) as Record<string, unknown>;
+      const plan = (b.plan as PdfPlan) || "free";
+      if (b.code === "PDF_LIMIT") {
+        const reason = b.reason === "files" || b.reason === "file_size" || b.reason === "hourly" ? b.reason : "other";
+        return { reason, message: err.message, limit: Number(b.limit) || undefined, plan, upgrade: Boolean(b.upgrade), retryAfter: Number(b.retryAfter) || undefined };
+      }
+      if (b.code === "PDF_TOOL_UNAVAILABLE") return { reason: "unavailable", message: err.message, plan, upgrade: false };
+      if (err.status === 429) return { reason: "other", message: err.message || "Too many requests. Please wait a minute.", plan, upgrade: false };
+    }
+    throw err;
+  }
+}
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < MB) return `${(n / 1024).toFixed(0)} KB`;
+  return `${(n / MB).toFixed(n < 10 * MB ? 1 : 0)} MB`;
+}

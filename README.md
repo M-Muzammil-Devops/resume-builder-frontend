@@ -165,26 +165,38 @@ Backend details (engine, endpoints, limits, setup): `resume-builder-backend/READ
 
 > The **AI Voice Cleaner** is fully retired: its page, menu and sitemap entries, and the **Voice clean** mode button (voice EQ + −16 LUFS loudness) inside Remove Background Noise. The API treats an old `mode=voice` upload as plain noise removal.
 
-## Tools hub & PDF tools (Coming soon)
+## Tools hub & PDF tools
+
+24 PDF tools in 6 groups (iLovePDF-style). **11 are live (Batch A)** and run fully **in the browser**: files never leave the device, the server only counts tasks for the plan limits.
 
 | Route | What |
 |---|---|
-| `/tools` | Tools hub: the live audio tool, then every PDF group as a card grid with **Coming soon** badges |
-| `/tools/pdf/<slug>` | Coming-soon page per PDF tool: icon, badge, **Notify me** button (UI only, nothing is stored or sent), related tools |
+| `/tools` | Public showcase: hero, PDF mega-menu bar, grouped grid (6 colored sections), how it works, Free/Pro note, audio tool card |
+| `/tools/pdf/<slug>` | Public page per tool: live tools get an **Open tool** button, the rest show **Coming soon** |
+| `/user/pdf-tools` | Signed-in grid of all tools (sidebar **PDF Tools · NEW**) |
+| `/user/pdf-tools/<slug>` | The tool itself (live tools only; others link back to the grid) |
 
-- **Data:** one list in `src/components/nav/tools.ts` → `PDF_EDITOR` + `PDF_TOOL_GROUPS` (25 slugs). Pages are static (`generateStaticParams`, `dynamicParams = false`), so an unknown slug is a 404.
+Logged-out clicks on a live tool go to `/login?next=/user/pdf-tools/<slug>`.
 
-  | Group | Tools |
-  |---|---|
-  | PDF Editor | `pdf-editor` |
-  | Optimize PDF | `compress` · `repair` · `ocr` |
-  | Convert to PDF | `jpg-to-pdf` · `word-to-pdf` · `powerpoint-to-pdf` · `excel-to-pdf` · `html-to-pdf` |
-  | Convert from PDF | `pdf-to-jpg` · `pdf-to-word` · `pdf-to-powerpoint` · `pdf-to-excel` · `pdf-to-pdfa` |
-  | Edit PDF | `rotate` · `page-numbers` · `watermark` · `crop` · `edit` · `forms` |
-  | PDF Security | `unlock` · `protect` · `sign` · `redact` · `compare` |
+| Group | Tools (**live** · soon) |
+|---|---|
+| Organize PDF | **`merge`** · **`split`** · **`remove-pages`** · **`extract-pages`** · **`organize`** · `scan` |
+| Optimize PDF | `repair` |
+| Convert to PDF | **`jpg-to-pdf`** (JPG/PNG/WebP, EXIF orientation honoured) · `word-to-pdf` · `excel-to-pdf` |
+| Convert from PDF | **`pdf-to-jpg`** (ZIP for many pages) · `pdf-to-word` · `pdf-to-powerpoint` · `pdf-to-excel` |
+| Edit PDF | **`rotate`** · **`page-numbers`** · **`watermark`** (text or image, tile) · **`crop`** (drag box or margins) · `pdf-editor` · `forms` |
+| PDF Security | `unlock` · `protect` · `sign` · `compare` |
 
-- **Header menu:** the **Tools** dropdown has an *Audio* section and a *PDF tools · Coming soon* section (PDF Editor + one link per group to `/tools#<group>`), plus **Browse all tools**. Mobile menus get a **PDF Tools · Soon** entry from `TOOL_LINKS`.
-- **Icons:** `src/components/nav/PdfIcon.tsx` (lucide). To launch a tool, build its page under `src/app/tools/pdf/` and drop the badge for that slug.
+Removed on purpose (links redirect to `/tools` or `/user/pdf-tools`): AI tools, Redact, Compress, HTML to PDF, PDF/A, OCR, PowerPoint to PDF. `/tools/pdf/edit` and `/tools/pdf/edit-pdf` are **308** redirects to `/tools/pdf/pdf-editor`.
+
+- **Data:** one list in `src/components/nav/tools.ts` (`PDF_TOOL_GROUPS`, `PDF_TOOLS`, `findPdfTool`, `REMOVED_PDF_SLUGS`). The backend copy of the catalog + limits is `resume-builder-backend/src/shared/pdfTools.ts`; keep the slugs in sync. To launch a tool: set `live: true` in both, add its runner under `src/components/pdf/runner/tools/` and register it in `PdfToolRunner.tsx`.
+- **Header:** the **Tools** dropdown and mobile menus link each PDF group plus **All PDF tools**. On `/tools` and the tool pages, `PdfNavBar` shows **Merge PDF · Split PDF · Convert PDF ▾ · All PDF tools ▾** (hover with a mouse or click, Esc/outside click closes, accordion under 860px).
+- **Engine (lazy, only on tool pages):**
+  - `src/lib/pdf/ops.ts` → `pdf-lib` operations, run in a **Web Worker** (`pdf.worker.ts`, main-thread fallback). Input bytes are transferred, not copied.
+  - `src/lib/pdf/pdfjs.ts` → `pdfjs-dist` thumbnails/previews (queued, small canvases, 14 MP cap). Its worker is copied to `public/pdfjs/pdf.worker.<version>.min.mjs` by `scripts/copy-pdf-worker.mjs` (runs on `predev` / `prebuild`; the folder is git-ignored).
+  - `fflate` builds ZIPs (Split, PDF to JPG).
+  - Landing and other pages load none of this (landing JS ~234 KB gz, +1 KB). A tool page loads ~650 KB gz extra the first time a file is opened (pdf.js + its worker + pdf-lib worker), then it is cached.
+- **Limits (Free vs Pro):** `GET /pdf-tools/limits` gives per-tool limits for the user's plan; before each task the browser checks them and calls `POST /pdf-tools/usage`, which re-checks on the server and records the task. A blocked task opens the **Upgrade your plan** popup (Free vs Pro table). Defaults: Free 25 MB / 10 tasks per hour, Pro 100 MB / 200 per hour; files per task: Merge 10/50, JPG to PDF 20/100. Admins have no limits. Edit them in **Admin → Settings → PDF Tools limits** (0 tasks/hour = unlimited; a tool can be switched off).
 
 ## Site pages: Privacy, Terms, Contact
 

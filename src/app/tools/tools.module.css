@@ -1,0 +1,30 @@
+/* /tools (All PDF tools). Night by default, Day via html[data-theme="light"]. CSP-safe. */
+.hero { padding-bottom: 22px; }
+.navWrap { position: relative; z-index: 30; margin: 0 auto 22px; max-width: 760px; }
+.section { padding: 10px 0 26px; }
+.h2 { margin: 8px 0 16px; font-size: 24px; text-align: center; letter-spacing: -0.01em; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.steps li {
+  display: flex; flex-direction: column; gap: 6px; padding: 18px; border-radius: 18px; min-width: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.03)); border: 1px solid rgba(148, 163, 184, 0.2);
+}
+.steps b { font-size: 15px; }
+.steps small { color: #a9b4d8; font-size: 13px; font-weight: 600; line-height: 1.5; }
+.stepIco { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #38bdf8, #3b82f6 45%, #8b5cf6); }
+.plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.plans > div {
+  display: flex; gap: 10px; align-items: flex-start; padding: 14px 16px; border-radius: 14px; min-width: 0;
+  border: 1px dashed rgba(148, 163, 184, 0.3); color: #c3cdee; font-size: 13.5px; font-weight: 600; line-height: 1.5;
+}
+.plans svg { flex: none; margin-top: 2px; color: #fbbf24; }
+.audio { text-decoration: none; }
+:global(html[data-theme="light"]) .steps li { background: #fff; border-color: #dfe5ef; box-shadow: 0 8px 24px rgba(30, 41, 90, 0.07); }
+:global(html[data-theme="light"]) .steps small { color: #5b6b84; }
+:global(html[data-theme="light"]) .plans > div { color: #334155; border-color: #cfd8e6; }
+:global(html[data-theme="light"]) .plans svg { color: #b45309; }
+@media (max-width: 760px) {
+  .steps, .plans { grid-template-columns: minmax(0, 1fr); }
+  .h2 { font-size: 21px; }
+}
+.bigIco { display: flex; justify-content: center; }
+.bigIco > span { border-radius: 20px; }

@@ -1,0 +1,48 @@
+/* All PDF tools grid (grouped columns). Night by default, Day via html[data-theme="light"]. CSP-safe. */
+.grid {
+  --g-card: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.03));
+  --g-line: rgba(148, 163, 184, 0.2);
+  --g-ink: #eef2ff;
+  --g-mute: #a3aed3;
+  --g-hover: rgba(255, 255, 255, 0.07);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  min-width: 0;
+  text-align: left;
+}
+:global(html[data-theme="light"]) .grid {
+  --g-card: #ffffff;
+  --g-line: #dfe5ef;
+  --g-ink: #0f172a;
+  --g-mute: #5b6b84;
+  --g-hover: #f1f4fa;
+}
+.inApp { --g-card: var(--panel); --g-line: var(--line); --g-ink: var(--ink); --g-mute: var(--mute); }
+.group {
+  min-width: 0; padding: 16px 12px 12px; border-radius: 18px; border: 1px solid var(--g-line); background: var(--g-card);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18); scroll-margin-top: 110px;
+}
+:global(html[data-theme="light"]) .group { box-shadow: 0 8px 24px rgba(30, 41, 90, 0.07); }
+.head {
+  margin: 0 0 10px; padding: 0 8px; color: var(--g-mute); font: 700 11.5px var(--head, var(--font-aurora-head), inherit);
+  letter-spacing: 0.1em; text-transform: uppercase;
+}
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.item {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 8px; border-radius: 12px; min-width: 0;
+  color: var(--g-ink); text-decoration: none; transition: background 0.12s ease, transform 0.12s ease;
+}
+.item:hover { background: var(--g-hover); }
+.item:focus-visible { outline: 2px solid #60a5fa; outline-offset: 1px; }
+.text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.text b { font: 700 13.5px var(--head, var(--font-aurora-head), inherit); line-height: 1.25; overflow-wrap: break-word; }
+.text small { display: block; color: var(--g-mute); font-size: 12px; font-weight: 600; line-height: 1.35; margin-top: 2px; }
+.soon {
+  flex: none; font: 700 9.5px var(--head, inherit); font-style: normal; letter-spacing: 0.08em; text-transform: uppercase;
+  padding: 2px 6px; border-radius: 999px; color: var(--g-mute); border: 1px solid var(--g-line);
+}
+.inApp { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.inApp .text small { display: block; }
+@media (max-width: 760px) { .grid, .inApp { grid-template-columns: repeat(2, minmax(0, 1fr)); } .text small { display: none !important; } }
+@media (max-width: 480px) { .grid, .inApp { grid-template-columns: minmax(0, 1fr); } .text small { display: block !important; } }
