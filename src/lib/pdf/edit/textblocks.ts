@@ -176,6 +176,7 @@ export function groupRuns(runs: Run[], page: number): Block[] {
     }
     blocks.push(b);
   }
+  const minX = Math.min(...blocks.flatMap((b) => b.lines.map((l) => l.x0)));
   return blocks.map((b, i) => {
     const ls = b.lines;
     const x0 = Math.min(...ls.map((l) => l.x0));
@@ -216,6 +217,7 @@ export function groupRuns(runs: Run[], page: number): Block[] {
       align,
       rtl,
       starts: ls.flatMap((l) => l.runs.filter((r) => r.str.trim()).map((r) => ({ x: r.ux, y: r.uy }))),
+      minX,
     };
   });
 }

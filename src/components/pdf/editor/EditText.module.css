@@ -15,3 +15,15 @@
 }
 .busy { position: absolute; top: 6px; right: 8px; font-size: 11px; color: #475569; background: rgba(255, 255, 255, 0.9); padding: 2px 6px; border-radius: 4px; z-index: 3; }
 .empty { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); font-size: 12px; color: #92400e; background: #fef3c7; padding: 4px 10px; border-radius: 6px; z-index: 3; max-width: 90%; text-align: center; }
+/* BUG-1703: alignment buttons above the box being edited */
+.alignBar {
+  position: absolute; z-index: 4; display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px;
+  background: #ffffff; border: 1px solid #94a3b8; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18); white-space: nowrap;
+}
+.alignBtn {
+  font: 600 12px/1 system-ui, sans-serif; color: #1e293b; background: transparent; border: 0; border-radius: 4px;
+  padding: 5px 8px; cursor: pointer; min-height: 24px;
+}
+.alignBtn:hover { background: #e2e8f0; }
+.alignBtn[aria-pressed="true"] { background: #1d4ed8; color: #ffffff; }
+.alignBtn:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 1px; }

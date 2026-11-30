@@ -289,6 +289,48 @@ async function run(file, label) {
   ok("1721 leftover in letter-spaced text is caught", L("Name Zubair", "Name Ahmed", ["N a m e Z u b a i r"]).join() === "Zubair");
 }
 
+// BUG-1726 / 1721 (QA run17 browser pass): QA's own edit of the Urdu line of QA-text-A.pdf.
+{
+  const src = path.join(FE, "tests/fixtures/edit-text/qa-text-a.pdf");
+  const bl = await blocksOf(src, 1);
+  const ur = bl.find((b) => b.rtl);
+  const NEW = "QA-اردو متن ٹیسٹ پاکستان زندہ باد";
+  ok("1726 fixture: Urdu block found, right-aligned, margin known", ur && ur.align === "right" && Math.abs((ur.minX ?? 0) - 90.1) < 1, JSON.stringify(ur && { x: ur.x, w: ur.w, align: ur.align, minX: ur.minX }));
+  const edits = [{ ...ur, id: ur.key, text: NEW }];
+  const r = await ops.applyEdits({ name: "a.pdf", bytes: new Uint8Array(readFileSync(src)) }, edits, { suffix: "a" });
+  const out = `${OUT}/qa-text-a-urdu.pdf`;
+  writeFileSync(out, r.file.bytes);
+  const words = [...execFileSync("pdftotext", ["-bbox", out, "-"]).toString().matchAll(/xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)</g)]
+    .map((m) => ({ x0: +m[1], y0: +m[2], x1: +m[3], t: m[5] }))
+    .filter((w) => w.y0 > ur.y - 6 && w.y0 < ur.y + ur.h + 6);
+  const x0 = Math.min(...words.map((w) => w.x0));
+  const qa = words.find((w) => /QA/.test(w.t));
+  const maxX = Math.max(...words.map((w) => w.x1));
+  ok("1726 line does not start left of the text margin", x0 >= 90.1 - 1, `x0=${x0.toFixed(1)}`);
+  ok("1726 'QA-' is at the right-hand start of the Urdu line", qa && qa.x1 >= maxX - 1 && words.filter((w) => w !== qa).every((w) => w.x0 < qa.x0), JSON.stringify(words.map((w) => [w.t, Math.round(w.x0)])));
+  ok("1721 QA-text-A page 1: worker reports no leaks", r.leaks.length === 0, JSON.stringify(r.leaks));
+  const d = await pdfjs.getDocument({ data: new Uint8Array(r.file.bytes), verbosity: 0 }).promise;
+  const pg = await d.getPage(1);
+  const vp = pg.getViewport({ scale: 1 });
+  const tc = await pg.getTextContent();
+  const inside = tc.items.filter((it) => {
+    const tx = pdfjs.Util.transform(vp.transform, it.transform);
+    const cx = tx[4] + it.width / 2, cy = tx[5] - it.height / 2;
+    return it.str && cx >= ur.x - 1 && cx <= ur.x + ur.w + 1 && cy >= ur.y - 1 && cy <= ur.y + ur.h + 1;
+  }).map((it) => it.str);
+  const vf = await jiti.import(FE + "/src/lib/pdf/edit/verify.ts");
+  const leak = vf.leakedOldWords(ur.orig, NEW, inside);
+  ok("1721 QA-text-A page 1 is not flattened (no old words left)", leak.length === 0, JSON.stringify({ leak, inside }));
+  // BUG-1703: Start = right for Urdu; Left moves the line to the box's left edge.
+  const tps = await jiti.import(FE + "/src/lib/pdf/edit/types.ts");
+  ok("1703 Start is the right side for Urdu, left for English", tps.editAlign({ align: "start", rtl: true }) === "right" && tps.editAlign({ align: "start", rtl: false }) === "left");
+  const r2 = await ops.applyEdits({ name: "a.pdf", bytes: new Uint8Array(readFileSync(src)) }, [{ ...edits[0], text: ur.orig, align: "left", origAlign: ur.align }], { suffix: "a" });
+  writeFileSync(`${OUT}/qa-text-a-left.pdf`, r2.file.bytes);
+  const w2 = [...execFileSync("pdftotext", ["-bbox", `${OUT}/qa-text-a-left.pdf`, "-"]).toString().matchAll(/xMin="([\d.]+)" yMin="([\d.]+)"/g)].map((m) => [+m[1], +m[2]]).filter(([, y]) => y > ur.y - 6 && y < ur.y + ur.h + 6);
+  ok("1703 alignment-only change is saved (Left)", w2.length > 0 && Math.abs(Math.min(...w2.map(([x]) => x)) - ur.x) < 1.5, JSON.stringify(w2.map(([x]) => Math.round(x))));
+  await d.cleanup?.();
+}
+
 const files = process.argv.slice(2);
 for (const f of files.length ? files : ["payslip-chrome.pdf", "payslip-lo.pdf", "payslip-type3.pdf"].map((f) => path.join(FE, "tests/fixtures/edit-text", f))) {
   const label = f.replace(/^.*\/|\.pdf$/g, "");

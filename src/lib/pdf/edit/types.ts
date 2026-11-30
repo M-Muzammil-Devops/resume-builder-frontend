@@ -49,6 +49,10 @@ export type TextEditObj = Base & {
   align: Align;
   rtl: boolean;
   starts: Array<{ x: number; y: number }>;
+  /** BUG-1726: left edge of the page's text (a longer right-aligned line never starts left of it). */
+  minX?: number;
+  /** BUG-1703: the detected alignment, so an alignment-only change still counts as an edit. */
+  origAlign?: Align;
 };
 
 /** BUG-1660: clickable area: a web / mail link (`url`) or a jump to `toPage` (1-based). */
@@ -56,6 +60,22 @@ export type LinkObj = Base & { kind: "link"; url?: string; toPage?: number };
 /** BUG-1660: document extras saved with the edits. */
 export type Bookmark = { title: string; page: number };
 export type Attachment = { name: string; bytes: Uint8Array; mime: string };
+
+/** An Edit Text box that changes the page: new text, or (BUG-1703) a new alignment. */
+export function editChanged(x: EditObj): x is TextEditObj {
+  return x.kind === "textedit" && (x.text !== x.orig || (x.origAlign !== undefined && x.align !== x.origAlign));
+}
+
+/** BUG-1703: "start" is the block's own start side (right for Urdu / Arabic). */
+export function editAlign(o: Pick<TextEditObj, "align" | "rtl">): "left" | "center" | "right" {
+  return o.align === "start" ? (o.rtl ? "right" : "left") : o.align;
+}
+
+/** BUG-1726: how far a right-aligned block moves right so its widest line does not start left of the text margin. */
+export function rightShift(o: Pick<TextEditObj, "x" | "w" | "minX">, widest: number): number {
+  const limit = Math.min(o.x, o.minX ?? o.x);
+  return Math.max(0, limit - (o.x + o.w - widest));
+}
 
 export type EditObj = TextEditObj | TextObj | ImageObj | ShapeObj | LineObj | PenObj | MarkupObj | WhiteoutObj | NoteObj | FieldObj | SymbolObj | LinkObj;
 

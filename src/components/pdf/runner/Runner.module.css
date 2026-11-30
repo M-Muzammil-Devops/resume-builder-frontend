@@ -210,6 +210,13 @@
 /* BUG-1686: password prompt for protected PDFs in browser tools */
 .unlock { display: flex; flex-direction: column; gap: 12px; max-width: 420px; margin: 24px auto; padding: 20px; border: 1px solid var(--line, #e5e7eb); border-radius: 14px; background: var(--card, #fff); }
 .unlock p { margin: 0; }
+/* BUG-1727: the card is always light, so its text uses fixed dark colours (AA: #0f172a 17:1, #334155 10:1, #475569 7.5:1 on #fff). */
+.unlock { color: #0f172a; }
+.unlock b { color: #0f172a; font-weight: 700; }
+.unlock .field { color: #334155; }
+.unlock .muted { color: #475569; }
+.unlock .input { color: #0f172a; background: #ffffff; border-color: #94a3b8; }
+.unlock .bad { color: #b91c1c; }
 
 /* BUG-1685: batch list (same settings for several PDFs) */
 .batch { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }

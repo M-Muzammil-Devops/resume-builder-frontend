@@ -34,7 +34,7 @@ import {
 } from "pdf-lib";
 import { openPdf, PdfOpError, type OpResult } from "../ops";
 import { baseName } from "../ranges";
-import { ATTACH_MAX, ROTATABLE, RTL_RE, safeLinkUrl, type Attachment, type Bookmark, type LinkObj, type DiffBox, type EditObj, type FieldObj, type FontKey, type FormFieldInfo, type FormValues, type TextEditObj, type TextObj } from "./types";
+import { ATTACH_MAX, ROTATABLE, RTL_RE, safeLinkUrl, type Attachment, type Bookmark, type LinkObj, type DiffBox, type EditObj, type FieldObj, type FontKey, type FormFieldInfo, type FormValues, type TextEditObj, type TextObj, editAlign, editChanged, rightShift } from "./types";
 import { SYMBOLS, squigglePath } from "./symbols";
 import { drawShaped, paragraphRtl, shapeLine, shapedFonts, type ShapedFont } from "./shape";
 import { removeText, sharedContentRefs, type Target } from "./content";
@@ -328,22 +328,29 @@ async function drawTextEdit(page: PDFPage, o: TextEditObj, fonts: ReturnType<typ
   const size = Math.max(2, Math.min(300, o.size));
   const lines = o.text.replace(/\r/g, "").split("\n");
   const step = o.lineH || size * 1.2;
+  // BUG-1726: shape with the block's own direction (an Urdu block stays right-to-left even when a
+  // line starts with Latin, like the preview's dir="rtl"), and keep right-aligned lines on the
+  // original right edge; when the new text is wider, the block shifts right just enough not to start
+  // left of the page's text margin (the preview does the same).
+  const shapedLines: Array<{ line: string; base: number; sh: Awaited<ReturnType<typeof shapeLine>> | null; wd: number }> = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].replace(/\s+$/, "");
     if (!line.trim()) continue;
     const base = o.lines[i] ?? (o.lines[o.lines.length - 1] ?? o.y + size) + step * (i - o.lines.length + 1);
     if (o.font === "mono" && !RTL_RE.test(line)) {
       const f = await fonts(line, "mono", o.bold);
-      const wd = f.widthOfTextAtSize(line, size);
-      const x = o.align === "right" ? o.x + o.w - wd : o.align === "center" ? o.x + (o.w - wd) / 2 : o.x;
-      page.drawText(line, { x, y: H - base, size, font: f, color: color(o.color) });
+      shapedLines.push({ line, base, sh: null, wd: f.widthOfTextAtSize(line, size) });
       continue;
     }
-    const sh = await shapeLine(line, (seg, rtl) => fonts.shapedFor(seg, rtl, o.font, o.bold, "match"));
-    const total = sh.width * size;
-    const align = o.align;
-    const x = align === "right" ? o.x + o.w - total : align === "center" ? o.x + (o.w - total) / 2 : o.x;
-    drawShaped(page, sh, x, H - base, size, rgbOf(o.color), o.italic);
+    const sh = await shapeLine(line, (seg, rtl) => fonts.shapedFor(seg, rtl, o.font, o.bold, "match"), o.rtl ? true : undefined);
+    shapedLines.push({ line, base, sh, wd: sh.width * size });
+  }
+  const align = editAlign(o);
+  const shift = align === "right" ? rightShift(o, Math.max(0, ...shapedLines.map((l) => l.wd))) : 0;
+  for (const { line, base, sh, wd } of shapedLines) {
+    const x = align === "right" ? o.x + o.w - wd + shift : align === "center" ? o.x + (o.w - wd) / 2 : o.x;
+    if (!sh) page.drawText(line, { x, y: H - base, size, font: await fonts(line, "mono", o.bold), color: color(o.color) });
+    else drawShaped(page, sh, x, H - base, size, rgbOf(o.color), o.italic);
   }
 }
 
@@ -652,7 +659,7 @@ export async function applyEdits(
   const leaks: number[] = [];
   for (const [n, list] of byPage) {
     const page = pages[n - 1];
-    const edits = list.filter((x): x is TextEditObj => x.kind === "textedit" && x.text !== x.orig);
+    const edits = list.filter(editChanged);
     // Edit Text: take the original text out of the content stream where that is safe (BUG-1601).
     const targets: Target[] = edits.map((x) => {
       const r = userRect(page, x);
@@ -691,7 +698,7 @@ export async function applyEdits(
   if (o.attachments?.length) await addAttachments(doc, o.attachments);
   await fonts.embedShaped();
   // BUG-1722: the old values also leave the title, XMP, bookmarks and comments
-  const changedText = objs.filter((x): x is TextEditObj => x.kind === "textedit" && x.text !== x.orig);
+  const changedText = objs.filter(editChanged);
   const scrubbed = changedText.length ? scrubDocument(doc, changedText) : [];
   if (anyEdit) collectGarbage(doc);
   return { file: { name: `${baseName(input.name)}-${o.suffix}.pdf`, bytes: await save(doc), type: PDF }, count: 1, leaks: leaks.sort((a, b) => a - b), scrubbed };

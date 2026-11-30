@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { FileType2 } from "lucide-react";
 import { readFileBytes, runEditOp } from "@/lib/pdf/client";
 import { editTextHit, fetchPdfLimits, type LimitHit, type ToolLimit } from "@/lib/pdf/limits";
-import { ATTACH_MAX, type Attachment, type Bookmark, type EditObj, type TextEditObj } from "@/lib/pdf/edit/types";
+import { ATTACH_MAX, editChanged, type Attachment, type Bookmark, type EditObj, type TextEditObj } from "@/lib/pdf/edit/types";
 import { pagesWithOldText, renderForFlatten } from "@/lib/pdf/edit/verify";
 import { PdfEditor } from "../../editor/PdfEditor";
 import { EditorPanel } from "../../editor/EditorPanel";
@@ -194,7 +194,7 @@ export default function EditPdf() {
           <>
             <p className={s.sideTitle}>Edit PDF</p>
             {editText ? (
-              <p className={s.muted}>Edit Text is on: click any dashed box to change that text. Press Esc to undo a box, or turn Edit Text off to add items.</p>
+              <p className={s.muted}>Edit Text is on: click any dashed box to change that text. Use Start, Left, Center or Right above the box to align it (Start is the right side for Urdu). Press Esc to undo a box, or turn Edit Text off to add items.</p>
             ) : (
               <EditorPanel store={store} />
             )}
@@ -219,7 +219,7 @@ export default function EditPdf() {
               const objs: EditObj[] = [...Object.values(edits), ...store.objs];
               const attachments: Attachment[] = await Promise.all(files.map(async (f) => ({ name: f.name, mime: f.type || "application/octet-stream", bytes: new Uint8Array(await f.arrayBuffer()) })));
               const r = await runEditOp("applyEdits", { name: file.name, bytes: await readFileBytes(file) }, objs, { suffix: "edited", bookmarks: marks, attachments });
-              const changed = Object.values(edits).filter((x): x is TextEditObj => x.kind === "textedit" && x.text !== x.orig);
+              const changed = Object.values(edits).filter(editChanged);
               if (!changed.length) return r;
               // BUG-1722: tell the user where else the old text was replaced
               const also = r.scrubbed?.length ? ` The old text was also replaced in ${r.scrubbed.join(", ").replace(/, ([^,]*)$/, " and $1")}.` : "";

@@ -285,6 +285,10 @@ The **Edit Text** toggle in the editor toolbar finds the PDF's existing text and
 - **Editable PowerPoint, Urdu (BUG-1724):** RTL text boxes are written in logical order as one run (fallback-font pieces such as ہ / ے join the main run), with Times New Roman as the complex-script face, so PowerPoint and LibreOffice show joined words.
 - **Forms auto-detect, drawn fields (BUG-1723):** drawn lines after a label become text fields on the line, empty drawn squares become checkboxes and large empty boxes become multi-line text fields (`pageShapes` in `src/lib/pdf/edit/detectFields.ts`).
 - **Build version:** `public/version.json` (`{ sha, builtAt }`, `Cache-Control: no-store`) is written by `scripts/write-version.mjs` before every build. In Docker pass `--build-arg GIT_SHA=$(git rev-parse HEAD)` (compose: `FE_GIT_SHA`). `GET /rb-api/version` returns the backend and frontend SHAs together.
+- **Edit Text, mixed Urdu line (BUG-1726):** an edited box is shaped with the box's own direction (an Urdu box stays right to left even when the new line starts with "QA-"), like the preview. Right-aligned text keeps the original right edge; a longer line moves right just enough not to start left of the page's text margin (`minX`). Preview, editor box and saved PDF use the same rule (`rightShift` in `edit/types.ts`).
+- **Edit Text alignment (BUG-1703):** the box being edited has **Start / Left / Center / Right** buttons above it (Start = right for Urdu, left for English). An alignment-only change is saved too (`editChanged`).
+- **Batch on 1-file plans (BUG-1685):** Watermark, Rotate and Page numbers always show "Batch: add more PDFs (same settings, up to N on Pro)" when Pro allows more than one file; adding a file on Free opens the upgrade popup.
+- **Password prompt contrast (BUG-1727):** the unlock card is always light, so its text uses fixed dark colours (17.9:1, 10.4:1 and 7.6:1, WCAG AA).
 
 ## Site pages: Privacy, Terms, Contact
 

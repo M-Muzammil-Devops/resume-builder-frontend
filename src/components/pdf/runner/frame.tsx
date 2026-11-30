@@ -144,6 +144,9 @@ export function SinglePdfTool({
   const [file, setFile] = useState<File | null>(null);
   const [more, setMore] = useState<File[]>([]);
   const maxFiles = batch ? (limits.tool?.maxFiles ?? 1) : 1;
+  // BUG-1685: on a 1-file plan the batch option stays visible (adding a file opens the upgrade popup).
+  const proFiles = limits.tool?.pro?.maxFiles ?? 0;
+  const showBatch = Boolean(batch) && (maxFiles > 1 || proFiles > 1);
   const { doc, pages, error, loading, encrypted } = usePdfDoc(file);
   const onPagesRef = useRef(onPages);
   useEffect(() => {
@@ -202,10 +205,10 @@ export function SinglePdfTool({
         {!file ? (
           <Dropzone
             accept="application/pdf,.pdf"
-            multiple={maxFiles > 1}
+            multiple={showBatch}
             label={maxFiles > 1 ? "Select PDF files" : "Select PDF file"}
-            hint={limits.tool ? `PDF up to ${limits.tool.maxMb} MB${maxFiles > 1 ? ` · up to ${maxFiles} files` : ""}` : undefined}
-            onFiles={(f) => pick(f[0], maxFiles > 1 ? f.slice(1) : [])}
+            hint={limits.tool ? `PDF up to ${limits.tool.maxMb} MB${maxFiles > 1 ? ` · up to ${maxFiles} files` : showBatch ? ` · batch of up to ${proFiles} files on Pro` : ""}` : undefined}
+            onFiles={(f) => pick(f[0], showBatch ? f.slice(1) : [])}
           />
         ) : (
           <div className={s.work}>
@@ -221,7 +224,8 @@ export function SinglePdfTool({
                   <X size={16} aria-hidden="true" />
                 </button>
               </div>
-              {maxFiles > 1 && (
+              {/* BUG-1685: the batch option is always shown; on a 1-file plan adding a file opens the upgrade popup. */}
+              {showBatch && (
                 <div className={s.batch} data-testid="pdf-batch">
                   {more.length > 0 && (
                     <>
@@ -240,7 +244,9 @@ export function SinglePdfTool({
                       </ul>
                     </>
                   )}
-                  {1 + more.length < maxFiles && <Dropzone accept="application/pdf,.pdf" multiple compact label="Add more PDFs (same settings)" onFiles={addMore} />}
+                  {(maxFiles <= 1 || 1 + more.length < maxFiles) && (
+                    <Dropzone accept="application/pdf,.pdf" multiple compact label={maxFiles > 1 ? "Add more PDFs (same settings)" : `Batch: add more PDFs (same settings, up to ${proFiles} on Pro)`} onFiles={addMore} />
+                  )}
                 </div>
               )}
               {error && <ErrorNote message={error} />}
