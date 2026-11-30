@@ -5,7 +5,7 @@ import { SiteShell } from "@/components/site/SiteShell";
 import { PdfNavBar } from "@/components/pdf/PdfNavBar";
 import { ToolIcon } from "@/components/pdf/ToolIcon";
 import { OpenToolLink, ToolCardLink } from "@/components/pdf/OpenToolLink";
-import { PDF_TOOLS, findPdfTool } from "@/components/nav/tools";
+import { PDF_TOOLS, findPdfTool, runsOnServer } from "@/components/nav/tools";
 import { NotifyButton } from "@/components/site/NotifyButton";
 import p from "@/components/site/pages.module.css";
 import t from "../../tools.module.css";
@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: tool.live ? `${tool.title} — Free online PDF tool | ResumeBuilder` : `${tool.title} — Coming soon | ResumeBuilder`,
     description: tool.live
-      ? `${tool.blurb} Free with your ResumeBuilder account. Runs in your browser — your file never leaves your device.`
+      ? `${tool.blurb} Free with your ResumeBuilder account. ${runsOnServer(tool.slug) ? "Processed securely on our server and deleted right away." : "Runs in your browser — your file never leaves your device."}`
       : `${tool.blurb} ${tool.title} is coming soon to ResumeBuilder's PDF tools.`,
     alternates: { canonical: `/tools/pdf/${tool.slug}` },
   };
@@ -48,7 +48,12 @@ export default async function PdfToolPage({ params }: Props) {
             <span className={tool.live ? `${p.badge} ${p.badgeLive}` : p.badge}>{tool.live ? "Live · Free with your account" : "Coming soon"}</span>
             <h1 id="pdf-title">{tool.title}</h1>
             {tool.live ? (
-              <p className={p.lead}>{tool.blurb} It runs right in your browser, so your file never leaves your device.</p>
+              <p className={p.lead}>
+                {tool.blurb}{" "}
+                {runsOnServer(tool.slug)
+                  ? "Your file is processed on our server over HTTPS and deleted as soon as the result is ready."
+                  : "It runs right in your browser, so your file never leaves your device."}
+              </p>
             ) : (
               <p className={p.lead}>{tool.blurb} We&apos;re building it now — it will live right here, free to try with your ResumeBuilder account.</p>
             )}

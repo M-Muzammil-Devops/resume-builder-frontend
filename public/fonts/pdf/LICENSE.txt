@@ -1,0 +1,3 @@
+Fonts in this folder are licensed under the SIL Open Font License 1.1 (https://openfontlicense.org):
+Noto Sans, Noto Naskh Arabic (c) Google / Noto project; Great Vibes, Sacramento (c) TypeSETit; Caveat (c) Impallari Type.
+They are subsets (Latin / Arabic-Urdu) used by the PDF editor and signature tools.

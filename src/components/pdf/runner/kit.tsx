@@ -7,7 +7,7 @@ import { AlertTriangle, CheckCircle2, Crown, Download, FileUp, Loader2, RotateCc
 import { useEscapeClose } from "@/hooks/useEscapeClose";
 import { findPdfTool, pdfToolHref, PDF_TOOLS } from "@/components/nav/tools";
 import { downloadBytes, PdfToolError } from "@/lib/pdf/client";
-import { fetchPdfLimits, formatBytes, planName, precheck, startTask, type LimitHit, type PdfLimits, type ToolLimit } from "@/lib/pdf/limits";
+import { fetchPdfLimits, formatBytes, planName, limitHitFrom, precheck, startTask, type LimitHit, type PdfLimits, type ToolLimit } from "@/lib/pdf/limits";
 import type { OutFile } from "@/lib/pdf/zip";
 import { ToolIcon } from "../ToolIcon";
 import s from "./Runner.module.css";
@@ -126,7 +126,11 @@ export function useTask(slug: string, limits: PdfLimits | null, reloadLimits: (f
   const busy = useRef(false);
 
   const run = useCallback(
-    async (files: Array<{ size: number }>, work: (progress: (note: string, p?: number) => void) => Promise<{ file: OutFile; count: number; note?: string }>) => {
+    async (
+      files: Array<{ size: number }>,
+      work: (progress: (note: string, p?: number) => void) => Promise<{ file: OutFile; count: number; note?: string }>,
+      opts?: { serverRecords?: boolean }
+    ) => {
       if (busy.current) return;
       busy.current = true;
       try {
@@ -139,7 +143,8 @@ export function useTask(slug: string, limits: PdfLimits | null, reloadLimits: (f
           }
         }
         setState({ phase: "working", note: "Checking your plan…" });
-        const blocked = await startTask(slug, files);
+        // Server tools check + record the task on the upload itself.
+        const blocked = opts?.serverRecords ? null : await startTask(slug, files);
         if (blocked) {
           setState({ phase: "idle" });
           if (blocked.reason === "unavailable" || blocked.reason === "other") setState({ phase: "error", message: blocked.message });
@@ -152,6 +157,13 @@ export function useTask(slug: string, limits: PdfLimits | null, reloadLimits: (f
         setState({ phase: "done", ...out });
         void reloadLimits(true);
       } catch (err) {
+        const hitErr = limitHitFrom(err);
+        if (hitErr && hitErr.reason !== "unavailable" && hitErr.reason !== "other") {
+          setState({ phase: "idle" });
+          setHit(hitErr);
+          void reloadLimits(true);
+          return;
+        }
         const message =
           err instanceof PdfToolError || err instanceof Error ? err.message || "Something went wrong." : "Something went wrong while processing the file.";
         setState({ phase: "error", message });
@@ -175,7 +187,7 @@ export function ActionButton({ children, disabled, onClick }: { children: ReactN
   );
 }
 
-export function Working({ note, progress }: { note: string; progress?: number }) {
+export function Working({ note, progress, server }: { note: string; progress?: number; server?: boolean }) {
   return (
     <div className={s.working} role="status" aria-live="polite">
       <Loader2 size={28} className={s.spin} aria-hidden="true" />
@@ -185,7 +197,7 @@ export function Working({ note, progress }: { note: string; progress?: number })
           <div className={s.barIn} style={{ width: `${Math.round(Math.max(0, Math.min(1, progress)) * 100)}%` }} />
         </div>
       )}
-      <small>Your file stays on this device while it is processed.</small>
+      <small>{server ? "Your file is processed on our server and deleted right after." : "Your file stays on this device while it is processed."}</small>
     </div>
   );
 }

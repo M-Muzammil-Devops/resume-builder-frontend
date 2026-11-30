@@ -25,6 +25,19 @@ const TOOLS: Record<string, ComponentType> = {
   crop: dynamic(() => import("./tools/Crop"), { ssr: false, loading: Loading }),
   "jpg-to-pdf": dynamic(() => import("./tools/JpgToPdf"), { ssr: false, loading: Loading }),
   "pdf-to-jpg": dynamic(() => import("./tools/PdfToJpg"), { ssr: false, loading: Loading }),
+  "pdf-editor": dynamic(() => import("./tools/EditPdf"), { ssr: false, loading: Loading }),
+  forms: dynamic(() => import("./tools/Forms"), { ssr: false, loading: Loading }),
+  sign: dynamic(() => import("./tools/SignPdf"), { ssr: false, loading: Loading }),
+  compare: dynamic(() => import("./tools/Compare"), { ssr: false, loading: Loading }),
+  scan: dynamic(() => import("./tools/Scan"), { ssr: false, loading: Loading }),
+  "pdf-to-word": dynamic(() => import("./tools/PdfToWord"), { ssr: false, loading: Loading }),
+  "pdf-to-powerpoint": dynamic(() => import("./tools/PdfToPowerPoint"), { ssr: false, loading: Loading }),
+  "pdf-to-excel": dynamic(() => import("./tools/PdfToExcel"), { ssr: false, loading: Loading }),
+  repair: dynamic(() => import("./tools/ServerTools").then((m) => m.Repair), { ssr: false, loading: Loading }),
+  protect: dynamic(() => import("./tools/ServerTools").then((m) => m.Protect), { ssr: false, loading: Loading }),
+  unlock: dynamic(() => import("./tools/ServerTools").then((m) => m.Unlock), { ssr: false, loading: Loading }),
+  "word-to-pdf": dynamic(() => import("./tools/ServerTools").then((m) => m.WordToPdf), { ssr: false, loading: Loading }),
+  "excel-to-pdf": dynamic(() => import("./tools/ServerTools").then((m) => m.ExcelToPdf), { ssr: false, loading: Loading }),
 };
 
 export function hasRunner(slug: string) {

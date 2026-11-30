@@ -28,8 +28,8 @@ export default function ToolsPage() {
             Every tool you need to work with PDFs, <span className={p.grad}>in one place</span>
           </h1>
           <p className={p.lead}>
-            Merge, split, organize, convert and edit PDFs in a few clicks. {live} tools are live now and run right in your browser, so your
-            files never leave your device.
+            Merge, split, organize, convert, edit and sign PDFs in a few clicks. All {live} tools are live. Most run right in your browser, so
+            your files never leave your device.
           </p>
         </div>
       </section>
@@ -49,7 +49,7 @@ export default function ToolsPage() {
             <li>
               <span className={t.stepIco} aria-hidden="true"><Upload size={20} /></span>
               <b>1. Upload</b>
-              <small>Drop your PDF or images. They stay on your device.</small>
+              <small>Drop your files. Most tools work on your device; Office, repair and password tools use our server and delete files right away.</small>
             </li>
             <li>
               <span className={t.stepIco} aria-hidden="true"><SlidersHorizontal size={20} /></span>

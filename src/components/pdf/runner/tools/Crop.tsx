@@ -6,12 +6,12 @@ import { SinglePdfTool } from "../frame";
 import { PagePreview } from "../pages";
 import { Field, Seg, runnerStyles as s } from "../kit";
 
-type M = { top: number; right: number; bottom: number; left: number };
+export type M = { top: number; right: number; bottom: number; left: number };
 type Handle = "move" | "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 const MIN = 10; // % of the page that must stay
 
 /** Crop box editor: drag the box or its handles (margins in % of the page as the reader sees it). */
-function CropBox({ m, onChange }: { m: M; onChange: (m: M) => void }) {
+export function CropBox({ m, onChange }: { m: M; onChange: (m: M) => void }) {
   const start = useRef<{ x: number; y: number; m: M; h: Handle; w: number; hgt: number } | null>(null);
   const down = (e: React.PointerEvent<HTMLElement>) => {
     e.preventDefault();

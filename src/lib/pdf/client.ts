@@ -1,6 +1,6 @@
 "use client";
 
-import type { OpArgs, OpName, OpReturn, WorkerRequest, WorkerResponse } from "./protocol";
+import type { EditOpArgs, EditOpName, EditOpReturn, OpArgs, OpName, OpReturn, WorkerResponse } from "./protocol";
 
 /** Error from a PDF operation, with a short code (ENCRYPTED, BAD_PDF, RANGE, ...). */
 export class PdfToolError extends Error {
@@ -11,44 +11,77 @@ export class PdfToolError extends Error {
   }
 }
 
-let worker: Worker | null = null;
-let workerBroken = false;
-let seq = 0;
-const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+type Pending = Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>;
 
-function getWorker(): Worker | null {
-  if (workerBroken || typeof Worker === "undefined") return null;
-  if (worker) return worker;
-  try {
-    worker = new Worker(new URL("./pdf.worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
-      const msg = event.data;
-      const p = pending.get(msg.id);
-      if (!p) return;
-      pending.delete(msg.id);
-      if (msg.ok) p.resolve(msg.result);
-      else p.reject(new PdfToolError(msg.code, msg.message));
-    };
-    worker.onerror = () => {
-      // The worker could not start (old browser / blocked): reject in-flight calls, use the main thread next time.
-      workerBroken = true;
-      worker?.terminate();
-      worker = null;
-      for (const [, p] of pending) p.reject(new PdfToolError("WORKER", "RETRY_MAIN"));
-      pending.clear();
-    };
-    return worker;
-  } catch {
-    workerBroken = true;
-    return null;
-  }
+/**
+ * A lazily started module worker with a main-thread fallback. Each PDF engine (basic ops, editor ops)
+ * gets its own worker so a page only downloads the engine it uses.
+ */
+function engine<Ops extends Record<string, unknown>>(createWorker: () => Worker, loadMain: () => Promise<Ops & { PdfOpError: new (...a: never[]) => Error }>) {
+  let worker: Worker | null = null;
+  let broken = false;
+  let seq = 0;
+  const pending: Pending = new Map();
+  const get = (): Worker | null => {
+    if (broken || typeof Worker === "undefined") return null;
+    if (worker) return worker;
+    try {
+      worker = createWorker();
+      worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
+        const msg = event.data;
+        const p = pending.get(msg.id);
+        if (!p) return;
+        pending.delete(msg.id);
+        if (msg.ok) p.resolve(msg.result);
+        else p.reject(new PdfToolError(msg.code, msg.message));
+      };
+      worker.onerror = () => {
+        // The worker could not start (old browser / blocked): reject in-flight calls, use the main thread next time.
+        broken = true;
+        worker?.terminate();
+        worker = null;
+        for (const [, p] of pending) p.reject(new PdfToolError("WORKER", "RETRY_MAIN"));
+        pending.clear();
+      };
+      return worker;
+    } catch {
+      broken = true;
+      return null;
+    }
+  };
+  const onMain = async (op: string, args: unknown[]) => {
+    const ops = await loadMain();
+    try {
+      const fn = (ops as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[op];
+      return await fn(...args);
+    } catch (err) {
+      if (err instanceof ops.PdfOpError) throw new PdfToolError((err as unknown as { code: string }).code, err.message);
+      throw new PdfToolError("FAILED", err instanceof Error ? err.message : "Something went wrong while processing the PDF.");
+    }
+  };
+  return async (op: string, args: unknown[]): Promise<unknown> => {
+    const w = get();
+    if (!w) return onMain(op, args);
+    const id = ++seq;
+    try {
+      return await new Promise<unknown>((resolve, reject) => {
+        pending.set(id, { resolve, reject });
+        w.postMessage({ id, op, args }, transferables(args));
+      });
+    } catch (err) {
+      if (err instanceof PdfToolError && err.message === "RETRY_MAIN") {
+        throw new PdfToolError("WORKER", "The PDF engine restarted. Please press the button again.");
+      }
+      throw err;
+    }
+  };
 }
 
 /** Collects the ArrayBuffers inside args so they are moved to the worker instead of copied. */
 function transferables(args: unknown[]): Transferable[] {
   const out = new Set<ArrayBuffer>();
   const walk = (v: unknown, depth: number) => {
-    if (!v || depth > 4) return;
+    if (!v || depth > 6) return;
     if (v instanceof Uint8Array) {
       if (v.buffer instanceof ArrayBuffer && v.byteOffset === 0 && v.byteLength === v.buffer.byteLength) out.add(v.buffer);
       return;
@@ -60,36 +93,26 @@ function transferables(args: unknown[]): Transferable[] {
   return [...out];
 }
 
-async function runOnMain<K extends OpName>(op: K, args: OpArgs<K>): Promise<OpReturn<K>> {
-  const ops = await import("./ops");
-  try {
-    const fn = ops[op] as unknown as (...a: unknown[]) => Promise<OpReturn<K>>;
-    return await fn(...(args as unknown[]));
-  } catch (err) {
-    if (err instanceof ops.PdfOpError) throw new PdfToolError(err.code, err.message);
-    throw new PdfToolError("FAILED", err instanceof Error ? err.message : "Something went wrong while processing the PDF.");
-  }
-}
+const basic = engine(
+  () => new Worker(new URL("./pdf.worker.ts", import.meta.url), { type: "module" }),
+  () => import("./ops")
+);
+const editor = engine(
+  () => new Worker(new URL("./edit/edit.worker.ts", import.meta.url), { type: "module" }),
+  () => import("./edit/ops")
+);
 
 /**
  * Runs one PDF operation in the worker (fallback: main thread). Input byte arrays are transferred
  * to the worker, so callers must pass copies they no longer need (see readFileBytes()).
  */
 export async function runPdfOp<K extends OpName>(op: K, ...args: OpArgs<K>): Promise<OpReturn<K>> {
-  const w = getWorker();
-  if (!w) return runOnMain(op, args);
-  const id = ++seq;
-  try {
-    return (await new Promise<unknown>((resolve, reject) => {
-      pending.set(id, { resolve, reject });
-      w.postMessage({ id, op, args } satisfies WorkerRequest, transferables(args as unknown[]));
-    })) as OpReturn<K>;
-  } catch (err) {
-    if (err instanceof PdfToolError && err.message === "RETRY_MAIN") {
-      throw new PdfToolError("WORKER", "The PDF engine restarted. Please press the button again.");
-    }
-    throw err;
-  }
+  return (await basic(op, args as unknown[])) as OpReturn<K>;
+}
+
+/** Editor engine (pdf-lib + fontkit): Edit PDF, Sign, Forms, Compare report. Same transfer rules. */
+export async function runEditOp<K extends EditOpName>(op: K, ...args: EditOpArgs<K>): Promise<EditOpReturn<K>> {
+  return (await editor(op, args as unknown[])) as EditOpReturn<K>;
 }
 
 /** Fresh bytes of a File (safe to transfer). */

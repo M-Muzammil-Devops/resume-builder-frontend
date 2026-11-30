@@ -2,7 +2,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { FileText, X } from "lucide-react";
-import { findPdfTool } from "@/components/nav/tools";
+import { findPdfTool, runsOnServer } from "@/components/nav/tools";
 import { formatBytes } from "@/lib/pdf/limits";
 import type { PdfDoc } from "@/lib/pdf/pdfjs";
 import { ActionButton, Dropzone, ErrorNote, LimitLine, ResultCard, UpgradeDialog, Working, cx, useTask, useToolLimits } from "./kit";
@@ -13,7 +13,7 @@ export type Task = ReturnType<typeof useTask>;
 export type Limits = ReturnType<typeof useToolLimits>;
 
 /** Header of a tool: icon, title, blurb, plan limits. */
-function Head({ slug, limits, multi }: { slug: string; limits: Limits; multi: boolean }) {
+export function Head({ slug, limits, multi }: { slug: string; limits: Limits; multi: boolean }) {
   const tool = findPdfTool(slug)!;
   return (
     <div className={s.head}>
@@ -25,11 +25,11 @@ function Head({ slug, limits, multi }: { slug: string; limits: Limits; multi: bo
 }
 
 /** Shared states (working / done / error / upgrade) around a tool body. */
-function States({ slug, task, limits, children, onReset }: { slug: string; task: Task; limits: Limits; children: ReactNode; onReset: () => void }) {
+export function States({ slug, task, limits, children, onReset }: { slug: string; task: Task; limits: Limits; children: ReactNode; onReset: () => void }) {
   const st = task.state;
   return (
     <>
-      {st.phase === "working" && <Working note={st.note} progress={st.progress} />}
+      {st.phase === "working" && <Working note={st.note} progress={st.progress} server={runsOnServer(slug)} />}
       {st.phase === "done" && <ResultCard slug={slug} file={st.file} count={st.count} note={st.note} onReset={onReset} />}
       {(st.phase === "idle" || st.phase === "error") && (
         <>

@@ -18,6 +18,9 @@ export type PdfToolIcon =
   | "rotate" | "numbers" | "watermark" | "crop" | "edit" | "form"
   | "unlock" | "lock" | "sign" | "compare";
 export type PdfTool = { slug: string; title: string; blurb: string; icon: PdfToolIcon; color: string; live: boolean };
+/** Tools that upload the file to our API (qpdf / LibreOffice); every other tool runs in the browser. */
+export const SERVER_PDF_TOOLS = new Set(["repair", "protect", "unlock", "word-to-pdf", "excel-to-pdf"]);
+export const runsOnServer = (slug: string) => SERVER_PDF_TOOLS.has(slug);
 export type PdfToolGroup = { id: string; title: string; blurb: string; tools: PdfTool[] };
 
 const RED = "#e5484d";
@@ -40,14 +43,14 @@ export const PDF_TOOL_GROUPS: PdfToolGroup[] = [
       { slug: "remove-pages", title: "Remove pages", blurb: "Delete the pages you don't need.", icon: "remove", color: RED, live: true },
       { slug: "extract-pages", title: "Extract pages", blurb: "Pick pages and save them as a new PDF.", icon: "extract", color: RED, live: true },
       { slug: "organize", title: "Organize PDF", blurb: "Sort, rotate, add and delete pages.", icon: "organize", color: RED, live: true },
-      { slug: "scan", title: "Scan to PDF", blurb: "Turn phone photos of paper into a PDF.", icon: "scan", color: RED, live: false },
+      { slug: "scan", title: "Scan to PDF", blurb: "Turn phone photos of paper into a PDF.", icon: "scan", color: RED, live: true },
     ],
   },
   {
     id: "optimize",
     title: "Optimize PDF",
     blurb: "Fix damaged files.",
-    tools: [{ slug: "repair", title: "Repair PDF", blurb: "Recover data from a damaged PDF.", icon: "repair", color: GREEN, live: false }],
+    tools: [{ slug: "repair", title: "Repair PDF", blurb: "Recover data from a damaged PDF.", icon: "repair", color: GREEN, live: true }],
   },
   {
     id: "convert-to",
@@ -55,8 +58,8 @@ export const PDF_TOOL_GROUPS: PdfToolGroup[] = [
     blurb: "Images and documents in, a clean PDF out.",
     tools: [
       { slug: "jpg-to-pdf", title: "JPG to PDF", blurb: "Turn images into one PDF.", icon: "image", color: AMBER, live: true },
-      { slug: "word-to-pdf", title: "Word to PDF", blurb: "DOC and DOCX to PDF.", icon: "word", color: WORD, live: false },
-      { slug: "excel-to-pdf", title: "Excel to PDF", blurb: "XLS and XLSX sheets to PDF.", icon: "sheet", color: EXCEL, live: false },
+      { slug: "word-to-pdf", title: "Word to PDF", blurb: "DOC and DOCX to PDF.", icon: "word", color: WORD, live: true },
+      { slug: "excel-to-pdf", title: "Excel to PDF", blurb: "XLS and XLSX sheets to PDF.", icon: "sheet", color: EXCEL, live: true },
     ],
   },
   {
@@ -65,9 +68,9 @@ export const PDF_TOOL_GROUPS: PdfToolGroup[] = [
     blurb: "Get your content back out.",
     tools: [
       { slug: "pdf-to-jpg", title: "PDF to JPG", blurb: "Every page as a JPG image.", icon: "image", color: AMBER, live: true },
-      { slug: "pdf-to-word", title: "PDF to Word", blurb: "Editable DOCX from a PDF.", icon: "word", color: WORD, live: false },
-      { slug: "pdf-to-powerpoint", title: "PDF to PowerPoint", blurb: "PPTX slides from a PDF.", icon: "slides", color: PPT, live: false },
-      { slug: "pdf-to-excel", title: "PDF to Excel", blurb: "Tables into a spreadsheet.", icon: "sheet", color: EXCEL, live: false },
+      { slug: "pdf-to-word", title: "PDF to Word", blurb: "Editable DOCX from a PDF.", icon: "word", color: WORD, live: true },
+      { slug: "pdf-to-powerpoint", title: "PDF to PowerPoint", blurb: "PPTX slides from a PDF.", icon: "slides", color: PPT, live: true },
+      { slug: "pdf-to-excel", title: "PDF to Excel", blurb: "Tables into a spreadsheet.", icon: "sheet", color: EXCEL, live: true },
     ],
   },
   {
@@ -79,8 +82,8 @@ export const PDF_TOOL_GROUPS: PdfToolGroup[] = [
       { slug: "page-numbers", title: "Add page numbers", blurb: "Number pages in any position.", icon: "numbers", color: PURPLE, live: true },
       { slug: "watermark", title: "Add watermark", blurb: "Stamp text or an image on pages.", icon: "watermark", color: PURPLE, live: true },
       { slug: "crop", title: "Crop PDF", blurb: "Trim page margins.", icon: "crop", color: PURPLE, live: true },
-      { slug: "pdf-editor", title: "Edit PDF", blurb: "Add text, images, shapes and notes.", icon: "edit", color: PURPLE, live: false },
-      { slug: "forms", title: "PDF Forms", blurb: "Fill and create PDF forms.", icon: "form", color: PURPLE, live: false },
+      { slug: "pdf-editor", title: "Edit PDF", blurb: "Add text, images, shapes and notes.", icon: "edit", color: PURPLE, live: true },
+      { slug: "forms", title: "PDF Forms", blurb: "Fill and create PDF forms.", icon: "form", color: PURPLE, live: true },
     ],
   },
   {
@@ -88,10 +91,10 @@ export const PDF_TOOL_GROUPS: PdfToolGroup[] = [
     title: "PDF Security",
     blurb: "Protect, unlock, sign and compare.",
     tools: [
-      { slug: "unlock", title: "Unlock PDF", blurb: "Remove a password you know.", icon: "unlock", color: BLUE, live: false },
-      { slug: "protect", title: "Protect PDF", blurb: "Add a password to a PDF.", icon: "lock", color: BLUE, live: false },
-      { slug: "sign", title: "Sign PDF", blurb: "Draw or type your signature.", icon: "sign", color: BLUE, live: false },
-      { slug: "compare", title: "Compare PDF", blurb: "Spot the differences between two files.", icon: "compare", color: BLUE, live: false },
+      { slug: "unlock", title: "Unlock PDF", blurb: "Remove a password you know.", icon: "unlock", color: BLUE, live: true },
+      { slug: "protect", title: "Protect PDF", blurb: "Add a password to a PDF.", icon: "lock", color: BLUE, live: true },
+      { slug: "sign", title: "Sign PDF", blurb: "Draw or type your signature.", icon: "sign", color: BLUE, live: true },
+      { slug: "compare", title: "Compare PDF", blurb: "Spot the differences between two files.", icon: "compare", color: BLUE, live: true },
     ],
   },
 ];

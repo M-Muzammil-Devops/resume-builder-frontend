@@ -69,18 +69,24 @@ export async function startTask(tool: string, files: Array<{ size: number }>): P
     if (cached?.value.tools[tool]) cached.value.tools[tool].usedThisHour += 1;
     return null;
   } catch (err) {
-    if (err instanceof ApiError) {
-      const b = (err.body && typeof err.body === "object" ? err.body : {}) as Record<string, unknown>;
-      const plan = (b.plan as PdfPlan) || "free";
-      if (b.code === "PDF_LIMIT") {
-        const reason = b.reason === "files" || b.reason === "file_size" || b.reason === "hourly" ? b.reason : "other";
-        return { reason, message: err.message, limit: Number(b.limit) || undefined, plan, upgrade: Boolean(b.upgrade), retryAfter: Number(b.retryAfter) || undefined };
-      }
-      if (b.code === "PDF_TOOL_UNAVAILABLE") return { reason: "unavailable", message: err.message, plan, upgrade: false };
-      if (err.status === 429) return { reason: "other", message: err.message || "Too many requests. Please wait a minute.", plan, upgrade: false };
-    }
+    const hit = limitHitFrom(err);
+    if (hit) return hit;
     throw err;
   }
+}
+
+/** Maps a PDF_LIMIT / PDF_TOOL_UNAVAILABLE / 429 API error to a LimitHit (else null). */
+export function limitHitFrom(err: unknown): LimitHit | null {
+  if (!(err instanceof ApiError)) return null;
+  const b = (err.body && typeof err.body === "object" ? err.body : {}) as Record<string, unknown>;
+  const plan = (b.plan as PdfPlan) || "free";
+  if (b.code === "PDF_LIMIT") {
+    const reason = b.reason === "files" || b.reason === "file_size" || b.reason === "hourly" ? b.reason : "other";
+    return { reason, message: err.message, limit: Number(b.limit) || undefined, plan, upgrade: Boolean(b.upgrade), retryAfter: Number(b.retryAfter) || undefined };
+  }
+  if (b.code === "PDF_TOOL_UNAVAILABLE") return { reason: "unavailable", message: err.message, plan, upgrade: false };
+  if (err.status === 429) return { reason: "other", message: err.message || "Too many requests. Please wait a minute.", plan, upgrade: false };
+  return null;
 }
 
 export function formatBytes(n: number): string {

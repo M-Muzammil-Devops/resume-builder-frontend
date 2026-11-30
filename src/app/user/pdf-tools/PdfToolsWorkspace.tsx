@@ -20,7 +20,7 @@ export function PdfToolsWorkspace() {
       <WorkspaceHeader
         icon={<FileType2 size={22} />}
         title="PDF Tools"
-        sub="Merge, split, organize, convert and edit PDFs. Live tools run in your browser — your files never leave your device."
+        sub="Merge, split, organize, convert and edit PDFs. Most tools run in your browser, so your files never leave your device."
       />
       <PdfNavBar inApp />
       <PdfToolGrid inApp headingLevel={3} />

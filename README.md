@@ -167,6 +167,36 @@ Backend details (engine, endpoints, limits, setup): `resume-builder-backend/READ
 
 ## Tools hub & PDF tools
 
+24 PDF tools in 6 groups (iLovePDF-style), **all live**. 19 run fully **in the browser** (files never leave the device; the server only counts tasks for the plan limits). 5 upload the file to our API, which processes it and deletes it right away: **Repair, Protect, Unlock** (qpdf) and **Word to PDF, Excel to PDF** (LibreOffice).
+
+| Route | What |
+|---|---|
+| `/tools/audio-noise-remover` | Tool page, "Remove noise" mode |
+| `/tools/ai-voice-cleaner` | **Retired.** Permanent redirect (308) to `/tools/audio-noise-remover` (`next.config.ts`) |
+
+- **Header menu:** `src/components/nav/ToolsMenu.tsx`. Add new tools to `src/components/nav/tools.ts`; the landing nav, the tool pages and the mobile menus all read from it. The app sidebar has a **Tools** link too.
+- **Page:** `src/components/tools/audio/` (`AudioToolPage`, `AudioCleaner`, `Waveform`, one CSS module). API client: `src/lib/audioApi.ts`.
+- **Modes:** a 2-way selector — **Remove noise** and **All voices** (`conversation`: meetings and rooms with several or far-away talkers; gentle 8–12 dB, nothing gated). Under the strength slider a hint shows the cap, e.g. "noise down up to 15 dB" (`maxReductionDb()` in `src/lib/audioLimits.ts`, same table as the backend README).
+- **One file at a time:** if an upload gets **409** (the user's earlier file is still processing, e.g. started in another tab), the panel says "Your earlier file is still processing", follows that job's progress, and offers **Cancel it & upload new file** (DELETE, then the picked file uploads) or **Cancel earlier file**. On page load the tool also asks `GET /audio/jobs/active`, so a job started elsewhere is shown and can be canceled.
+- **Flow:** upload with progress → queued → steps → Before/After players with an A/B toggle → download. Logged-out users are sent to `/login?next=/tools/...`.
+- **Drop zone:** a click anywhere in the upload box (icon, text, empty space) opens the file picker; "browse files" is plain text inside it, so there is one handler and no double open. The inner part is a `role="button"` with a tab stop: **Enter/Space** opens the picker and the whole zone gets a focus ring (`.drop:has(.pick:focus-visible)`). Drag and drop still works. Elements marked `data-no-pick` (the remove ✕ button, the login links, the hidden input) never open it (`shouldOpenPicker()` in `src/lib/playbackSpeed.ts`).
+- **Playback speed:** the result player and the Example card have a compact **Speed** pill: 0.75×, 1×, 1.25×, 1.5×, 2× (default 1×). One speed covers Before and After, so it carries over A/B switches and changes live while playing. `applySpeed()` sets `playbackRate`, `defaultPlaybackRate` (kept after a new `src`) and `preservesPitch` with the `webkitPreservesPitch` / `mozPreservesPitch` fallbacks, so voices keep their pitch. Keyboard: Tab to the current speed, ←/→ (↑/↓, Home/End) to change. Component: `SpeedControl.tsx`, CSS module only (no inline styles). Tests: `src/lib/playbackSpeed.test.ts`.
+- **Example (Before/After):** the empty result panel plays a 10 s demo (`public/tools/demo/before|after.webm`, MP3 fallback, ~60–75 KB each, `preload="none"`). One clip plays at a time and switching keeps the position. It hides once a job starts. Peaks: `demoPeaks.ts`.
+- **Hero:** centered 1180 px container aligned with the header (two columns, 20 px gap). The badges sit beside the character on wide screens and in a row under him below 1100 px, so they never cover him.
+- **Limits:** up to 100 MB · 20 min (`src/lib/audioLimits.ts`; the page reads the real values from `/audio/capabilities`). Long files show chunk progress from `chunks.done/total`: the step text reads "Denoising · Part 3 of 19" and the hint "Part 3 of 19 · ~40s left" (`progressHint()`).
+- **Hourly limit:** 10 finished files per hour per user (admin / owner accounts are not limited; canceled or failed files don't count). When it's reached, the panel shows the API's wait time, e.g. "Try again in ~12 min".
+- **Layout:** the two tool columns never overlap. Long file names end with "…", mode buttons wrap to two lines, and the sticky header turns solid when you scroll. Checked at 100% and 110% zoom from 375 to 1920 px.
+- **Performance:** the waveform is drawn on a canvas from server-computed peaks (no audio decoding in the browser). The strength slider is sent as a whole number 0-100 (the API rejects anything else with 400). Previews stream straight from short-lived **signed links** (`previews` in the job, 5 min) with `preload="metadata"`: no blob download, nothing re-fetched on each play (the browser uses Range requests and the private cache). Pause and Cancel stay clickable while a track loads. When a link is about to expire or fails, the player gets a fresh one and resumes at the same position. Previews are mono MP3, 48 kbps, never bigger than the source. The character art is one 65 KB WebP.
+- **CSP:** `media-src 'self' blob:` added for the players. The page uses no inline styles.
+- **Uploads:** `next.config.ts` sets `experimental.proxyClientMaxBodySize = "110mb"`. The `/rb-api` proxy allows **60 minutes** for `POST /audio/*` (env `AUDIO_UPLOAD_TIMEOUT_MS`, minimum 60 s). Node's own 5-minute `requestTimeout` would cut a slow 100 MB upload, so production starts with `node --require ./server-timeouts.cjs node_modules/next/dist/bin/next start ...`; the preload sets `requestTimeout` to the upload timeout + 60 s (tested in `src/lib/serverTimeouts.test.ts`).
+- **Note:** Cloudflare quick tunnels cap request bodies at about 100 MB, so a file right at 100 MB may be refused at the edge (413) before it reaches the app.
+
+Backend details (engine, endpoints, limits, setup): `resume-builder-backend/README.md` → *Audio tool*.
+
+> The **AI Voice Cleaner** is fully retired: its page, menu and sitemap entries, and the **Voice clean** mode button (voice EQ + −16 LUFS loudness) inside Remove Background Noise. The API treats an old `mode=voice` upload as plain noise removal.
+
+## Tools hub & PDF tools
+
 24 PDF tools in 6 groups (iLovePDF-style). **11 are live (Batch A)** and run fully **in the browser**: files never leave the device, the server only counts tasks for the plan limits.
 
 | Route | What |
@@ -178,25 +208,26 @@ Backend details (engine, endpoints, limits, setup): `resume-builder-backend/READ
 
 Logged-out clicks on a live tool go to `/login?next=/user/pdf-tools/<slug>`.
 
-| Group | Tools (**live** · soon) |
+| Group | Tools (B = browser, S = server) |
 |---|---|
-| Organize PDF | **`merge`** · **`split`** · **`remove-pages`** · **`extract-pages`** · **`organize`** · `scan` |
-| Optimize PDF | `repair` |
-| Convert to PDF | **`jpg-to-pdf`** (JPG/PNG/WebP, EXIF orientation honoured) · `word-to-pdf` · `excel-to-pdf` |
-| Convert from PDF | **`pdf-to-jpg`** (ZIP for many pages) · `pdf-to-word` · `pdf-to-powerpoint` · `pdf-to-excel` |
-| Edit PDF | **`rotate`** · **`page-numbers`** · **`watermark`** (text or image, tile) · **`crop`** (drag box or margins) · `pdf-editor` · `forms` |
-| PDF Security | `unlock` · `protect` · `sign` · `compare` |
+| Organize PDF | `merge` · `split` · `remove-pages` · `extract-pages` · `organize` · `scan` (camera / photos, auto paper crop, Scan/B&W/Gray/Color filters) — all B |
+| Optimize PDF | `repair` (S) |
+| Convert to PDF | `jpg-to-pdf` (B, EXIF orientation honoured) · `word-to-pdf` (S: DOC/DOCX/ODT/RTF/TXT) · `excel-to-pdf` (S: XLS/XLSX/ODS/CSV) |
+| Convert from PDF | `pdf-to-jpg` (B, ZIP for many pages) · `pdf-to-word` (B, best-effort DOCX: paragraphs, headings, bold, RTL) · `pdf-to-powerpoint` (B, one image slide per page) · `pdf-to-excel` (B, **Beta**: table columns from text positions) |
+| Edit PDF | `rotate` · `page-numbers` · `watermark` · `crop` · `pdf-editor` (text, images, shapes, freehand, highlight / underline / strike, comments, whiteout, layer order, undo / redo) · `forms` (fill fields, add text fields / checkboxes) — all B |
+| PDF Security | `unlock` (S) · `protect` (S, AES-256) · `sign` (B: draw / type / upload, self-sign only) · `compare` (B: side-by-side text diff + PDF report) |
 
 Removed on purpose (links redirect to `/tools` or `/user/pdf-tools`): AI tools, Redact, Compress, HTML to PDF, PDF/A, OCR, PowerPoint to PDF. `/tools/pdf/edit` and `/tools/pdf/edit-pdf` are **308** redirects to `/tools/pdf/pdf-editor`.
 
-- **Data:** one list in `src/components/nav/tools.ts` (`PDF_TOOL_GROUPS`, `PDF_TOOLS`, `findPdfTool`, `REMOVED_PDF_SLUGS`). The backend copy of the catalog + limits is `resume-builder-backend/src/shared/pdfTools.ts`; keep the slugs in sync. To launch a tool: set `live: true` in both, add its runner under `src/components/pdf/runner/tools/` and register it in `PdfToolRunner.tsx`.
+- **Data:** one list in `src/components/nav/tools.ts` (`PDF_TOOL_GROUPS`, `PDF_TOOLS`, `findPdfTool`, `REMOVED_PDF_SLUGS`). The backend copy of the catalog + limits is `resume-builder-backend/src/shared/pdfTools.ts`; keep the slugs in sync. To add a tool: set `live: true` in both, add its runner under `src/components/pdf/runner/tools/` and register it in `PdfToolRunner.tsx` (server tools use `ServerTools.tsx`, which uploads to `POST /pdf-tools/run/:tool`).
 - **Header:** the **Tools** dropdown and mobile menus link each PDF group plus **All PDF tools**. On `/tools` and the tool pages, `PdfNavBar` shows **Merge PDF · Split PDF · Convert PDF ▾ · All PDF tools ▾** (hover with a mouse or click, Esc/outside click closes, accordion under 860px).
 - **Engine (lazy, only on tool pages):**
   - `src/lib/pdf/ops.ts` → `pdf-lib` operations, run in a **Web Worker** (`pdf.worker.ts`, main-thread fallback). Input bytes are transferred, not copied.
   - `src/lib/pdf/pdfjs.ts` → `pdfjs-dist` thumbnails/previews (queued, small canvases, 14 MP cap). Its worker is copied to `public/pdfjs/pdf.worker.<version>.min.mjs` by `scripts/copy-pdf-worker.mjs` (runs on `predev` / `prebuild`; the folder is git-ignored).
-  - `fflate` builds ZIPs (Split, PDF to JPG).
+  - `fflate` builds ZIPs (Split, PDF to JPG) and the hand-written Office files (`src/lib/pdf/office.ts`: DOCX / XLSX / PPTX for PDF to Word / Excel / PowerPoint, in `convert.ts`).
+  - Editor / Forms / Sign / Compare: `src/components/pdf/editor/*` (lazy) + a second worker `src/lib/pdf/edit/edit.worker.ts` (pdf-lib + `@pdf-lib/fontkit`). Text uses subset Noto Sans (Latin) and Noto Naskh Arabic (Urdu / Arabic, shaped, RTL runs with numbers kept in order) from `public/fonts/pdf/` (OFL, ~120 KB each, fetched only when a text needs them); signature fonts Great Vibes / Sacramento / Caveat (woff). Comments are real PDF `/Text` annotations; fields are real AcroForm fields. Compare uses a Myers diff on words (`src/lib/pdf/diff.ts`).
   - Landing and other pages load none of this (landing JS ~234 KB gz, +1 KB). A tool page loads ~650 KB gz extra the first time a file is opened (pdf.js + its worker + pdf-lib worker), then it is cached.
-- **Limits (Free vs Pro):** `GET /pdf-tools/limits` gives per-tool limits for the user's plan; before each task the browser checks them and calls `POST /pdf-tools/usage`, which re-checks on the server and records the task. A blocked task opens the **Upgrade your plan** popup (Free vs Pro table). Defaults: Free 25 MB / 10 tasks per hour, Pro 100 MB / 200 per hour; files per task: Merge 10/50, JPG to PDF 20/100. Admins have no limits. Edit them in **Admin → Settings → PDF Tools limits** (0 tasks/hour = unlimited; a tool can be switched off).
+- **Limits (Free vs Pro):** `GET /pdf-tools/limits` gives per-tool limits for the user's plan; before each task the browser checks them and calls `POST /pdf-tools/usage`, which re-checks on the server and records the task (server tools are checked and recorded by `POST /pdf-tools/run/:tool` on the upload itself; failed tasks are not counted). A blocked task opens the **Upgrade your plan** popup (Free vs Pro table). Defaults: browser tools Free 25 MB / 10 tasks per hour, Pro 100 MB / 200 per hour; server tools Free 10 MB / 3 per hour, Pro 50 MB / 30 per hour; files per task: Merge 10/50, JPG to PDF and Scan 20/100, Compare 2. Admins have no limits. Edit them in **Admin → Settings → PDF Tools limits** (0 tasks/hour = unlimited; a tool can be switched off).
 
 ## Site pages: Privacy, Terms, Contact
 
