@@ -136,6 +136,23 @@ async function run(file, label) {
   execFileSync("pdftoppm", ["-r", "110", "-png", `${OUT}/urdu-add.pdf`, `${OUT}/urdu-add`]);
 }
 
+// BUG-1640: visual run order must match the browser (UAX #9, unicode-bidi: plaintext).
+// Runs are listed left to right; <...> is a right-to-left run (its logical text, drawn reversed).
+{
+  const sh = await jiti.import(FE + "/src/lib/pdf/edit/shape.ts");
+  const vis = (t, para) => sh.bidiSegments(t, para).segs.map((g) => (g.rtl ? `<${g.text}>` : g.text)).join("");
+  const BIDI = [
+    ["Hello QA سلام 123", undefined, "Hello QA 123<سلام >"],
+    ["قیمت 1,250 روپے", undefined, "< روپے>1,250<قیمت >"],
+    ["QA-اردو متن ٹیسٹ — QA Urdu test:", undefined, "QA-<اردو متن ٹیسٹ> — QA Urdu test:"],
+    ["ٹیسٹ پاکستان", undefined, "<ٹیسٹ پاکستان>"],
+    ["QA Urdu test", true, "QA Urdu test"],
+    ["(نام) 12", undefined, "12<(نام) >"],
+  ];
+  for (const [t, para, want] of BIDI) { const got = vis(t, para); ok(`bidi order "${t}"`, got === want, got); }
+  ok("paragraph direction from first strong char", sh.paragraphRtl("123 ٹیسٹ abc") && !sh.paragraphRtl("— QA ٹیسٹ"));
+}
+
 const files = process.argv.slice(2);
 for (const f of files.length ? files : ["payslip-chrome.pdf", "payslip-lo.pdf", "payslip-type3.pdf"].map((f) => path.join(FE, "tests/fixtures/edit-text", f))) {
   const label = f.replace(/^.*\/|\.pdf$/g, "");

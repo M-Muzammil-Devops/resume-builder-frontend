@@ -145,7 +145,8 @@ function TextView({ o, k, store, editing }: { o: TextObj; k: number; store: Edit
     fontSize: o.size * k,
     fontWeight: o.bold ? 700 : 400,
     color: o.color,
-    textAlign: o.align,
+    // BUG-1640: "left" is the start side of each paragraph (right for Urdu / Arabic), as in the saved PDF.
+    textAlign: o.align === "left" ? "start" : o.align,
     lineHeight: 1.3,
     background: o.bg || "transparent",
     opacity: o.opacity ?? 1,

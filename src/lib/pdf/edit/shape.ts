@@ -51,6 +51,7 @@ export type ShapedGlyph = { gid: number; cluster: number; ax: number; dx: number
 export type ShapedRun = { font: ShapedFont; glyphs: ShapedGlyph[]; text: string; width: number };
 
 const RTL_CH = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+const RTL_G = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/g;
 
 /** One embedded subset font (Type0 / Identity-H) for a document. */
 export class ShapedFont {
@@ -270,53 +271,113 @@ function cmap(map: Map<number, string>): string {
 
 type Seg = { text: string; rtl: boolean };
 
-/** Splits a line into directional runs (neutrals join the run before them; digits stay LTR). */
-export function bidiSegments(line: string): { segs: Seg[]; rtl: boolean } {
-  const segs: Seg[] = [];
-  let first: boolean | null = null;
-  for (const ch of line) {
-    const isRtl = RTL_CH.test(ch);
-    const neutral = /[\s.,:;!?()\-"'،۔/]/.test(ch);
-    if (!neutral && first === null) first = isRtl;
-    const last = segs[segs.length - 1];
-    if (last && (neutral || last.rtl === isRtl)) last.text += ch;
-    else segs.push({ text: ch, rtl: isRtl });
+/** Not a letter, digit or mark: takes its direction from the text around it (UAX #9 neutrals). */
+const NEUTRAL = /[^\p{L}\p{N}\p{M}]/u;
+
+/** First strong character decides the paragraph direction (UAX #9 P2/P3, like CSS `unicode-bidi: plaintext`). */
+export function paragraphRtl(text: string): boolean {
+  for (const ch of text) {
+    if (NEUTRAL.test(ch) || /[\p{N}\p{M}]/u.test(ch)) continue;
+    return RTL_CH.test(ch);
   }
-  const rtl = Boolean(first);
-  // Neutrals (spaces, punctuation) after a run against the paragraph direction take the paragraph
-  // direction (UAX #9 N1/N2), e.g. the space in "قیمت 1,250 روپے" sits between the number and the word.
-  const out: Seg[] = [];
-  for (let i = 0; i < segs.length; i++) {
-    const sg = segs[i];
-    if (sg.rtl !== rtl) {
-      const m = /[\s.,:;!?()\-"'،۔/]+$/.exec(sg.text);
-      if (m && m.index > 0) {
-        out.push({ text: sg.text.slice(0, m.index), rtl: sg.rtl });
-        const next = segs[i + 1];
-        if (next) next.text = m[0] + next.text;
-        else out.push({ text: m[0], rtl });
-        continue;
-      }
+  return false;
+}
+
+/**
+ * Splits a line into runs in VISUAL order (left to right), each with its direction. A small
+ * Unicode Bidi Algorithm (UAX #9) for one paragraph without explicit embeddings: W1 (marks), W4
+ * (separators between digits), W7 (digits after Latin), N1/N2 (neutrals), I1/I2 (levels) and
+ * L2 (reordering). This matches the browser preview (`unicode-bidi: plaintext`), e.g. in a
+ * left-to-right paragraph "Hello QA سلام 123" shows as "Hello QA 123 سلام".
+ * `paraRtl` is the direction of the whole paragraph (a wrapped line keeps its paragraph's direction).
+ */
+export function bidiSegments(line: string, paraRtl?: boolean): { segs: Seg[]; rtl: boolean } {
+  const chars = [...line];
+  const rtl = paraRtl ?? paragraphRtl(line);
+  type T = "L" | "R" | "EN" | "ON";
+  const t: T[] = chars.map((ch) => (/\p{N}/u.test(ch) ? "EN" : RTL_CH.test(ch) && !/\p{M}/u.test(ch) ? "R" : /\p{L}/u.test(ch) ? "L" : "ON"));
+  // W1: a combining mark takes the type of the character before it
+  for (let i = 0; i < chars.length; i++) if (/\p{M}/u.test(chars[i])) t[i] = i ? t[i - 1] : rtl ? "R" : "L";
+  // W4: one , or . between digits is a digit
+  for (let i = 1; i + 1 < chars.length; i++) if (t[i] === "ON" && /[.,٫٬]/.test(chars[i]) && t[i - 1] === "EN" && t[i + 1] === "EN") t[i] = "EN";
+  // W7: digits after Latin (or at the start of a left-to-right paragraph) are Latin
+  let strong: "L" | "R" = rtl ? "R" : "L";
+  for (let i = 0; i < chars.length; i++) {
+    if (t[i] === "L" || t[i] === "R") strong = t[i] as "L" | "R";
+    else if (t[i] === "EN" && strong === "L") t[i] = "L";
+  }
+  // N1/N2: neutrals between two of the same direction (digits count as R) take it, else the paragraph's
+  const dir = (x: T) => (x === "L" ? "L" : "R");
+  for (let i = 0; i < chars.length; ) {
+    if (t[i] !== "ON") { i++; continue; }
+    let j = i;
+    while (j < chars.length && t[j] === "ON") j++;
+    const before = i ? dir(t[i - 1]) : rtl ? "R" : "L";
+    const after = j < chars.length ? dir(t[j]) : rtl ? "R" : "L";
+    const d: T = before === after ? before : rtl ? "R" : "L";
+    for (let k = i; k < j; k++) t[k] = d;
+    i = j;
+  }
+  // I1/I2: levels
+  const base = rtl ? 1 : 0;
+  const lv = t.map((x) => (base === 0 ? (x === "R" ? 1 : x === "EN" ? 2 : 0) : x === "L" || x === "EN" ? 2 : 1));
+  // runs of one level, then L2: reverse every sequence at level >= k, from the highest level down to 1
+  type RunL = { text: string; lv: number };
+  let runs: RunL[] = [];
+  for (let i = 0; i < chars.length; i++) {
+    const last = runs[runs.length - 1];
+    if (last && last.lv === lv[i]) last.text += chars[i];
+    else runs.push({ text: chars[i], lv: lv[i] });
+  }
+  const max = Math.max(0, ...runs.map((r) => r.lv));
+  for (let k = max; k >= 1; k--) {
+    const outR: RunL[] = [];
+    for (let i = 0; i < runs.length; ) {
+      if (runs[i].lv < k) { outR.push(runs[i++]); continue; }
+      let j = i;
+      while (j < runs.length && runs[j].lv >= k) j++;
+      outR.push(...runs.slice(i, j).reverse());
+      i = j;
     }
-    out.push(sg);
+    runs = outR;
   }
-  return { segs: out, rtl };
+  return { segs: runs.map((r) => ({ text: r.text, rtl: r.lv % 2 === 1 })), rtl };
 }
 
 export type FontPick = (text: string, rtl: boolean) => Promise<ShapedFont>;
 
-/** Shapes a whole line into visually ordered runs. */
-export async function shapeLine(line: string, pick: FontPick): Promise<{ runs: ShapedRun[]; width: number; rtl: boolean }> {
+/** Shapes a whole line into visually ordered runs (left to right). */
+export async function shapeLine(line: string, pick: FontPick, paraRtl?: boolean): Promise<{ runs: ShapedRun[]; width: number; rtl: boolean }> {
   const hb = await loadHarfBuzz();
-  const { segs, rtl } = bidiSegments(line);
+  const { segs, rtl } = bidiSegments(line, paraRtl);
   const runs: ShapedRun[] = [];
   for (const s of segs) {
     if (!s.text) continue;
     const font = await pick(s.text, s.rtl);
-    runs.push(font.shape(s.text, s.rtl, hb));
+    // Like the browser's CSS font fallback (the Latin face comes first in the editor's font list):
+    // spaces and ASCII punctuation inside a right-to-left run use the Latin font when it has them.
+    const latin = s.rtl ? await pick("a", false) : null;
+    const own = (ch: string) => /[\p{M}\u200c-\u200f]/u.test(ch) || (font.covers(ch) && !(latin && latin !== font && !RTL_CH.test(ch) && latin.covers(ch)));
+    if ([...s.text].every(own)) {
+      runs.push(font.shape(s.text, s.rtl, hb));
+      continue;
+    }
+    // BUG-1640: characters the font lacks (e.g. "(", ")", "-", "?" in the Noto Naskh subset) come
+    // from the fallback font, as the browser does, instead of an empty .notdef box.
+    // (covers() treats a space as covered, so check the Latin face first for those.)
+    const parts: { text: string; own: boolean }[] = [];
+    for (const ch of s.text) {
+      const mine = own(ch);
+      const last = parts[parts.length - 1];
+      if (last && last.own === mine) last.text += ch;
+      else parts.push({ text: ch, own: mine });
+    }
+    const shapedParts: ShapedRun[] = [];
+    for (const pt of parts) shapedParts.push((pt.own ? font : await pick(pt.text.replace(RTL_G, ""), false)).shape(pt.text, s.rtl, hb));
+    runs.push(...(s.rtl ? shapedParts.reverse() : shapedParts));
   }
-  const ordered = rtl ? runs.reverse() : runs;
-  return { runs: ordered, width: ordered.reduce((a, r) => a + r.width, 0), rtl };
+  // bidiSegments returns the runs in visual order already
+  return { runs, width: runs.reduce((a, r) => a + r.width, 0), rtl };
 }
 
 const n = (v: number) => PDFNumber.of(Math.round(v * 1000) / 1000);

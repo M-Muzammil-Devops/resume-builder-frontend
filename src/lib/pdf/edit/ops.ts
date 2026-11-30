@@ -28,7 +28,7 @@ import {
 import { openPdf, PdfOpError, type OpResult } from "../ops";
 import { baseName } from "../ranges";
 import { RTL_RE, type DiffBox, type EditObj, type FieldObj, type FontKey, type FormFieldInfo, type FormValues, type TextEditObj, type TextObj } from "./types";
-import { drawShaped, shapeLine, shapedFonts, type ShapedFont } from "./shape";
+import { drawShaped, paragraphRtl, shapeLine, shapedFonts, type ShapedFont } from "./shape";
 import { removeText, sharedContentRefs, type Target } from "./content";
 
 export { PdfOpError };
@@ -219,21 +219,21 @@ const BASELINE: Record<FontKey, number> = { sans: 1.04, serif: 0.99, mono: 0.92 
 export const LINE_HEIGHT = 1.3;
 
 /** Word wrap for a box width (same rule as the editor: break on spaces, long words split). */
-async function wrap(text: string, width: number, measure: (t: string) => Promise<number>): Promise<string[]> {
-  const out: string[] = [];
+async function wrap(text: string, width: number, measure: (t: string, para: string) => Promise<number>): Promise<{ text: string; para: string }[]> {
+  const out: { text: string; para: string }[] = [];
   for (const para of text.replace(/\r/g, "").split("\n")) {
     const words = para.split(/(\s+)/);
     let line = "";
     for (const wd of words) {
       const next = line + wd;
-      if (!line || (await measure(next.trimEnd())) <= width + 0.5) {
+      if (!line || (await measure(next.trimEnd(), para)) <= width + 0.5) {
         line = next;
         continue;
       }
-      out.push(line.trimEnd());
+      out.push({ text: line.trimEnd(), para });
       line = wd.trimStart();
     }
-    out.push(line.trimEnd());
+    out.push({ text: line.trimEnd(), para });
   }
   return out;
 }
@@ -242,10 +242,13 @@ async function drawText(page: PDFPage, o: TextObj, fonts: ReturnType<typeof font
   const { H } = geo(page);
   const size = Math.max(4, Math.min(200, o.size));
   const runWidth = async (r: Run) => (await fonts(r.text, o.font, o.bold)).widthOfTextAtSize(r.text, size);
-  // BUG-1601: Arabic-script lines are shaped (HarfBuzz) and embedded with a correct ToUnicode map.
-  const shapedLine = (t: string) => shapeLine(t, (seg, rtl) => fonts.shapedFor(seg, rtl, o.font, o.bold, "noto"));
-  const measure = async (t: string) => {
-    if (RTL_RE.test(t)) return (await shapedLine(t)).width * size;
+  // BUG-1601/1640: lines with Arabic script, and every line of a right-to-left paragraph, are shaped
+  // (HarfBuzz) with the paragraph's direction (first strong character, like the editor's CSS
+  // `unicode-bidi: plaintext`), and "left" means the start side, as in the editor (text-align: start).
+  const shapedLine = (t: string, paraRtl: boolean) => shapeLine(t, (seg, rtl) => fonts.shapedFor(seg, rtl, o.font, o.bold, "noto"), paraRtl);
+  const needsShaping = (t: string, para: string) => RTL_RE.test(t) || paragraphRtl(para);
+  const measure = async (t: string, para: string) => {
+    if (needsShaping(t, para)) return (await shapedLine(t, paragraphRtl(para))).width * size;
     let wsum = 0;
     for (const r of bidiRuns(t).runs) wsum += await runWidth(r);
     return wsum;
@@ -253,13 +256,14 @@ async function drawText(page: PDFPage, o: TextObj, fonts: ReturnType<typeof font
   if (o.bg) page.drawRectangle({ x: o.x, y: H - o.y - o.h, width: o.w, height: o.h, color: color(o.bg), opacity: o.opacity ?? 1 });
   const lines = await wrap(o.text, o.w, measure);
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+    const { text: line, para } = lines[i];
     if (!line) continue;
     const baselineY = o.y + (i * LINE_HEIGHT + BASELINE[o.font]) * size;
-    if (RTL_RE.test(line)) {
-      const sh = await shapedLine(line);
+    if (needsShaping(line, para)) {
+      const paraRtl = paragraphRtl(para);
+      const sh = await shapedLine(line, paraRtl);
       const total = sh.width * size;
-      const al = o.align === "left" && sh.rtl ? "right" : o.align;
+      const al = o.align === "left" && paraRtl ? "right" : o.align;
       const x0 = al === "center" ? o.x + (o.w - total) / 2 : al === "right" ? o.x + o.w - total : o.x;
       drawShaped(page, sh, x0, H - baselineY, size, rgbOf(o.color));
       continue;
@@ -268,7 +272,7 @@ async function drawText(page: PDFPage, o: TextObj, fonts: ReturnType<typeof font
     const ordered = rtl ? [...runs].reverse() : runs;
     const widths = await Promise.all(ordered.map(runWidth));
     const total = widths.reduce((a, b) => a + b, 0);
-    const align = o.align === "left" && rtl ? "right" : o.align;
+    const align = o.align;
     let x = align === "center" ? o.x + (o.w - total) / 2 : align === "right" ? o.x + o.w - total : o.x;
     const baseline = o.y + (i * LINE_HEIGHT + BASELINE[o.font]) * size;
     for (let k = 0; k < ordered.length; k++) {
