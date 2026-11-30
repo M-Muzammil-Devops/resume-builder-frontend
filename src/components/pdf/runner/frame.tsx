@@ -5,7 +5,7 @@ import { FileText, X } from "lucide-react";
 import { findPdfTool, runsOnServer } from "@/components/nav/tools";
 import { formatBytes } from "@/lib/pdf/limits";
 import type { PdfDoc } from "@/lib/pdf/pdfjs";
-import { ActionButton, Dropzone, ErrorNote, LimitLine, ResultCard, UpgradeDialog, Working, cx, useTask, useToolLimits } from "./kit";
+import { ActionButton, Dropzone, ErrorNote, LimitLine, ResultCard, UpgradeDialog, Working, cx, undecodableImages, uploadHit, useTask, useToolLimits } from "./kit";
 import { usePdfDoc } from "./pages";
 import s from "./Runner.module.css";
 
@@ -77,9 +77,14 @@ export function SinglePdfTool({
     if (pages > 0) onPagesRef.current?.(pages);
   }, [pages, doc]);
   const pick = (f: File | null) => {
+    task.reset();
+    const hit = f ? uploadHit(limits.limits, slug, [f]) : null;
+    if (hit) {
+      task.showHit(hit);
+      return;
+    }
     setFile(f);
     onFile?.(f);
-    task.reset();
   };
   const ready = Boolean(file && doc && pages > 0);
   const allowed = typeof canRun === "function" ? canRun(pages) : canRun;
@@ -148,9 +153,22 @@ export function MultiFileTool({
 }) {
   const limits = useToolLimits(slug);
   const task = useTask(slug, limits.limits, limits.reload);
-  const add = (list: File[]) => {
-    setFiles((prev) => [...prev, ...list].slice(0, 500));
+  const add = async (list: File[]) => {
     task.reset();
+    const hit = uploadHit(limits.limits, slug, [...files, ...list]);
+    if (hit) {
+      task.showHit(hit);
+      if (hit.reason === "file_size") list = list.filter((f) => f.size <= (limits.tool?.maxMb ?? 0) * 1024 * 1024);
+      else return;
+    }
+    if (accept.includes("image")) {
+      const bad = await undecodableImages(list);
+      if (bad.length) {
+        list = list.filter((f) => !bad.includes(f.name));
+        task.setState({ phase: "error", message: `${bad.map((n) => `"${n}"`).join(", ")} ${bad.length === 1 ? "is not an image" : "are not images"} this browser can read. Use JPG or PNG.` });
+      }
+    }
+    if (list.length) setFiles((prev) => [...prev, ...list].slice(0, 500));
   };
   return (
     <div className={s.tool} data-tool={slug}>
@@ -165,12 +183,12 @@ export function MultiFileTool({
         }}
       >
         {!files.length ? (
-          <Dropzone accept={accept} multiple label={pickLabel} hint={hint(limits.tool?.maxMb, limits.tool?.maxFiles)} onFiles={add} />
+          <Dropzone accept={accept} multiple label={pickLabel} hint={hint(limits.tool?.maxMb, limits.tool?.maxFiles)} onFiles={(f) => void add(f)} />
         ) : (
           <div className={s.work}>
             <div className={s.main}>
               {body}
-              <Dropzone accept={accept} multiple compact label="Add more files" onFiles={add} />
+              <Dropzone accept={accept} multiple compact label="Add more files" onFiles={(f) => void add(f)} />
             </div>
             <aside className={s.side} aria-label="Options">
               {side}

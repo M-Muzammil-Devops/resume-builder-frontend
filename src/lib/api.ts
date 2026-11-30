@@ -96,6 +96,19 @@ export function tryRefreshSession(): Promise<boolean> {
   return refreshFlight;
 }
 
+/** True when a JWT's `exp` is in the past (10 s skew). Unknown formats count as not expired. */
+function tokenExpired(token: string | null | undefined): boolean {
+  if (!token) return false;
+  try {
+    const part = token.split(".")[1];
+    if (!part) return false;
+    const json = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "=")));
+    return typeof json.exp === "number" && json.exp * 1000 < Date.now() + 10_000;
+  } catch {
+    return false;
+  }
+}
+
 export class ApiError extends Error {
   status: number;
   body: unknown;
@@ -115,6 +128,11 @@ export async function apiFetch<T = unknown>(
 ): Promise<T> {
   const headers = new Headers(options.headers);
 
+  // BUG-1523: an access token that has already expired is refreshed first (one shared refresh), so the
+  // first signed-in page load does not fire a burst of 401s before the retry.
+  if (!retried && !path.startsWith("/auth/") && tokenExpired(getToken()) && getRefreshToken()) {
+    await tryRefreshSession();
+  }
   const token = getToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { FileText, X } from "lucide-react";
-import { openForRender, pageThumb } from "@/lib/pdf/pdfjs";
+import { closeDoc, openForRender, pageThumb } from "@/lib/pdf/pdfjs";
 import { formatBytes } from "@/lib/pdf/limits";
 import s from "../Runner.module.css";
 
@@ -34,7 +34,7 @@ export function PdfFileThumb({ file }: { file: File }) {
             setPages(doc.numPages);
           } else URL.revokeObjectURL(t.url);
         } finally {
-          void doc.destroy();
+          closeDoc(doc);
         }
       } catch {
         if (alive) setBad(true);

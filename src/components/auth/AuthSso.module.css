@@ -286,3 +286,6 @@
     bottom: 14px;
   }
 }
+
+/* BUG-1509: 4.5:1 contrast for the divider label in the light theme. */
+:global(html[data-theme="light"]) .divider { color: #5f6b8f; }

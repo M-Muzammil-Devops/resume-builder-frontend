@@ -76,7 +76,8 @@ export function SiteShell({ children }: { children: ReactNode }) {
       <header ref={navRef} className={cx(s.nav, scrolled && s.navScrolled)}>
         <div className={s.navIn}>
           <Link href="/" className={s.brand} onClick={close}>
-            <span className={s.mark} aria-hidden="true">RB</span>ResumeBuilder
+            <span className={s.mark} aria-hidden="true">RB</span>
+            <span className={s.brandWord}>ResumeBuilder</span>
           </Link>
           <nav className={s.links} aria-label="Primary">
             <Link href="/#templates">Templates</Link>

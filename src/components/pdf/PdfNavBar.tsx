@@ -117,14 +117,23 @@ export function PdfNavBar({ inApp = false, className }: { inApp?: boolean; class
         <Link href={href("merge")} className={s.top}>Merge</Link>
         <Link href={href("split")} className={s.top}>Split</Link>
         <button type="button" className={cx(s.top, s.allBtn, mobileOpen && s.topOn)} aria-expanded={mobileOpen} aria-controls={ids.mobile} onClick={() => setMobileOpen((v) => !v)}>
-          <LayoutGrid size={15} aria-hidden="true" /> All PDF tools <ChevronDown size={14} aria-hidden="true" className={cx(s.chev, mobileOpen && s.chevUp)} />
+          <LayoutGrid size={15} aria-hidden="true" className={s.allIco} /> All PDF tools <ChevronDown size={14} aria-hidden="true" className={cx(s.chev, mobileOpen && s.chevUp)} />
         </button>
         <div id={ids.mobile} className={cx(s.sheet, mobileOpen && s.sheetOpen)} hidden={!mobileOpen}>
           {PDF_TOOL_GROUPS.map((g) => {
             const on = acc === g.id;
             return (
               <div key={g.id} className={s.accItem}>
-                <button type="button" className={s.accHead} aria-expanded={on} onClick={() => setAcc(on ? null : g.id)}>
+                <button
+                  type="button"
+                  className={s.accHead}
+                  aria-expanded={on}
+                  onClick={(e) => {
+                    setAcc(on ? null : g.id);
+                    const item = e.currentTarget.parentElement;
+                    if (!on && item) window.requestAnimationFrame(() => item.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+                  }}
+                >
                   <span>{g.title}</span>
                   <small>{g.tools.length}</small>
                   <ChevronDown size={16} aria-hidden="true" className={cx(s.chev, on && s.chevUp)} />

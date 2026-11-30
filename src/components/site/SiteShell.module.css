@@ -123,8 +123,22 @@
 @media (max-width: 767px) {
   .wrap { padding: 0 18px; }
   .nav { top: 8px; margin-top: 8px; padding: 0 12px; }
-  .navIn { padding: 10px 10px 10px 14px; }
+  .navIn { padding: 10px 10px 10px 14px; gap: 10px; }
   .foot { flex-direction: column; text-align: center; }
+}
+/* BUG-1504: small phones (320 px, 375 px at 110% zoom): the brand shrinks so the menu button always fits. */
+.brand { min-width: 0; }
+.brandWord { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mark, .burger { flex-shrink: 0; }
+@media (max-width: 380px) {
+  .nav { padding: 0 8px; }
+  .navIn { gap: 8px; padding: 8px 8px 8px 10px; }
+  .brand { font-size: 16px; gap: 8px; }
+  .mark { width: 32px; height: 32px; border-radius: 10px; }
+  .burger { width: 40px; height: 40px; }
+}
+@media (max-width: 330px) {
+  .brandWord { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .btn, .navIn { transition: none; }

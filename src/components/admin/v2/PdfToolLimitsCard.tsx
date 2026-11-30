@@ -125,7 +125,7 @@ export function PdfToolLimitsCard({ access }: { access: AdminAccess | null }) {
                   <tr key={d.id}>
                     <td>
                       <b>{d.title}</b>{" "}
-                      <span className={cx(s.pill, d.live ? s.pG : s.pN)}>{d.live ? "Live" : "Soon"}</span>
+                      <span className={cx(s.pill, d.live ? s.pG : s.pN)}>{d.live ? "Live" : "Soon"}</span>{d.kind === "server" && <span className={cx(s.pill, s.pN)} title="Runs on the server (qpdf / LibreOffice)">Server</span>}
                     </td>
                     <td>
                       <button type="button" role="switch" aria-checked={form[d.id].enabled} aria-label={`${d.title} on`} disabled={off} className={cx(s.switch, form[d.id].enabled && s.switchOn)} onClick={() => toggle(d.id)} />

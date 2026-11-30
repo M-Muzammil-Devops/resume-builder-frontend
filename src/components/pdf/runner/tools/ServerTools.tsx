@@ -5,7 +5,7 @@ import { Eye, EyeOff, FileSpreadsheet, FileText, ServerCog, X } from "lucide-rea
 import { apiFetch } from "@/lib/api";
 import { formatBytes } from "@/lib/pdf/limits";
 import { Head, States } from "../frame";
-import { ActionButton, Dropzone, Field, runnerStyles as s, useTask, useToolLimits } from "../kit";
+import { ActionButton, Dropzone, Field, runnerStyles as s, uploadHit, useTask, useToolLimits } from "../kit";
 
 type Ctx = { file: File };
 
@@ -50,8 +50,13 @@ function ServerFileTool({
   const task = useTask(slug, limits.limits, limits.reload);
   const [file, setFile] = useState<File | null>(null);
   const pick = (f: File | null) => {
-    setFile(f);
     task.reset();
+    const hit = f ? uploadHit(limits.limits, slug, [f]) : null;
+    if (hit) {
+      task.showHit(hit);
+      return;
+    }
+    setFile(f);
   };
   const Icon = slug === "excel-to-pdf" ? FileSpreadsheet : FileText;
   const run = () => {

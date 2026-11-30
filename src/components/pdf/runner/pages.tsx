@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { openForRender, pageThumb, type PdfDoc } from "@/lib/pdf/pdfjs";
+import { closeDoc, openForRender, pageThumb, type PdfDoc } from "@/lib/pdf/pdfjs";
 import { cx } from "./kit";
 import s from "./Runner.module.css";
 
@@ -24,13 +24,13 @@ export function usePdfDoc(file: File | null) {
         const bytes = new Uint8Array(await file.arrayBuffer());
         opened = await openForRender(bytes);
         if (!alive) {
-          void opened.destroy();
+          closeDoc(opened);
           return;
         }
         setDoc(opened);
         setPages(opened.numPages);
       } catch (err) {
-        if (alive) setError(err instanceof Error ? err.message : "This file could not be read.");
+        if (alive) setError(`${file.name}: ${err instanceof Error ? err.message : "This file could not be read."}`);
       } finally {
         if (alive) setLoading(false);
       }
@@ -40,7 +40,7 @@ export function usePdfDoc(file: File | null) {
       window.clearTimeout(t);
       if (opened) {
         releaseThumbs(opened);
-        void opened.destroy();
+        closeDoc(opened);
       }
     };
   }, [file]);

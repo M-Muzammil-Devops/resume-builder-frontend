@@ -18,17 +18,26 @@ export function loadPdfJs(): Promise<PdfJs> {
   return lib;
 }
 
+/** Frees a document and its worker-side data (pdf.js 6: through its loading task). */
+export function closeDoc(doc: PdfDoc | null | undefined): void {
+  if (doc) void doc.loadingTask.destroy().catch(() => undefined);
+}
+
 /** Opens a PDF for rendering. The bytes are copied (pdf.js takes ownership of what it gets). */
 export async function openForRender(bytes: Uint8Array, password?: string): Promise<PdfDoc> {
   const pdfjs = await loadPdfJs();
-  const task = pdfjs.getDocument({
+  // BUG-1503: pdf.js >= 6.5.438 (GHSA-hq66-cqwq-w95j fixed; its eval code path is gone). isEvalSupported:false
+  // is kept explicitly so an older build could never compile PDF functions with eval; enableXfa stays off.
+  const params: Parameters<PdfJs["getDocument"]>[0] & { isEvalSupported?: boolean } = {
     data: bytes.slice(),
     password,
     disableAutoFetch: true,
     disableStream: true,
     enableXfa: false,
+    isEvalSupported: false,
     useSystemFonts: true,
-  });
+  };
+  const task = pdfjs.getDocument(params);
   try {
     return await task.promise;
   } catch (err) {

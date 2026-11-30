@@ -1,3 +1,4 @@
+import { publicSiteUrl } from "@/lib/siteUrl";
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { headers } from "next/headers";
@@ -7,11 +8,15 @@ import { ChunkReloadGuard } from "@/components/system/ChunkReloadGuard";
 import { CookieConsent } from "@/components/consent/CookieConsent";
 import { SiteBanner } from "@/components/system/SiteBanner";
 
-export const metadata: Metadata = {
-  title: "ResumeBuilder",
-  description:
-    "Build ATS-friendly resumes with live editing, templates, job tracking, and AI improvements.",
-};
+/** BUG-1507: metadataBase makes every relative canonical / OG URL absolute (same origin as the home page). */
+export async function generateMetadata(): Promise<Metadata> {
+  const site = await publicSiteUrl();
+  return {
+    ...(site ? { metadataBase: new URL(site) } : {}),
+    title: "ResumeBuilder",
+    description: "Build ATS-friendly resumes with live editing, templates, job tracking, and AI improvements.",
+  };
+}
 
 export const viewport: Viewport = {
   width: "device-width",

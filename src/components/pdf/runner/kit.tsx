@@ -108,6 +108,33 @@ export function Dropzone({
   );
 }
 
+// ---------------------------------------------------------------- upload checks
+
+/**
+ * BUG-1518: plan limits (file size, files per task) checked as soon as files are picked, not only on the
+ * action button. The hourly limit is still checked when the task runs.
+ */
+export function uploadHit(limits: PdfLimits | null, slug: string, files: Array<{ size: number }>): LimitHit | null {
+  if (!limits) return null;
+  const hit = precheck(limits, slug, files);
+  return hit && (hit.reason === "file_size" || hit.reason === "files") ? hit : null;
+}
+
+/** Names of picked images the browser cannot decode (checked on upload). */
+export async function undecodableImages(files: File[]): Promise<string[]> {
+  const bad: string[] = [];
+  for (const f of files) {
+    if (!f.type.startsWith("image/") && !/\.(jpe?g|png|webp|gif|bmp|avif|heic)$/i.test(f.name)) continue;
+    try {
+      const bmp = await createImageBitmap(f);
+      bmp.close();
+    } catch {
+      bad.push(f.name);
+    }
+  }
+  return bad;
+}
+
 // ---------------------------------------------------------------- task runner
 
 export type TaskState =
@@ -175,7 +202,7 @@ export function useTask(slug: string, limits: PdfLimits | null, reloadLimits: (f
   );
 
   const reset = useCallback(() => setState({ phase: "idle" }), []);
-  return { state, run, reset, hit, closeHit: () => setHit(null), setState };
+  return { state, run, reset, hit, closeHit: () => setHit(null), showHit: setHit, setState };
 }
 
 /** Big orange action button (iLovePDF style). */

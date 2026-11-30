@@ -11,9 +11,11 @@ export type ToolLimit = {
   maxFiles: number;
   perHour: number;
   usedThisHour: number;
+  /** Seconds (at fetch time) until the oldest task of the hour expires. */
+  resetInSec?: number;
   pro: { maxMb: number; maxFiles: number; perHour: number };
 };
-export type PdfLimits = { plan: PdfPlan; tools: Record<string, ToolLimit> };
+export type PdfLimits = { plan: PdfPlan; tools: Record<string, ToolLimit>; fetchedAt?: number };
 
 /** Why a task was blocked (drives the Upgrade popup text). */
 export type LimitHit = {
@@ -29,7 +31,7 @@ let cached: { at: number; value: PdfLimits } | null = null;
 
 export async function fetchPdfLimits(fresh = false): Promise<PdfLimits> {
   if (!fresh && cached && Date.now() - cached.at < 20_000) return cached.value;
-  const value = await apiFetch<PdfLimits>("/pdf-tools/limits", { cache: "no-store" });
+  const value = { ...(await apiFetch<PdfLimits>("/pdf-tools/limits", { cache: "no-store" })), fetchedAt: Date.now() };
   cached = { at: Date.now(), value };
   return value;
 }
@@ -50,7 +52,8 @@ export function precheck(limits: PdfLimits, tool: string, files: Array<{ size: n
   const big = files.find((f) => f.size > t.maxMb * MB);
   if (big) return { reason: "file_size", limit: t.maxMb, plan, upgrade, message: `Your ${planName(plan)} plan allows files up to ${t.maxMb} MB.` };
   if (t.perHour > 0 && t.usedThisHour >= t.perHour) {
-    return { reason: "hourly", limit: t.perHour, plan, upgrade, message: `You've used this tool ${t.perHour} time${t.perHour === 1 ? "" : "s"} this hour, the limit on your ${planName(plan)} plan.` };
+    const wait = t.resetInSec ? Math.max(1, Math.round(t.resetInSec - (Date.now() - (limits.fetchedAt ?? Date.now())) / 1000)) : undefined;
+    return { reason: "hourly", limit: t.perHour, plan, upgrade, retryAfter: wait, message: `You've used this tool ${t.perHour} time${t.perHour === 1 ? "" : "s"} this hour, the limit on your ${planName(plan)} plan.` };
   }
   return null;
 }
