@@ -7,7 +7,7 @@ import { SortableGrid } from "../Sortable";
 import { Seg, runnerStyles as s } from "../kit";
 import { FileCard, PdfFileThumb, newId } from "./common";
 
-type Item = { id: string; file: File };
+type Item = { id: string; file: File; rot?: number };
 
 export default function MergeTool() {
   const [items, setItems] = useState<Item[]>([]);
@@ -34,8 +34,13 @@ export default function MergeTool() {
           onChange={setItems}
           label="Files to merge (drag to reorder)"
           render={(it, i) => (
-            <FileCard file={it.file} index={i} onRemove={() => setItems((prev) => prev.filter((p) => p.id !== it.id))}>
-              <PdfFileThumb file={it.file} />
+            <FileCard
+              file={it.file}
+              index={i}
+              onRemove={() => setItems((prev) => prev.filter((p) => p.id !== it.id))}
+              onRotate={() => setItems((prev) => prev.map((p) => (p.id === it.id ? { ...p, rot: ((p.rot ?? 0) + 90) % 360 } : p)))}
+            >
+              <PdfFileThumb file={it.file} rotate={it.rot} />
             </FileCard>
           )}
         />
@@ -43,7 +48,7 @@ export default function MergeTool() {
       side={
         <>
           <p className={s.sideTitle}>Merge options</p>
-          <p className={s.muted}>Drag the files into the order you want. Pages are kept exactly as they are.</p>
+          <p className={s.muted}>Drag the files into the order you want. Use the round arrow on a file to turn all its pages.</p>
           <div className={s.field}>
             <span>Sort by name</span>
             <Seg label="Sort by name" value={"" as "az" | "za" | ""} options={[["az", "A → Z"], ["za", "Z → A"]]} onChange={(v) => v && sortBy(v)} />
@@ -55,7 +60,7 @@ export default function MergeTool() {
         void task.run(files, async (progress) => {
           progress("Reading files…");
           const inputs = [];
-          for (const f of files) inputs.push({ name: f.name, bytes: await readFileBytes(f) });
+          for (const it of items) inputs.push({ name: it.file.name, bytes: await readFileBytes(it.file), rotate: it.rot ?? 0 });
           progress("Merging…");
           return runPdfOp("merge", inputs);
         })

@@ -191,6 +191,10 @@ export default function ScanTool() {
   const [items, setItems] = useState<Item[]>([]);
   const [filter, setFilter] = useState<Filter>("scan");
   const [size, setSize] = useState<PageSize>("a4");
+  // BUG-1684: orientation, margin and one-PDF-per-scan, like JPG to PDF
+  const [orientation, setOrientation] = useState<"auto" | "portrait" | "landscape">("auto");
+  const [margin, setMargin] = useState<"0" | "20" | "40">("0");
+  const [merge, setMerge] = useState(true);
   const [editing, setEditing] = useState<string | null>(null);
   const cam = useRef<HTMLInputElement>(null);
   const urls = useRef(new Set<string>());
@@ -292,6 +296,21 @@ export default function ScanTool() {
           <Field label="Page size">
             <Seg label="Page size" value={size} options={[["a4", "A4"], ["letter", "Letter"], ["fit", "Fit photo"]]} onChange={setSize} />
           </Field>
+          {size !== "fit" && (
+            <>
+              <Field label="Orientation">
+                <Seg label="Orientation" value={orientation} options={[["auto", "Auto"], ["portrait", "Portrait"], ["landscape", "Landscape"]]} onChange={setOrientation} />
+              </Field>
+              <Field label="Margin">
+                <Seg label="Margin" value={margin} options={[["0", "None"], ["20", "Small"], ["40", "Big"]]} onChange={setMargin} />
+              </Field>
+            </>
+          )}
+          {items.length > 1 && (
+            <label className={s.check}>
+              <input type="checkbox" checked={merge} onChange={(e) => setMerge(e.target.checked)} data-testid="scan-merge" /> Merge all scans in one PDF
+            </label>
+          )}
           <p className={s.count}>
             {items.length} scan{items.length === 1 ? "" : "s"} · {items.filter((i) => i.auto).length} auto-cropped
           </p>
@@ -307,8 +326,9 @@ export default function ScanTool() {
             images.push({ name: items[i].file.name.replace(/\.[^.]+$/, "") || "scan", bytes: await render(items[i], filter), type: "jpg" as const });
           }
           progress("Building your PDF…");
-          const out = await runPdfOp("imagesToPdf", images, { size, orientation: "auto", margin: 0 });
-          return { ...out, file: { ...out.file, name: `scan-${new Date().toISOString().slice(0, 10)}.pdf` } };
+          const out = await runPdfOp("imagesToPdf", images, { size, orientation: size === "fit" ? "auto" : orientation, margin: size === "fit" ? 0 : Number(margin), separate: !merge });
+          const day = new Date().toISOString().slice(0, 10);
+          return { ...out, file: { ...out.file, name: out.file.name.endsWith(".zip") ? `scans-${day}.zip` : `scan-${day}.pdf` } };
         })
       }
     />

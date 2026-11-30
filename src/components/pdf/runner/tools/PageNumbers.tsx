@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { readFileBytes, runPdfOp } from "@/lib/pdf/client";
-import type { NumberFormat, NumberPos } from "@/lib/pdf/ops";
+import { numberLabel, type FontFamily, type NumberFormat, type NumberPos } from "@/lib/pdf/ops";
 import { SinglePdfTool } from "../frame";
 import { PagePreview } from "../pages";
-import { Field, cx, runnerStyles as s } from "../kit";
+import { Field, Seg, cx, runnerStyles as s } from "../kit";
+import { StyleButtons, cssFamily } from "./common";
 
 const POS: Array<[NumberPos, string]> = [
   ["tl", "Top left"],
@@ -20,6 +21,12 @@ const FORMATS: Array<[NumberFormat, string]> = [
   ["page-n", "Page 1"],
   ["n-of-total", "1 / 9"],
   ["page-n-of-total", "Page 1 of 9"],
+  ["custom", "Custom text…"],
+];
+const MARGINS: Array<["16" | "28" | "48", string]> = [
+  ["16", "Small"],
+  ["28", "Recommended"],
+  ["48", "Big"],
 ];
 
 export default function PageNumbersTool() {
@@ -32,9 +39,17 @@ export default function PageNumbersTool() {
   const [size, setSize] = useState(11);
   const [margin, setMargin] = useState(28);
   const [color, setColor] = useState("#111111");
+  // BUG-1669 / 1667 / 1668
+  const [family, setFamily] = useState<FontFamily>("helvetica");
+  const [bold, setBold] = useState(false);
+  const [italic, setItalic] = useState(false);
+  const [underline, setUnderline] = useState(false);
+  const [template, setTemplate] = useState("Page {n} of {p}");
+  const [facing, setFacing] = useState(false);
+  const [cover, setCover] = useState(false);
+  const opts = (toVal: number) => ({ position, start, from, to: toVal, format, size, margin, color, family, bold, italic, underline, template, facing, skipFirst: cover });
 
-  const label = (n: number, last: number) =>
-    format === "page-n" ? `Page ${n}` : format === "n-of-total" ? `${n} / ${last}` : format === "page-n-of-total" ? `Page ${n} of ${last}` : String(n);
+  const label = (n: number, last: number) => numberLabel(format, n, last, template);
 
   return (
     <SinglePdfTool
@@ -47,27 +62,35 @@ export default function PageNumbersTool() {
       }}
       main={({ doc, pages }) => {
         const end = Math.min(pages, to || pages);
-        const last = start + (end - Math.max(1, from));
+        const first = cover && end > from ? from + 1 : Math.max(1, from);
+        const last = start + (end - first);
+        const shown = Math.max(1, Math.min(pages, first));
+        const mirror = facing && shown % 2 === 0;
+        const side = position.endsWith("l") ? (mirror ? "r" : "l") : position.endsWith("r") ? (mirror ? "l" : "r") : "c";
         return (
           <div className={s.previewWrap}>
             <PagePreview
               doc={doc}
-              n={Math.max(1, Math.min(pages, from))}
+              n={shown}
               overlay={(k) => (
                 <span
                   className={s.numMark}
                   style={{
                     fontSize: size * k,
                     color,
+                    fontFamily: cssFamily(family),
+                    fontWeight: bold ? 700 : 400,
+                    fontStyle: italic ? "italic" : "normal",
+                    textDecoration: underline ? "underline" : "none",
                     [position.startsWith("t") ? "top" : "bottom"]: margin * k,
-                    ...(position.endsWith("l") ? { left: margin * k } : position.endsWith("r") ? { right: margin * k } : { left: "50%", transform: "translateX(-50%)" }),
+                    ...(side === "l" ? { left: margin * k } : side === "r" ? { right: margin * k } : { left: "50%", transform: "translateX(-50%)" }),
                   }}
                 >
                   {label(start, last)}
                 </span>
               )}
             />
-            <p className={s.muted}>Preview of page {Math.max(1, from)}</p>
+            <p className={s.muted}>Preview of page {shown}</p>
           </div>
         );
       }}
@@ -91,6 +114,21 @@ export default function PageNumbersTool() {
               ))}
             </select>
           </Field>
+          {format === "custom" && (
+            <Field label="Text" hint="{n} = page number, {p} = last number, {r} = pages numbered, {rf} = last number from the start number. Example: Page {n} of {p}">
+              <input className={s.input} value={template} maxLength={80} onChange={(e) => setTemplate(e.target.value)} data-testid="pn-template" />
+            </Field>
+          )}
+          <Field label="Page mode">
+            <Seg label="Page mode" value={facing ? "facing" : "single"} options={[["single", "Single page"], ["facing", "Facing pages"]]} onChange={(v) => setFacing(v === "facing")} />
+          </Field>
+          <label className={s.check}>
+            <input type="checkbox" checked={cover} onChange={(e) => setCover(e.target.checked)} data-testid="pn-cover" /> First page is a cover page (no number)
+          </label>
+          <Field label="Font">
+            <Seg label="Font" value={family} options={[["helvetica", "Arial"], ["times", "Times"], ["courier", "Courier"]]} onChange={setFamily} />
+          </Field>
+          <StyleButtons bold={bold} italic={italic} underline={underline} onBold={setBold} onItalic={setItalic} onUnderline={setUnderline} />
           <div className={s.two}>
             <Field label="From page">
               <input className={s.input} type="number" min={1} max={pages} value={from} onChange={(e) => setFrom(Math.max(1, Math.min(pages, Number(e.target.value) || 1)))} />
@@ -109,20 +147,23 @@ export default function PageNumbersTool() {
           </div>
           <div className={s.two}>
             <Field label="Margin (pt)">
-              <input className={s.input} type="number" min={6} max={120} value={margin} onChange={(e) => setMargin(Math.max(6, Math.min(120, Number(e.target.value) || 28)))} />
+              <input className={s.input} type="number" min={6} max={120} value={margin} onChange={(e) => setMargin(Math.max(6, Math.min(120, Number(e.target.value) || 28)))} data-testid="pn-margin" />
             </Field>
             <Field label="Color">
               <input className={cx(s.input, s.color)} type="color" value={color} onChange={(e) => setColor(e.target.value)} />
             </Field>
           </div>
+          <Field label="Margin">
+            <Seg label="Margin" value={(MARGINS.find(([v]) => Number(v) === margin)?.[0] ?? "") as "16" | "28" | "48"} options={MARGINS} onChange={(v) => setMargin(Number(v))} />
+          </Field>
         </>
       )}
       batch={async (f) =>
-        runPdfOp("pageNumbers", { name: f.name, bytes: await readFileBytes(f) }, { position, start, from, to: !to || to >= last ? 100000 : to, format, size, margin, color })
+        runPdfOp("pageNumbers", { name: f.name, bytes: await readFileBytes(f) }, opts(!to || to >= last ? 100000 : to))
       }
       onRun={({ file, pages, task }) =>
         void task.run([file], async () =>
-          runPdfOp("pageNumbers", { name: file.name, bytes: await readFileBytes(file) }, { position, start, from, to: to || pages, format, size, margin, color })
+          runPdfOp("pageNumbers", { name: file.name, bytes: await readFileBytes(file) }, opts(to || pages))
         )
       }
     />

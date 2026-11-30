@@ -1,5 +1,6 @@
 "use client";
 
+import type { SymbolKey } from "@/lib/pdf/edit/symbols";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { EditObj, FontKey, Align } from "@/lib/pdf/edit/types";
 
@@ -15,6 +16,10 @@ export type EditorTool =
   | "highlight"
   | "underline"
   | "strike"
+  | "squiggly"
+  | "marker"
+  | "symbol"
+  | "link"
   | "whiteout"
   | "note"
   | "field-text"
@@ -31,6 +36,9 @@ export type Style = {
   font: FontKey;
   size: number;
   bold: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  symbol?: SymbolKey;
   align: Align;
   markColor: string;
   opacity: number;
@@ -59,7 +67,10 @@ export function useEditor(initialTool: EditorTool = "select") {
   // Latest objects for callbacks (kept in sync by every setter below).
   const cur = useRef<EditObj[]>([]);
 
+  // BUG-1644: id of the object the newest history entry created (its first text joins that entry)
+  const fresh = useRef<string | null>(null);
   const push = useCallback((prev: EditObj[]) => {
+    fresh.current = null;
     past.current.push(prev);
     if (past.current.length > 100) past.current.shift();
     future.current = [];
@@ -77,7 +88,11 @@ export function useEditor(initialTool: EditorTool = "select") {
 
   const add = useCallback(
     (o: EditObj, select = true) => {
+      // a comment box still focused would take the next Ctrl+Z as its own (native) undo
+      const el = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+      if (el?.dataset?.noteText !== undefined) el.blur();
       commit([...cur.current, o]);
+      fresh.current = o.id;
       if (select) setSelected(o.id);
     },
     [commit]
@@ -97,7 +112,10 @@ export function useEditor(initialTool: EditorTool = "select") {
       // Quick repeats of the same change (color picker, sliders, typing) become one undo step.
       const key = `${id}:${Object.keys(patch).sort().join(",")}`;
       const now = Date.now();
-      const merge = record && last.current.key === key && now - last.current.at < 800;
+      // BUG-1644: a comment's text typed right after it was placed belongs to the "add comment" step,
+      // so Undo stays last-in-first-out (removes the newest object, not an older note's text)
+      const intoAdd = record && fresh.current === id && Object.keys(patch).every((k) => k === "text");
+      const merge = intoAdd || (record && last.current.key === key && now - last.current.at < 800);
       last.current = { key, at: now };
       if (record && !merge) commit(next);
       else {
@@ -153,6 +171,7 @@ export function useEditor(initialTool: EditorTool = "select") {
   const undo = useCallback(() => {
     const prev = past.current.pop();
     if (!prev) return;
+    fresh.current = null;
     future.current.push(cur.current);
     setHist({ u: past.current.length, r: future.current.length });
     cur.current = prev;
@@ -163,6 +182,7 @@ export function useEditor(initialTool: EditorTool = "select") {
 
   const redo = useCallback(() => {
     const next = future.current.pop();
+    fresh.current = null;
     if (!next) return;
     past.current.push(cur.current);
     setHist({ u: past.current.length, r: future.current.length });

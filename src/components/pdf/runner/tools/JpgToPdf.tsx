@@ -9,13 +9,15 @@ import { SortableGrid } from "../Sortable";
 import { Field, Seg, runnerStyles as s } from "../kit";
 import { FileCard, ImageFileThumb, newId } from "./common";
 
-type Item = { id: string; file: File };
+type Item = { id: string; file: File; rot?: number };
 
 export default function JpgToPdfTool() {
   const [items, setItems] = useState<Item[]>([]);
   const [size, setSize] = useState<PageSize>("a4");
   const [orientation, setOrientation] = useState<Orientation>("auto");
   const [margin, setMargin] = useState<"0" | "20" | "40">("0");
+  const [merge, setMerge] = useState(true);
+  const turn = (id: string) => setItems((prev) => prev.map((p) => (p.id === id ? { ...p, rot: ((p.rot ?? 0) + 90) % 360 } : p)));
   const files = items.map((i) => i.file);
   const setFiles = (f: File[] | ((prev: File[]) => File[])) => {
     const next = typeof f === "function" ? f(files) : f;
@@ -37,8 +39,8 @@ export default function JpgToPdfTool() {
           onChange={setItems}
           label="Images (drag to reorder)"
           render={(it, i) => (
-            <FileCard file={it.file} index={i} onRemove={() => setItems((prev) => prev.filter((p) => p.id !== it.id))}>
-              <ImageFileThumb file={it.file} />
+            <FileCard file={it.file} index={i} onRemove={() => setItems((prev) => prev.filter((p) => p.id !== it.id))} onRotate={() => turn(it.id)}>
+              <ImageFileThumb file={it.file} rotate={it.rot} />
             </FileCard>
           )}
         />
@@ -57,7 +59,12 @@ export default function JpgToPdfTool() {
           <Field label="Margin">
             <Seg label="Margin" value={margin} options={[["0", "None"], ["20", "Small"], ["40", "Big"]]} onChange={setMargin} />
           </Field>
-          <p className={s.count}>{items.length} image{items.length === 1 ? "" : "s"} · one per page</p>
+          <label className={s.check}>
+            <input type="checkbox" checked={merge} onChange={(e) => setMerge(e.target.checked)} data-testid="jpg-merge" /> Merge all images in one PDF
+          </label>
+          <p className={s.count}>
+            {items.length} image{items.length === 1 ? "" : "s"} · {merge || items.length < 2 ? "one per page" : `${items.length} PDFs in a ZIP`}
+          </p>
         </>
       }
       onRun={(task) =>
@@ -66,10 +73,10 @@ export default function JpgToPdfTool() {
           for (let i = 0; i < files.length; i++) {
             progress(`Preparing image ${i + 1} of ${files.length}…`, i / files.length);
             const im = await prepareImage(files[i]);
-            images.push({ name: files[i].name, ...im });
+            images.push({ name: files[i].name, ...im, rotate: items[i]?.rot ?? 0 });
           }
           progress("Building your PDF…");
-          return runPdfOp("imagesToPdf", images, { size, orientation, margin: Number(margin) });
+          return runPdfOp("imagesToPdf", images, { size, orientation, margin: Number(margin), separate: !merge });
         })
       }
     />

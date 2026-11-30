@@ -214,7 +214,7 @@ export function AuthSlider({ initialMode }: { initialMode: AuthMode }) {
             <div className={s.mav} aria-hidden>
               <Image src="/auth/man.webp" alt="" width={540} height={1069} sizes="112px" className={s.mavImg} />
             </div>
-            <LoginPanel onSwitch={() => go("register")} />
+            <LoginPanel onSwitch={() => go("register")} active={!isReg} />
           </section>
 
           <section
@@ -228,7 +228,7 @@ export function AuthSlider({ initialMode }: { initialMode: AuthMode }) {
             <div className={s.mav} aria-hidden>
               <Image src="/auth/boy.webp" alt="" width={689} height={886} sizes="112px" className={s.mavImg} />
             </div>
-            <RegisterPanel onSwitch={() => go("login")} />
+            <RegisterPanel onSwitch={() => go("login")} active={isReg} />
           </section>
 
           <aside

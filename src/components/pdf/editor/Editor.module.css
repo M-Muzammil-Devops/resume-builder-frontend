@@ -138,6 +138,8 @@ textarea.fInput { resize: none; padding: 2px 3px; line-height: 1.2; }
 .sigList { display: flex; gap: 8px; flex-wrap: wrap; }
 .sigItem { width: 120px; height: 56px; padding: 4px; border-radius: 10px; border: 1px solid var(--line); background: #fff; cursor: pointer; display: grid; place-items: center; }
 .sigItem img { max-width: 100%; max-height: 100%; }
+.sigWrap { position: relative; display: inline-block; }
+.sigDel { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel, #fff); color: var(--ink); cursor: pointer; font-size: 14px; line-height: 1; display: grid; place-items: center; }
 
 @media (max-width: 760px) {
   .toolbar { top: 60px; }

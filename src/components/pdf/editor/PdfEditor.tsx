@@ -24,8 +24,13 @@ import {
   CircleDot,
   ListChecks,
   Signature,
+  Spline,
+  Highlighter as Marker,
+  Shapes,
+  Link2,
 } from "lucide-react";
-import type { EditObj, FieldObj, LineObj, PenObj, TextObj } from "@/lib/pdf/edit/types";
+import { SYMBOLS, squigglePath } from "@/lib/pdf/edit/symbols";
+import { ROTATABLE, type EditObj, type FieldObj, type LineObj, type PenObj, type TextObj } from "@/lib/pdf/edit/types";
 import { pageSize, renderPage, type PdfDoc } from "@/lib/pdf/pdfjs";
 import { pageText } from "@/lib/pdf/text";
 import { type EditorStore, type EditorTool, objId } from "./store";
@@ -51,6 +56,11 @@ const TOOL_INFO: Record<Exclude<EditorTool, "place">, { label: string; icon: Rea
   highlight: { label: "Highlight", icon: <Highlighter size={17} />, hint: "Drag over text to highlight it." },
   underline: { label: "Underline", icon: <Underline size={17} />, hint: "Drag over text to underline it." },
   strike: { label: "Strikethrough", icon: <Strikethrough size={17} />, hint: "Drag over text to strike it out." },
+  // BUG-1662
+  squiggly: { label: "Squiggly", icon: <Spline size={17} />, hint: "Drag over text to add a squiggly underline." },
+  marker: { label: "Highlighter pen", icon: <Marker size={17} />, hint: "Draw freehand with a see-through highlighter." },
+  link: { label: "Link", icon: <Link2 size={17} />, hint: "Drag over the area that should be clickable, then enter a web address or a page." },
+  symbol: { label: "Symbol", icon: <Shapes size={17} />, hint: "Pick a symbol on the right, then click on the page." },
   whiteout: { label: "Whiteout", icon: <Eraser size={17} />, hint: "Drag to cover content with a white box." },
   note: { label: "Comment", icon: <MessageSquare size={17} />, hint: "Click to add a comment (sticky note)." },
   "field-text": { label: "Text field", icon: <TextCursorInput size={17} />, hint: "Drag to add a fillable text field." },
@@ -59,6 +69,9 @@ const TOOL_INFO: Record<Exclude<EditorTool, "place">, { label: string; icon: Rea
   "field-dropdown": { label: "Dropdown", icon: <ListChecks size={17} />, hint: "Drag to add a dropdown list (set its choices on the right)." },
   "field-sign": { label: "Signature field", icon: <Signature size={17} />, hint: "Drag to add a box where the signer signs." },
 };
+
+/** Markup tools shown as icons (name in the tooltip / screen reader label) so the toolbar stays short (BUG-1662). */
+const ICON_ONLY = new Set<EditorTool>(["highlight", "marker", "underline", "squiggly", "strike", "symbol", "link"]);
 
 export function toolHint(t: EditorTool) {
   return t === "place" ? "Click on a page to place it." : TOOL_INFO[t].hint;
@@ -142,6 +155,21 @@ function boxOf(o: EditObj) {
 
 const SNAP_MIN = 3;
 
+/** 1-based page that fills most of the viewport (0 when none is shown). */
+function pageInView(): number {
+  let best = 0;
+  let area = 0;
+  document.querySelectorAll<HTMLElement>("[data-page]").forEach((el) => {
+    const r = el.getBoundingClientRect();
+    const h = Math.max(0, Math.min(window.innerHeight, r.bottom) - Math.max(0, r.top));
+    if (h > area) {
+      area = h;
+      best = Number(el.dataset.page) || 0;
+    }
+  });
+  return best;
+}
+
 // ---------------------------------------------------------------- object views
 
 function TextView({ o, k, store, editing }: { o: TextObj; k: number; store: EditorStore; editing: boolean }) {
@@ -150,6 +178,8 @@ function TextView({ o, k, store, editing }: { o: TextObj; k: number; store: Edit
     fontFamily: FONT_CSS[o.font],
     fontSize: o.size * k,
     fontWeight: o.bold ? 700 : 400,
+    fontStyle: o.italic ? "italic" : "normal",
+    textDecoration: o.underline ? "underline" : "none",
     color: o.color,
     // BUG-1640 / 1703: "start" (Auto) follows each paragraph's direction; Left / Center / Right are physical, as in the saved PDF.
     textAlign: o.align,
@@ -243,7 +273,7 @@ function ShapeSvg({ o, k }: { o: EditObj; k: number }) {
     for (let i = 0; i + 1 < o.points.length; i += 2) d += `${i ? "L" : "M"}${(o.points[i] * sx * k).toFixed(1)} ${(o.points[i + 1] * sy * k).toFixed(1)} `;
     const pad = o.strokeWidth * k;
     return (
-      <svg className={e.svg} style={{ left: -pad, top: -pad, opacity: op }} width={o.w * k + pad * 2} height={o.h * k + pad * 2} aria-hidden="true">
+      <svg className={e.svg} style={{ left: -pad, top: -pad, opacity: o.marker ? 0.4 * op : op, mixBlendMode: o.marker ? "multiply" : undefined }} width={o.w * k + pad * 2} height={o.h * k + pad * 2} aria-hidden="true">
         <path d={d} transform={`translate(${pad} ${pad})`} stroke={o.stroke} strokeWidth={o.strokeWidth * k} strokeLinecap="round" strokeLinejoin="round" fill="none" />
       </svg>
     );
@@ -264,6 +294,28 @@ function ObjBody({ o, k, store, editing }: { o: EditObj; k: number; store: Edito
       return <span className={e.under} style={{ background: o.color, height: Math.max(1, o.h * 0.07 * k) }} />;
     case "strike":
       return <span className={e.strike} style={{ background: o.color, height: Math.max(1, o.h * 0.07 * k) }} />;
+    case "squiggly": {
+      const a = Math.max(0.8, o.h * 0.07);
+      return (
+        <svg className={e.svg} width={Math.max(1, o.w * k)} height={Math.max(1, o.h * k)} viewBox={`0 0 ${o.w} ${o.h}`} preserveAspectRatio="none" aria-hidden="true" style={{ opacity: o.opacity ?? 1 }}>
+          <path d={squigglePath(o.w, o.h - a, a)} stroke={o.color} strokeWidth={Math.max(0.6, o.h * 0.05)} fill="none" vectorEffect="non-scaling-stroke" />
+        </svg>
+      );
+    }
+    case "link":
+      return (
+        <span className={e.fill} style={{ border: "1.5px dashed #2563eb", background: "rgba(37,99,235,0.08)", display: "flex", alignItems: "flex-start", justifyContent: "flex-end" }} title={o.url || (o.toPage ? `Page ${o.toPage}` : "Link: set where it goes")}>
+          <Link2 size={Math.max(10, 12 * k)} color="#2563eb" aria-hidden="true" />
+        </span>
+      );
+    case "symbol": {
+      const sym = SYMBOLS[o.symbol] ?? SYMBOLS.check;
+      return (
+        <svg className={e.svg} width={Math.max(1, o.w * k)} height={Math.max(1, o.h * k)} viewBox="0 0 24 24" aria-hidden="true" style={{ opacity: o.opacity ?? 1 }}>
+          <path d={sym.d} fill={sym.fill ? o.color : "none"} stroke={sym.fill ? "none" : o.color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    }
     case "whiteout":
       return <span className={e.fill} style={{ background: o.color || "#fff" }} />;
     case "note":
@@ -300,7 +352,14 @@ function ObjView({ o, k, store, onDown }: { o: EditObj; k: number; store: Editor
   return (
     <div
       className={cx(e.obj, selected && e.sel, interactive && e.objHit, editing && e.editing)}
-      style={{ left: b.x * k, top: b.y * k, width: Math.max(isLine ? 0 : 6, b.w * k), height: Math.max(isLine ? 0 : 6, b.h * k) }}
+      style={{
+        left: b.x * k,
+        top: b.y * k,
+        width: Math.max(isLine ? 0 : 6, b.w * k),
+        height: Math.max(isLine ? 0 : 6, b.h * k),
+        // BUG-1661: same centre rotation as the saved PDF
+        ...(o.rotate && ROTATABLE.has(o.kind) ? { transform: `rotate(${o.rotate}deg)`, transformOrigin: "50% 50%" } : {}),
+      }}
       data-obj={o.id}
       onPointerDown={interactive ? (ev) => onDown(ev, o, "move") : undefined}
       onDoubleClick={o.kind === "text" && interactive ? () => store.setEditing(o.id) : undefined}
@@ -349,6 +408,7 @@ function ObjView({ o, k, store, onDown }: { o: EditObj; k: number; store: Editor
             placeholder="Write a comment…"
             aria-label="Comment"
             dir="auto"
+            data-note-text=""
             onChange={(ev) => store.update(o.id, { text: ev.target.value } as Partial<EditObj>)}
           />
         </div>
@@ -455,7 +515,7 @@ function PageView({ doc, n, width, store, extra }: { doc: PdfDoc; n: number; wid
     ev.preventDefault();
     if (t === "text") {
       const w = Math.min(240, size.w - p.x - 4);
-      const o: TextObj = { id: objId(), page: n, kind: "text", x: p.x, y: Math.max(0, p.y - st.size * 0.65), w: Math.max(40, w), h: st.size * 1.3, text: "", font: st.font, size: st.size, color: st.color, bold: st.bold, align: st.align, opacity: st.opacity };
+      const o: TextObj = { id: objId(), page: n, kind: "text", x: p.x, y: Math.max(0, p.y - st.size * 0.65), w: Math.max(40, w), h: st.size * 1.3, text: "", font: st.font, size: st.size, color: st.color, bold: st.bold, italic: st.italic, underline: st.underline, align: st.align, opacity: st.opacity };
       store.add(o);
       store.setTool("select");
       store.setSelected(o.id);
@@ -488,14 +548,22 @@ function PageView({ doc, n, width, store, extra }: { doc: PdfDoc; n: number; wid
       store.setTool("select");
       return;
     }
+    if (t === "symbol") {
+      const sz = 22;
+      store.add({ id: objId(), page: n, kind: "symbol", symbol: st.symbol ?? "check", color: st.color, x: p.x - sz / 2, y: p.y - sz / 2, w: sz, h: sz, opacity: st.opacity });
+      store.setTool("select");
+      return;
+    }
     if (t === "image") return;
     (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
     const base = { id: objId(), page: n, opacity: st.opacity };
     let d: EditObj;
     if (t === "pen") d = { ...base, kind: "pen", x: 0, y: 0, w: 0, h: 0, points: [p.x, p.y], bw: 0, bh: 0, stroke: st.color, strokeWidth: st.strokeWidth } as PenObj;
+    else if (t === "marker") d = { ...base, kind: "pen", marker: true, x: 0, y: 0, w: 0, h: 0, points: [p.x, p.y], bw: 0, bh: 0, stroke: st.markColor, strokeWidth: Math.max(8, st.strokeWidth * 4) } as PenObj;
     else if (t === "line" || t === "arrow") d = { ...base, kind: t, x: p.x, y: p.y, w: 0, h: 0, stroke: st.color, strokeWidth: st.strokeWidth } as LineObj;
     else if (t === "rect" || t === "ellipse") d = { ...base, kind: t, x: p.x, y: p.y, w: 0, h: 0, stroke: st.color, fill: st.fill, strokeWidth: st.strokeWidth };
     else if (t === "whiteout") d = { ...base, kind: "whiteout", x: p.x, y: p.y, w: 0, h: 0, color: "#ffffff", opacity: 1 };
+    else if (t === "link") d = { ...base, kind: "link", x: p.x, y: p.y, w: 0, h: 0, url: "" };
     else if (t === "field-text") d = { ...base, kind: "field", ftype: "text", name: `text_${n}`, x: p.x, y: p.y, w: 0, h: 0 } as FieldObj;
     else if (t === "field-dropdown") d = { ...base, kind: "field", ftype: "dropdown", name: `list_${n}`, options: ["Option 1", "Option 2"], x: p.x, y: p.y, w: 0, h: 0 } as FieldObj;
     else if (t === "field-sign") d = { ...base, kind: "field", ftype: "signature", name: `signature_${n}`, x: p.x, y: p.y, w: 0, h: 0 } as FieldObj;
@@ -529,7 +597,7 @@ function PageView({ doc, n, width, store, extra }: { doc: PdfDoc; n: number; wid
       }
       if (cur.kind === "line" || cur.kind === "arrow") {
         if (Math.hypot(cur.w, cur.h) < SNAP_MIN) fin = { ...cur, w: 80, h: 0 };
-      } else if (cur.kind === "highlight" || cur.kind === "underline" || cur.kind === "strike") {
+      } else if (cur.kind === "highlight" || cur.kind === "underline" || cur.kind === "strike" || cur.kind === "squiggly") {
         const items = await pageText(doc, n).catch(() => []);
         const r = cur;
         const hits = items
@@ -612,11 +680,30 @@ export function PdfEditor({
     return () => ro.disconnect();
   }, []);
   const { undo, redo, remove, selected, editing, update, sel } = store;
+  // BUG-1661: Ctrl+C / Ctrl+V copy the selected item (inside the editor; pasted on the page in view)
+  const clip = useRef<{ obj: EditObj; n: number } | null>(null);
   const onKey = useCallback(
     (ev: KeyboardEvent) => {
       const t = ev.target as HTMLElement | null;
-      const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+      // sliders, checkboxes and buttons keep their focus after a click but take no typed text
+      const textInput = t?.tagName === "INPUT" && !/^(range|checkbox|radio|button|color|submit)$/.test((t as HTMLInputElement).type);
+      const typing = t && (textInput || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
       const mod = ev.ctrlKey || ev.metaKey;
+      const key = ev.key.toLowerCase();
+      if (mod && key === "c" && sel && !editing && !typing && !window.getSelection()?.toString()) {
+        ev.preventDefault();
+        clip.current = { obj: sel, n: 0 };
+        return;
+      }
+      if (mod && key === "v" && clip.current && !typing) {
+        ev.preventDefault();
+        const c = clip.current;
+        c.n += 1;
+        const page = pageInView() || c.obj.page;
+        const d = page === c.obj.page ? 12 * c.n : 0;
+        store.add({ ...c.obj, id: objId(), page, x: c.obj.x + d, y: c.obj.y + d } as EditObj);
+        return;
+      }
       if (mod && ev.key.toLowerCase() === "z" && !typing) {
         ev.preventDefault();
         if (ev.shiftKey) redo();
@@ -669,7 +756,7 @@ export function PdfEditor({
                 onClick={() => pickTool(t)}
               >
                 {TOOL_INFO[t].icon}
-                <span>{TOOL_INFO[t].label}</span>
+                {!ICON_ONLY.has(t) && <span>{TOOL_INFO[t].label}</span>}
               </button>
             )
           )}

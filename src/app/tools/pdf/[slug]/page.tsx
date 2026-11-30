@@ -21,7 +21,14 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const tool = findPdfTool((await params).slug);
   if (!tool) return { title: "Tool not found | ResumeBuilder" };
+  const title = tool.live ? `${tool.title} — Free online PDF tool` : `${tool.title} — Coming soon`;
+  // BUG-1635: social cards (image: ./opengraph-image.tsx)
+  const social = {
+    openGraph: { title, description: tool.blurb, type: "website" as const, url: `/tools/pdf/${tool.slug}`, siteName: "ResumeBuilder" },
+    twitter: { card: "summary_large_image" as const, title: `${title} | ResumeBuilder`, description: tool.blurb },
+  };
   return {
+    ...social,
     title: tool.live ? `${tool.title} — Free online PDF tool | ResumeBuilder` : `${tool.title} — Coming soon | ResumeBuilder`,
     description: tool.live
       ? `${tool.blurb} Free with your ResumeBuilder account. ${runsOnServer(tool.slug) ? "Processed securely on our server and deleted right away." : "Runs in your browser — your file never leaves your device."}`

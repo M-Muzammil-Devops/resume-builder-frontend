@@ -13,6 +13,15 @@ export const metadata: Metadata = {
   description:
     "Every PDF tool in one place: merge, split, remove and extract pages, organize, rotate, crop, add page numbers and watermarks, JPG to PDF and PDF to JPG. Plus AI background noise removal.",
   alternates: { canonical: "/tools" },
+  // BUG-1635: social cards (image: ./opengraph-image.tsx)
+  openGraph: {
+    title: "All PDF Tools — Merge, Split, Convert & Edit PDFs",
+    description: "Every PDF tool in one place — free with your ResumeBuilder account.",
+    type: "website",
+    url: "/tools",
+    siteName: "ResumeBuilder",
+  },
+  twitter: { card: "summary_large_image", title: "All PDF Tools | ResumeBuilder", description: "Every PDF tool in one place — free with your ResumeBuilder account." },
 };
 
 const cx = (...names: Array<string | false | null | undefined>) => names.filter(Boolean).join(" ");

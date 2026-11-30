@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { readFileBytes, runPdfOp } from "@/lib/pdf/client";
 import { formatPages, pagesOf, parseRanges } from "@/lib/pdf/ranges";
 import { SinglePdfTool } from "../frame";
@@ -15,15 +15,26 @@ export function PickPagesTool({ mode }: { mode: "remove" | "extract" }) {
   const [separate, setSeparate] = useState(false);
   const remove = mode === "remove";
 
-  const toggle = (p: number) =>
+  // BUG-1694: Shift+click selects (or clears) every page from the last clicked one to this one
+  const anchor = useRef<number | null>(null);
+  const toggle = (p: number, shift = false) => {
+    const a = anchor.current;
+    anchor.current = p;
     setPicked((prev) => {
       const next = new Set(prev);
-      if (next.has(p)) next.delete(p);
+      if (shift && a !== null && a !== p) {
+        const on = prev.has(a);
+        for (let k = Math.min(a, p); k <= Math.max(a, p); k++) {
+          if (on) next.add(k);
+          else next.delete(k);
+        }
+      } else if (next.has(p)) next.delete(p);
       else next.add(p);
       setText(formatPages([...next]));
       setTextError(null);
       return next;
     });
+  };
 
   const onText = (value: string, pages: number) => {
     setText(value);
@@ -51,13 +62,13 @@ export function PickPagesTool({ mode }: { mode: "remove" | "extract" }) {
       canRun={(pages) => picked.size > 0 && !textError && (!remove || picked.size < pages)}
       main={({ doc, pages }) => (
         <PageGrid count={pages} label={remove ? "Click the pages to remove" : "Click the pages to extract"}>
-          {(p) => <PageCard doc={doc} n={p} selected={picked.has(p)} tone={remove ? "red" : "blue"} onToggle={() => toggle(p)} badge={picked.has(p) ? (remove ? "Remove" : "✓") : undefined} />}
+          {(p) => <PageCard doc={doc} n={p} selected={picked.has(p)} tone={remove ? "red" : "blue"} onToggle={(e) => toggle(p, e.shiftKey)} badge={picked.has(p) ? (remove ? "Remove" : "✓") : undefined} />}
         </PageGrid>
       )}
       side={({ pages }) => (
         <>
           <p className={s.sideTitle}>{remove ? "Remove pages" : "Extract pages"}</p>
-          <p className={s.muted}>{remove ? "Click the pages you want to delete, or type them below." : "Click the pages you want to keep in the new file, or type them below."}</p>
+          <p className={s.muted}>{remove ? "Click the pages you want to delete (Shift+click for a range), or type them below." : "Click the pages you want to keep in the new file (Shift+click for a range), or type them below."}</p>
           <Field label={remove ? "Pages to remove" : "Pages to extract"} hint={`Example: 1, 3-5 (of ${pages})`}>
             <input className={cx(s.input, textError && s.inputBad)} value={text} placeholder="e.g. 2, 4-6" onChange={(e) => onText(e.target.value, pages)} aria-invalid={Boolean(textError)} />
           </Field>

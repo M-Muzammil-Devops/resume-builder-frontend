@@ -2,20 +2,28 @@
  * Editor objects (Edit PDF, Sign PDF, PDF Forms). Coordinates are PDF points on the page as the
  * reader sees it (rotation applied), origin top-left. `page` is 1-based.
  */
+import type { SymbolKey } from "./symbols";
+
 export type FontKey = "sans" | "serif" | "mono";
 /** "start" = the paragraph's start side (left for Latin, right for Urdu / Arabic); the rest are physical (BUG-1703). */
 export type Align = "start" | "left" | "center" | "right";
 
-type Base = { id: string; page: number; x: number; y: number; w: number; h: number; opacity?: number };
+/** BUG-1661: `rotate` = clockwise degrees about the box centre (text, images, rectangles, ellipses). */
+type Base = { id: string; page: number; x: number; y: number; w: number; h: number; opacity?: number; rotate?: number };
 
-export type TextObj = Base & { kind: "text"; text: string; font: FontKey; size: number; color: string; bold: boolean; align: Align; bg?: string | null };
+export type TextObj = Base & { kind: "text"; text: string; font: FontKey; size: number; color: string; bold: boolean; italic?: boolean; underline?: boolean; align: Align; bg?: string | null };
+/** Kinds that can be rotated (BUG-1661). */
+export const ROTATABLE = new Set<string>(["text", "image", "rect", "ellipse", "symbol"]);
 export type ImageObj = Base & { kind: "image"; src: string; mime: "image/png" | "image/jpeg"; role?: "signature" | "image" };
 export type ShapeObj = Base & { kind: "rect" | "ellipse"; stroke: string; fill: string | null; strokeWidth: number };
 /** Line / arrow from (x, y) to (x + w, y + h); w and h may be negative. */
 export type LineObj = Base & { kind: "line" | "arrow"; stroke: string; strokeWidth: number };
 /** Freehand: points relative to (x, y), scaled by w/bw and h/bh when the box is resized. */
-export type PenObj = Base & { kind: "pen"; points: number[]; bw: number; bh: number; stroke: string; strokeWidth: number };
-export type MarkupObj = Base & { kind: "highlight" | "underline" | "strike"; color: string };
+/** `marker` (BUG-1662): freehand highlighter, see-through and multiplied over the page. */
+export type PenObj = Base & { kind: "pen"; points: number[]; bw: number; bh: number; stroke: string; strokeWidth: number; marker?: boolean };
+export type MarkupObj = Base & { kind: "highlight" | "underline" | "strike" | "squiggly"; color: string };
+/** BUG-1662: vector symbol (✓ ✗ ● ○ ★ →), see symbols.ts. */
+export type SymbolObj = Base & { kind: "symbol"; symbol: SymbolKey; color: string };
 export type WhiteoutObj = Base & { kind: "whiteout"; color: string };
 export type NoteObj = Base & { kind: "note"; text: string; color: string };
 /** BUG-1683: radio (one choice per `group`, `name` is the option value), dropdown (`options`), signature, required. */
@@ -43,7 +51,29 @@ export type TextEditObj = Base & {
   starts: Array<{ x: number; y: number }>;
 };
 
-export type EditObj = TextEditObj | TextObj | ImageObj | ShapeObj | LineObj | PenObj | MarkupObj | WhiteoutObj | NoteObj | FieldObj;
+/** BUG-1660: clickable area: a web / mail link (`url`) or a jump to `toPage` (1-based). */
+export type LinkObj = Base & { kind: "link"; url?: string; toPage?: number };
+/** BUG-1660: document extras saved with the edits. */
+export type Bookmark = { title: string; page: number };
+export type Attachment = { name: string; bytes: Uint8Array; mime: string };
+
+export type EditObj = TextEditObj | TextObj | ImageObj | ShapeObj | LineObj | PenObj | MarkupObj | WhiteoutObj | NoteObj | FieldObj | SymbolObj | LinkObj;
+
+/** BUG-1660: only web and mail links are written (no javascript:, file:, data: …). */
+export function safeLinkUrl(raw: string | undefined): string | null {
+  const t = (raw ?? "").trim();
+  if (!t || t.length > 2000 || /[\s<>"]/.test(t)) return null;
+  if (/^mailto:[^@\s]+@[^@\s]+$/i.test(t)) return t;
+  const withProto = /^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t}`;
+  try {
+    const u = new URL(withProto);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+export const ATTACH_MAX = { files: 5, bytes: 10 * 1024 * 1024 };
 export type EditKind = EditObj["kind"];
 
 /** Existing AcroForm field (PDF Forms). Widget rects in the same top-left point space. */

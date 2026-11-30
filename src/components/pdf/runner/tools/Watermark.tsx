@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import { ImagePlus } from "lucide-react";
 import { readFileBytes, runPdfOp } from "@/lib/pdf/client";
 import { prepareImage } from "@/lib/pdf/images";
-import type { WmPos } from "@/lib/pdf/ops";
+import type { FontFamily, WmPos } from "@/lib/pdf/ops";
 import { SinglePdfTool } from "../frame";
 import { PagePreview } from "../pages";
 import { Field, Seg, cx, runnerStyles as s } from "../kit";
+import { StyleButtons, cssFamily } from "./common";
 
 const GRID: WmPos[] = ["tl", "tc", "tr", "ml", "center", "mr", "bl", "bc", "br"];
 
@@ -21,7 +22,12 @@ export default function WatermarkTool() {
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [scale, setScale] = useState(40);
   const [opacity, setOpacity] = useState(35);
-  const [angle, setAngle] = useState<"0" | "45" | "-45" | "90">("45");
+  const [angle, setAngle] = useState<"0" | "45" | "-45" | "90" | "180" | "270">("45");
+  // BUG-1671 / BUG-1670
+  const [family, setFamily] = useState<FontFamily>("helvetica");
+  const [italic, setItalic] = useState(false);
+  const [underline, setUnderline] = useState(false);
+  const [layer, setLayer] = useState<"over" | "below">("over");
   const [position, setPosition] = useState<WmPos>("center");
   const [from, setFrom] = useState(1);
   const [to, setTo] = useState(0);
@@ -42,7 +48,7 @@ export default function WatermarkTool() {
     const style: React.CSSProperties = { opacity: opacity / 100, transform: `translate(-50%, -50%) rotate(${-Number(angle)}deg)` };
     const node =
       mode === "text" ? (
-        <span className={s.wmText} style={{ ...style, fontSize: size * k, color, fontWeight: bold ? 700 : 400 }}>
+        <span className={s.wmText} style={{ ...style, fontSize: size * k, color, fontWeight: bold ? 700 : 400, fontFamily: cssFamily(family), fontStyle: italic ? "italic" : "normal", textDecoration: underline ? "underline" : "none" }}>
           {text || " "}
         </span>
       ) : imageUrl ? (
@@ -106,9 +112,10 @@ export default function WatermarkTool() {
                   <input className={cx(s.input, s.color)} type="color" value={color} onChange={(e) => setColor(e.target.value)} />
                 </Field>
               </div>
-              <label className={s.check}>
-                <input type="checkbox" checked={bold} onChange={(e) => setBold(e.target.checked)} /> Bold
-              </label>
+              <Field label="Font">
+                <Seg label="Font" value={family} options={[["helvetica", "Arial"], ["times", "Times"], ["courier", "Courier"]]} onChange={setFamily} />
+              </Field>
+              <StyleButtons bold={bold} italic={italic} underline={underline} onBold={setBold} onItalic={setItalic} onUnderline={setUnderline} />
             </>
           ) : (
             <>
@@ -137,8 +144,12 @@ export default function WatermarkTool() {
             <input type="range" min={5} max={100} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} />
           </Field>
           <Field label="Rotation">
-            <Seg label="Rotation" value={angle} options={[["0", "0°"], ["45", "45°"], ["-45", "-45°"], ["90", "90°"]]} onChange={setAngle} />
+            <Seg label="Rotation" value={angle} options={[["0", "0°"], ["45", "45°"], ["-45", "-45°"], ["90", "90°"], ["180", "180°"], ["270", "270°"]]} onChange={setAngle} />
           </Field>
+          <Field label="Layer">
+            <Seg label="Layer" value={layer} options={[["over", "Over the content"], ["below", "Below the content"]]} onChange={setLayer} />
+          </Field>
+          {layer === "below" && <p className={s.muted}>Below the content, the watermark only shows where the page has no white background of its own (e.g. not on scanned pages).</p>}
           <div className={s.two}>
             <Field label="From page">
               <input className={s.input} type="number" min={1} max={pages} value={from} onChange={(e) => setFrom(Math.max(1, Math.min(pages, Number(e.target.value) || 1)))} />
@@ -154,7 +165,7 @@ export default function WatermarkTool() {
         return runPdfOp(
           "watermark",
           { name: f.name, bytes: await readFileBytes(f) },
-          { mode, text, size, color, bold, image: img, scale: scale / 100, opacity: opacity / 100, angle: Number(angle), position, from, to: !to || to >= last ? 100000 : to }
+          { mode, text, size, color, bold, image: img, scale: scale / 100, opacity: opacity / 100, angle: Number(angle), position, from, to: !to || to >= last ? 100000 : to, family, italic, underline, layer }
         );
       }}
       onRun={({ file, pages, task }) =>
@@ -163,7 +174,7 @@ export default function WatermarkTool() {
           return runPdfOp(
             "watermark",
             { name: file.name, bytes: await readFileBytes(file) },
-            { mode, text, size, color, bold, image: img, scale: scale / 100, opacity: opacity / 100, angle: Number(angle), position, from, to: to || pages }
+            { mode, text, size, color, bold, image: img, scale: scale / 100, opacity: opacity / 100, angle: Number(angle), position, from, to: to || pages, family, italic, underline, layer }
           );
         })
       }

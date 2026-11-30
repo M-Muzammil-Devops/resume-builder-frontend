@@ -259,6 +259,24 @@ The **Edit Text** toggle in the editor toolbar finds the PDF's existing text and
 - **Edit PDF:** Edit Text is switched off when a new file is loaded (BUG-1706).
 - **Tests:** `node scripts/test-edit-text.mjs` (removal, Type3 / Form XObject / shared stream / ActualText / unknown widths, Urdu, alignment, extraction).
 
+### Parity Batch 2 (QA run 15/16)
+
+- **Digital signature (BUG-1665):** Sign PDF → *Also add a digital signature (self-signed certificate)*. The visual signature is made in the browser, then the file is signed on the server (`POST /pdf-tools/sign/digital`, PAdES / `ETSI.CAdES.detached`, optional Reason). The UI says plainly that the certificate is **self-signed**, not issued by a CA, shown as "not trusted" by readers and **not a qualified e-signature**; *Download my certificate* gives the public certificate (PEM + SHA-256 fingerprint).
+- **Sign: copy to pages (BUG-1666):** the selected signature / initials / stamp / text can be copied to *All pages*, *All pages but the last*, *Last page* or custom pages (`1-3, 6`). Copies are separate items; one Undo removes them all.
+- **Saved signatures (BUG-1692):** kept on this device per account (`localStorage` `rb_sigs:<user id>`, PNG data URLs only, at most 6 / 1.5 MB), with Remove and a *Remember on this device* switch (off = nothing is stored).
+- **Failed tasks give their slot back (BUG-1646):** a browser task that throws calls `POST /pdf-tools/usage/:id/failed` (own task, ≤ 10 min old, ≤ 5 per hour).
+- **JPG to PDF (BUG-1691):** rotate each image; *Merge all images in one PDF* off = one PDF per image (ZIP). **Merge:** rotate each file.
+- **Page numbers (BUG-1669):** font (Arial / Times / Courier), **B / I / U**, custom text (`{n}` = number, `{p}` = page count, e.g. `Page {n} of {p}`), Single / Facing pages (left / right swap on even pages), *Don't number the cover*, margin Small / Recommended / Big (16 / 28 / 48 pt) or a custom value.
+- **Watermark (BUG-1672):** font, B / I / U, rotation incl. 180° / 270°, layer *Over* or *Below the content* (below = drawn first, so text on the page stays on top).
+- **Protect (BUG-1693 / 1681 / 1627):** password strength meter; *Advanced*: allow comments, form filling, page assembly separately, plus an optional permissions (owner) password; passwords up to 128 characters.
+- **Split by size (BUG-1674):** *By size* mode, max MB per file; pages stay in order and each file takes as many pages as fit (a single larger page gets its own file and is reported).
+- **Edit PDF (BUG-1660 / 1661 / 1662 / 1644):** Link tool (web / mail address or a page; only `https:`, `http:` and `mailto:` are written), *Bookmarks & attachments* (outline items for any page; up to 5 files / 10 MB embedded); text **italic** and **underline**; rotate text, images, shapes and symbols (slider or ↻ 90°); Ctrl+C / Ctrl+V copy the selected item (pasted on the page in view); Squiggly underline, Highlighter pen (freehand, see-through), Symbols ✓ ✗ ● ○ ★ → (vector paths, `src/lib/pdf/edit/symbols.ts`); Undo is last-in-first-out (a comment's text belongs to its "add comment" step).
+- **Organize (BUG-1521):** Home / End move the focused page to the start / end without Alt (Alt + arrows move one step); every move is announced ("Moved from position 3 to position 6 of 6").
+- **Remove pages (BUG-1694):** Shift-click selects a range.
+- **SEO (BUG-1634 / 1635):** `sitemap.xml` lists every live `/tools/pdf/*` page; `/tools` and every tool page have Open Graph / Twitter tags and a generated 1200 × 630 card (`app/tools/og.tsx`, `opengraph-image.tsx`); `/login` and `/register` have one H1 (only the visible slider panel uses `h1`).
+- **Scan to PDF (BUG-1684):** orientation (Auto / Portrait / Landscape), margin (None / Small / Big) and *Merge all scans in one PDF* (off = one PDF per scan, ZIP).
+- **Tests:** `e2e/b2.mjs` (Playwright, local stack).
+
 ## Site pages: Privacy, Terms, Contact
 
 | Route | What |

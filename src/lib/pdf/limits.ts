@@ -80,15 +80,26 @@ export function planName(plan: PdfPlan) {
  * Asks the server to start a task: it checks the plan limits and records the task (no file is uploaded,
  * only file sizes). Returns null when allowed, else the limit that was hit.
  */
-export async function startTask(tool: string, files: Array<{ size: number }>, feature?: PdfFeature): Promise<LimitHit | null> {
+export async function startTask(tool: string, files: Array<{ size: number }>, feature?: PdfFeature, onTask?: (id: string) => void): Promise<LimitHit | null> {
   try {
-    await apiFetch("/pdf-tools/usage", { method: "POST", body: JSON.stringify({ tool, files: files.map((f) => ({ size: f.size })), ...(feature ? { feature } : {}) }) });
+    const r = await apiFetch<{ taskId?: string | null }>("/pdf-tools/usage", { method: "POST", body: JSON.stringify({ tool, files: files.map((f) => ({ size: f.size })), ...(feature ? { feature } : {}) }) });
     if (cached?.value.tools[tool]) cached.value.tools[tool].usedThisHour += 1;
+    if (r && typeof r === "object" && r.taskId) onTask?.(r.taskId);
     return null;
   } catch (err) {
     const hit = limitHitFrom(err);
     if (hit) return hit;
     throw err;
+  }
+}
+
+/** BUG-1646: a browser task failed, give its hourly slot back (best effort; capped by the server). */
+export async function failTask(tool: string, id: string): Promise<void> {
+  try {
+    await apiFetch(`/pdf-tools/usage/${encodeURIComponent(id)}/failed`, { method: "POST", body: "{}" });
+    if (cached?.value.tools[tool]) cached.value.tools[tool].usedThisHour = Math.max(0, cached.value.tools[tool].usedThisHour - 1);
+  } catch {
+    /* the task keeps counting */
   }
 }
 

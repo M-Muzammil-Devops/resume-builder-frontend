@@ -10,6 +10,7 @@ import {
   PDFDocument,
   PDFArray,
   PDFDict,
+  PDFNumber,
   PDFHexString,
   PDFName,
   PDFRef,
@@ -33,7 +34,8 @@ import {
 } from "pdf-lib";
 import { openPdf, PdfOpError, type OpResult } from "../ops";
 import { baseName } from "../ranges";
-import { RTL_RE, type DiffBox, type EditObj, type FieldObj, type FontKey, type FormFieldInfo, type FormValues, type TextEditObj, type TextObj } from "./types";
+import { ATTACH_MAX, ROTATABLE, RTL_RE, safeLinkUrl, type Attachment, type Bookmark, type LinkObj, type DiffBox, type EditObj, type FieldObj, type FontKey, type FormFieldInfo, type FormValues, type TextEditObj, type TextObj } from "./types";
+import { SYMBOLS, squigglePath } from "./symbols";
 import { drawShaped, paragraphRtl, shapeLine, shapedFonts, type ShapedFont } from "./shape";
 import { removeText, sharedContentRefs, type Target } from "./content";
 
@@ -271,7 +273,8 @@ async function drawText(page: PDFPage, o: TextObj, fonts: ReturnType<typeof font
       const total = sh.width * size;
       const al = o.align === "start" ? (paraRtl ? "right" : "left") : o.align;
       const x0 = al === "center" ? o.x + (o.w - total) / 2 : al === "right" ? o.x + o.w - total : o.x;
-      drawShaped(page, sh, x0, H - baselineY, size, rgbOf(o.color));
+      drawShaped(page, sh, x0, H - baselineY, size, rgbOf(o.color), Boolean(o.italic));
+      if (o.underline) underlineAt(page, x0, H - baselineY, total, size, o.color, o.opacity ?? 1);
       continue;
     }
     const { runs, rtl } = bidiRuns(line);
@@ -284,10 +287,31 @@ async function drawText(page: PDFPage, o: TextObj, fonts: ReturnType<typeof font
     for (let k = 0; k < ordered.length; k++) {
       const r = ordered[k];
       const font = await fonts(r.text, o.font, o.bold);
-      page.drawText(r.text, { x, y: H - baseline, size, font, color: color(o.color), opacity: o.opacity ?? 1 });
+      // BUG-1661: italic = 12° slant (pdf-lib's ySkew shears x by y), works for every font
+      page.drawText(r.text, { x, y: H - baseline, size, font, color: color(o.color), opacity: o.opacity ?? 1, ...(o.italic ? { ySkew: degrees(12) } : {}) });
       x += widths[k];
     }
+    if (o.underline) underlineAt(page, x - total, H - baseline, total, size, o.color, o.opacity ?? 1);
   }
+}
+
+/** BUG-1661: underline below a line of text. */
+function underlineAt(page: PDFPage, x: number, baseline: number, width: number, size: number, c: string, opacity: number) {
+  const t = Math.max(0.5, size * 0.06);
+  page.drawLine({ start: { x, y: baseline - size * 0.12 }, end: { x: x + width, y: baseline - size * 0.12 }, thickness: t, color: color(c), opacity });
+}
+
+/** BUG-1661: rotate what is drawn in between about the box centre (clockwise on screen). */
+function withRotation(page: PDFPage, o: EditObj, H: number, draw: () => Promise<void>): Promise<void> {
+  const deg = ((o.rotate ?? 0) % 360 + 360) % 360;
+  if (!deg) return draw();
+  const phi = (-deg * Math.PI) / 180; // screen clockwise = PDF (y-up) counter-clockwise negative
+  const cx = o.x + o.w / 2;
+  const cy = H - o.y - o.h / 2;
+  const c = Math.cos(phi);
+  const s = Math.sin(phi);
+  page.pushOperators(pushGraphicsState(), concatTransformationMatrix(c, s, -s, c, cx - cx * c + cy * s, cy - cx * s - cy * c));
+  return draw().finally(() => page.pushOperators(popGraphicsState()));
 }
 
 /**
@@ -325,6 +349,11 @@ async function drawTextEdit(page: PDFPage, o: TextEditObj, fonts: ReturnType<typ
 // ---------------------------------------------------------------- Edit / Sign
 
 async function drawObj(doc: PDFDocument, page: PDFPage, o: EditObj, fonts: ReturnType<typeof fontBook>) {
+  if (o.rotate && ROTATABLE.has(o.kind)) return withRotation(page, o, geo(page).H, () => drawObjFlat(doc, page, o, fonts));
+  return drawObjFlat(doc, page, o, fonts);
+}
+
+async function drawObjFlat(doc: PDFDocument, page: PDFPage, o: EditObj, fonts: ReturnType<typeof fontBook>) {
   const { H } = geo(page);
   const op = o.opacity ?? 1;
   const by = H - o.y - o.h;
@@ -386,7 +415,33 @@ async function drawObj(doc: PDFDocument, page: PDFPage, o: EditObj, fonts: Retur
       let d = "";
       for (let i = 0; i + 1 < o.points.length; i += 2) d += `${i ? "L" : "M"}${(o.points[i] * sx).toFixed(2)} ${(o.points[i + 1] * sy).toFixed(2)} `;
       if (o.points.length === 2) d += `L${(o.points[0] * sx + 0.01).toFixed(2)} ${(o.points[1] * sy).toFixed(2)}`;
-      page.drawSvgPath(d, { x: o.x, y: H - o.y, borderColor: color(o.stroke), borderWidth: o.strokeWidth, borderOpacity: op, borderLineCap: LineCapStyle.Round });
+      page.drawSvgPath(d, {
+        x: o.x,
+        y: H - o.y,
+        borderColor: color(o.stroke),
+        borderWidth: o.strokeWidth,
+        borderOpacity: o.marker ? 0.4 * op : op,
+        borderLineCap: LineCapStyle.Round,
+        ...(o.marker ? { blendMode: BlendMode.Multiply } : {}),
+      });
+      return;
+    }
+    case "squiggly": {
+      const a = Math.max(0.8, o.h * 0.07);
+      page.drawSvgPath(squigglePath(o.w, o.h - a, a), { x: o.x, y: H - o.y, borderColor: color(o.color), borderWidth: Math.max(0.6, o.h * 0.05), borderOpacity: op });
+      return;
+    }
+    case "symbol": {
+      const sym = SYMBOLS[o.symbol] ?? SYMBOLS.check;
+      const sc = Math.min(o.w, o.h) / 24;
+      const ox = o.x + (o.w - 24 * sc) / 2;
+      const oy = o.y + (o.h - 24 * sc) / 2;
+      page.drawSvgPath(sym.d, {
+        x: ox,
+        y: H - oy,
+        scale: sc,
+        ...(sym.fill ? { color: color(o.color), opacity: op } : { borderColor: color(o.color), borderWidth: 2.4 * sc, borderOpacity: op, borderLineCap: LineCapStyle.Round }),
+      });
       return;
     }
     case "highlight":
@@ -404,6 +459,74 @@ async function drawObj(doc: PDFDocument, page: PDFPage, o: EditObj, fonts: Retur
       return;
     default:
       return;
+  }
+}
+
+/** BUG-1660: Link annotation (no border): a web / mail URL or a jump to another page. */
+function addLink(doc: PDFDocument, page: PDFPage, o: LinkObj, pages: PDFPage[]) {
+  const r = userRect(page, o);
+  let action: Record<string, unknown> | null = null;
+  let dest: unknown = null;
+  const url = safeLinkUrl(o.url);
+  if (url) action = { Type: "Action", S: "URI", URI: PDFString.of(url) };
+  else if (o.toPage && pages[o.toPage - 1]) dest = [pages[o.toPage - 1].ref, PDFName.of("Fit")];
+  if (!action && !dest) return;
+  const annot = doc.context.obj({
+    Type: "Annot",
+    Subtype: "Link",
+    Rect: [r.x, r.y, r.x + r.width, r.y + r.height],
+    Border: [0, 0, 0],
+    F: 4,
+    ...(action ? { A: doc.context.obj(action as never) } : { Dest: doc.context.obj(dest as never) }),
+  });
+  page.node.addAnnot(doc.context.register(annot));
+}
+
+/** BUG-1660: bookmarks (outline items), added after any the file already has. */
+function addBookmarks(doc: PDFDocument, list: Bookmark[]) {
+  const pages = doc.getPages();
+  const items = list.filter((b) => b.title.trim() && pages[b.page - 1]).slice(0, 200);
+  if (!items.length) return;
+  const ctx = doc.context;
+  let outlinesRef = doc.catalog.get(PDFName.of("Outlines"));
+  let outlines = outlinesRef ? ctx.lookup(outlinesRef, PDFDict) : undefined;
+  if (!outlines) {
+    outlines = ctx.obj({ Type: "Outlines" });
+    outlinesRef = ctx.register(outlines);
+    doc.catalog.set(PDFName.of("Outlines"), outlinesRef);
+  }
+  const refs = items.map(() => ctx.nextRef());
+  let prev = outlines.get(PDFName.of("Last")) as PDFRef | undefined;
+  items.forEach((b, i) => {
+    const node = ctx.obj({
+      Title: PDFHexString.fromText(b.title.trim().slice(0, 200)),
+      Parent: outlinesRef,
+      Dest: [pages[b.page - 1].ref, PDFName.of("Fit")],
+    });
+    if (prev) {
+      node.set(PDFName.of("Prev"), prev);
+      const prevNode = ctx.lookup(prev, PDFDict);
+      prevNode.set(PDFName.of("Next"), refs[i]);
+    }
+    ctx.assign(refs[i], node);
+    prev = refs[i];
+  });
+  if (!outlines.get(PDFName.of("First"))) outlines.set(PDFName.of("First"), refs[0]);
+  outlines.set(PDFName.of("Last"), refs[refs.length - 1]);
+  const count = outlines.get(PDFName.of("Count"));
+  const was = count instanceof PDFNumber ? count.asNumber() : 0;
+  outlines.set(PDFName.of("Count"), PDFNumber.of(Math.abs(was) + items.length));
+  doc.catalog.set(PDFName.of("PageMode"), PDFName.of("UseOutlines"));
+}
+
+/** BUG-1660: embedded file attachments (shown in the reader's attachments panel). */
+async function addAttachments(doc: PDFDocument, list: Attachment[]) {
+  let total = 0;
+  for (const a of list.slice(0, ATTACH_MAX.files)) {
+    total += a.bytes.length;
+    if (total > ATTACH_MAX.bytes) throw new PdfOpError("ATTACH", `Attachments can be up to ${ATTACH_MAX.bytes / 1024 / 1024} MB in total.`);
+    const name = a.name.replace(/[\/\\:*?"<>|\u0000-\u001f]+/g, "_").slice(0, 120) || "attachment";
+    await doc.attach(a.bytes, name, { mimeType: /^[\w.+-]+\/[\w.+-]+$/.test(a.mime) ? a.mime : "application/octet-stream", creationDate: new Date(), modificationDate: new Date() });
   }
 }
 
@@ -503,7 +626,11 @@ function collectGarbage(doc: PDFDocument) {
 }
 
 /** Flattens editor objects into the PDF (text, images, shapes, ink, markup, whiteout), adds comments and new fields. */
-export async function applyEdits(input: { name: string; bytes: Uint8Array }, objs: EditObj[], o: { suffix: string }): Promise<OpResult & { leaks: number[] }> {
+export async function applyEdits(
+  input: { name: string; bytes: Uint8Array },
+  objs: EditObj[],
+  o: { suffix: string; bookmarks?: Bookmark[]; attachments?: Attachment[] }
+): Promise<OpResult & { leaks: number[] }> {
   const doc = await openPdf(input.bytes, input.name);
   const pages = doc.getPages();
   const fonts = fontBook(doc);
@@ -536,7 +663,7 @@ export async function applyEdits(input: { name: string; bytes: Uint8Array }, obj
     }
     // BUG-1707: text that could not be taken out is covered now and the page is flattened by the caller.
     if (edits.some((x) => !removed.has(x.id))) leaks.push(n);
-    const drawn = list.filter((x) => x.kind !== "note" && x.kind !== "field" && x.kind !== "textedit");
+    const drawn = list.filter((x) => x.kind !== "note" && x.kind !== "field" && x.kind !== "textedit" && x.kind !== "link");
     if (drawn.length || edits.length) {
       isolate(doc, page);
       page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...visualMatrix(page)));
@@ -546,6 +673,7 @@ export async function applyEdits(input: { name: string; bytes: Uint8Array }, obj
     }
     for (const ob of list) {
       if (ob.kind === "note") addNote(doc, page, ob);
+      if (ob.kind === "link") addLink(doc, page, ob, pages);
       if (ob.kind === "field") {
         addField(doc, page, ob, used, radios);
         fieldsAdded++;
@@ -556,6 +684,8 @@ export async function applyEdits(input: { name: string; bytes: Uint8Array }, obj
     const f = await doc.embedFont(StandardFonts.Helvetica);
     doc.getForm().updateFieldAppearances(f);
   }
+  if (o.bookmarks?.length) addBookmarks(doc, o.bookmarks);
+  if (o.attachments?.length) await addAttachments(doc, o.attachments);
   await fonts.embedShaped();
   if (anyEdit) collectGarbage(doc);
   return { file: { name: `${baseName(input.name)}-${o.suffix}.pdf`, bytes: await save(doc), type: PDF }, count: 1, leaks: leaks.sort((a, b) => a - b) };

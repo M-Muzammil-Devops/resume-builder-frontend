@@ -141,7 +141,7 @@ export function PageCard({
   selected?: boolean;
   tone?: "blue" | "red";
   rotate?: number;
-  onToggle?: () => void;
+  onToggle?: (e: { shiftKey: boolean }) => void;
   badge?: ReactNode;
   extra?: ReactNode;
 }) {

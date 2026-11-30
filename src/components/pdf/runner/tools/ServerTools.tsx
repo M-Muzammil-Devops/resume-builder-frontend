@@ -5,7 +5,7 @@ import { Eye, EyeOff, FileSpreadsheet, FileText, ServerCog, X } from "lucide-rea
 import { apiFetch } from "@/lib/api";
 import { formatBytes } from "@/lib/pdf/limits";
 import { Head, States } from "../frame";
-import { ActionButton, Dropzone, Field, runnerStyles as s, uploadHit, useTask, useToolLimits } from "../kit";
+import { ActionButton, Dropzone, Field, cx, runnerStyles as s, uploadHit, useTask, useToolLimits } from "../kit";
 
 type Ctx = { file: File };
 
@@ -145,27 +145,86 @@ export function Repair() {
   );
 }
 
+/** BUG-1693: password strength (length, upper / lower case, digit, symbol). */
+export function passwordStrength(pw: string): { score: 0 | 1 | 2 | 3 | 4; label: string; checks: Array<[string, boolean]> } {
+  const checks: Array<[string, boolean]> = [
+    ["8 or more characters", pw.length >= 8],
+    ["Upper and lower case letters", /[a-z]/.test(pw) && /[A-Z]/.test(pw)],
+    ["A number", /\d/.test(pw)],
+    ["A symbol (e.g. ! ? # @)", /[^A-Za-z0-9\s]/.test(pw)],
+  ];
+  let score = checks.filter((c) => c[1]).length;
+  if (pw.length >= 14) score += 1;
+  if (pw.length < 8) score = Math.min(score, 1);
+  if (/^(.)\1+$/.test(pw) || /^(password|12345678|qwerty|letmein)/i.test(pw)) score = 0;
+  const sc = Math.max(0, Math.min(4, score)) as 0 | 1 | 2 | 3 | 4;
+  return { score: sc, label: ["Very weak", "Weak", "Fair", "Good", "Strong"][sc], checks };
+}
+
+function StrengthMeter({ pw }: { pw: string }) {
+  if (!pw) return null;
+  const st = passwordStrength(pw);
+  return (
+    <div className={s.meter} data-testid="pw-strength" data-score={st.score}>
+      <div className={s.meterBar} aria-hidden="true">
+        {[0, 1, 2, 3].map((i) => (
+          <span key={i} className={cx(s.meterSeg, i < Math.max(1, st.score) && s[`meter${Math.max(1, st.score)}`])} />
+        ))}
+      </div>
+      <p className={s.meterLabel} aria-live="polite">
+        Strength: <b>{st.label}</b>
+      </p>
+      <ul className={s.meterList}>
+        {st.checks.map(([t, ok]) => (
+          <li key={t} className={ok ? s.meterOk : undefined}>
+            {ok ? "✓" : "○"} {t}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const PW_MAX = 128;
+
 export function Protect() {
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
   const [print, setPrint] = useState(true);
   const [copy, setCopy] = useState(false);
   const [edit, setEdit] = useState(false);
+  // BUG-1681: optional permissions (owner) password and separate rights
+  const [owner, setOwner] = useState("");
+  const [comments, setComments] = useState(false);
+  const [forms, setForms] = useState(false);
+  const [assemble, setAssemble] = useState(false);
   const short = pw.length > 0 && pw.length < 4;
+  const long = pw.length > PW_MAX || owner.length > PW_MAX;
   const mismatch = pw2.length > 0 && pw !== pw2;
+  const ownerBad = owner.length > 0 && (owner.length < 4 || owner === pw);
   return (
     <ServerFileTool
       slug="protect"
       accept="application/pdf,.pdf"
       kind="PDF"
       actionLabel="Protect PDF"
-      canRun={pw.length >= 4 && pw === pw2}
-      fields={() => ({ password: pw, allowPrint: print ? "1" : "0", allowCopy: copy ? "1" : "0", allowEdit: edit ? "1" : "0" })}
+      canRun={pw.length >= 4 && pw === pw2 && !long && !ownerBad}
+      fields={() => ({
+        password: pw,
+        ...(owner ? { ownerPassword: owner } : {}),
+        allowPrint: print ? "1" : "0",
+        allowCopy: copy ? "1" : "0",
+        allowEdit: edit ? "1" : "0",
+        allowComments: edit || comments ? "1" : "0",
+        allowForms: edit || forms ? "1" : "0",
+        allowAssemble: edit || assemble ? "1" : "0",
+      })}
       doneNote={() => "Keep your password safe. Nobody, including us, can recover it."}
       side={() => (
         <>
           <p className={s.sideTitle}>Set a password</p>
-          <PasswordInput label="Password" value={pw} onChange={setPw} testId="pw" autoComplete="new-password" hint={short ? "At least 4 characters." : undefined} />
+          <PasswordInput label="Password" value={pw} onChange={setPw} testId="pw" autoComplete="new-password" hint={short ? "At least 4 characters." : long ? `At most ${PW_MAX} characters.` : undefined} />
+          <StrengthMeter pw={pw} />
           <PasswordInput label="Repeat password" value={pw2} onChange={setPw2} testId="pw2" autoComplete="new-password" hint={mismatch ? "Passwords do not match." : undefined} />
           <p className={s.sideTitle}>Allow</p>
           <label className={s.check}>
@@ -175,9 +234,29 @@ export function Protect() {
             <input type="checkbox" checked={copy} onChange={(e) => setCopy(e.target.checked)} /> Copying text
           </label>
           <label className={s.check}>
-            <input type="checkbox" checked={edit} onChange={(e) => setEdit(e.target.checked)} /> Editing
+            <input type="checkbox" checked={edit} onChange={(e) => setEdit(e.target.checked)} /> Editing (everything)
           </label>
-          <p className={s.muted}>AES-256 encryption. The password is needed to open the file.</p>
+          <details className={s.advanced}>
+            <summary>Advanced: permissions password and more rights</summary>
+            <label className={s.check}>
+              <input type="checkbox" checked={edit || comments} disabled={edit} onChange={(e) => setComments(e.target.checked)} /> Adding comments
+            </label>
+            <label className={s.check}>
+              <input type="checkbox" checked={edit || forms} disabled={edit} onChange={(e) => setForms(e.target.checked)} /> Filling in forms
+            </label>
+            <label className={s.check}>
+              <input type="checkbox" checked={edit || assemble} disabled={edit} onChange={(e) => setAssemble(e.target.checked)} /> Inserting, rotating or deleting pages
+            </label>
+            <PasswordInput
+              label="Permissions password (optional)"
+              value={owner}
+              onChange={setOwner}
+              testId="pw-owner"
+              autoComplete="new-password"
+              hint={ownerBad ? (owner === pw ? "Use a different password than the open password." : "At least 4 characters.") : "Lets you change these rights later. Leave empty for a random one nobody knows."}
+            />
+          </details>
+          <p className={s.muted}>AES-256 encryption. The password is needed to open the file. Text extraction for accessibility tools (screen readers) is always allowed in AES-256 PDFs.</p>
         </>
       )}
     />

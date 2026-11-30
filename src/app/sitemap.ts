@@ -1,10 +1,13 @@
 import type { MetadataRoute } from "next";
 import { publicSiteUrl } from "@/lib/siteUrl";
+import { PDF_TOOLS } from "@/components/nav/tools";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = await publicSiteUrl();
   const now = new Date();
-  return ["", "/tools", "/tools/audio-noise-remover", "/login", "/register", "/forgot-password", "/privacy", "/terms", "/contact"].map((path) => ({
+  // BUG-1634: every live PDF tool page is listed too
+  const tools = PDF_TOOLS.filter((x) => x.live).map((x) => `/tools/pdf/${x.slug}`);
+  return ["", "/tools", "/tools/audio-noise-remover", ...tools, "/login", "/register", "/forgot-password", "/privacy", "/terms", "/contact"].map((path) => ({
     url: base ? `${base}${path || "/"}` : path || "/",
     lastModified: now,
     changeFrequency: path === "" ? "weekly" : "monthly",

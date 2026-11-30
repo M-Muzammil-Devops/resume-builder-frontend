@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { FileType2 } from "lucide-react";
 import { readFileBytes, runEditOp } from "@/lib/pdf/client";
 import { editTextHit, fetchPdfLimits, type LimitHit, type ToolLimit } from "@/lib/pdf/limits";
-import type { EditObj, TextEditObj } from "@/lib/pdf/edit/types";
+import { ATTACH_MAX, type Attachment, type Bookmark, type EditObj, type TextEditObj } from "@/lib/pdf/edit/types";
 import { pagesWithOldText, renderForFlatten } from "@/lib/pdf/edit/verify";
 import { PdfEditor } from "../../editor/PdfEditor";
 import { EditorPanel } from "../../editor/EditorPanel";
@@ -14,7 +14,105 @@ import e from "../../editor/Editor.module.css";
 import { SinglePdfTool } from "../frame";
 import { UpgradeDialog, runnerStyles as s } from "../kit";
 
-const TOOLS: EditorTool[] = ["select", "text", "image", "rect", "ellipse", "line", "arrow", "pen", "highlight", "underline", "strike", "whiteout", "note"];
+const TOOLS: EditorTool[] = ["select", "text", "image", "rect", "ellipse", "line", "arrow", "pen", "highlight", "marker", "underline", "squiggly", "strike", "whiteout", "note", "symbol", "link"];
+
+/** 1-based page that fills most of the viewport. */
+function pageInView(): number {
+  let best = 1;
+  let area = 0;
+  document.querySelectorAll<HTMLElement>("[data-page]").forEach((el) => {
+    const r = el.getBoundingClientRect();
+    const h = Math.max(0, Math.min(window.innerHeight, r.bottom) - Math.max(0, r.top));
+    if (h > area) {
+      area = h;
+      best = Number(el.dataset.page) || 1;
+    }
+  });
+  return best;
+}
+
+const mb = (n: number) => `${(n / 1024 / 1024).toFixed(n < 1024 * 1024 ? 2 : 1)} MB`;
+
+/** BUG-1660: bookmarks (outline) and file attachments saved with the edits. */
+function Extras({ pages, marks, setMarks, files, setFiles }: { pages: number; marks: Bookmark[]; setMarks: (f: (l: Bookmark[]) => Bookmark[]) => void; files: File[]; setFiles: (f: File[]) => void }) {
+  const [err, setErr] = useState<string | null>(null);
+  const total = files.reduce((a, f) => a + f.size, 0);
+  return (
+    <details className={s.advanced} data-testid="edit-extras">
+      <summary>Bookmarks &amp; attachments</summary>
+      <p className={e.label}>Bookmarks</p>
+      {marks.map((b, i) => (
+        <div key={i} className={e.row}>
+          <input className={e.typed} style={{ height: 32, flex: 1, minWidth: 0 }} value={b.title} maxLength={200} aria-label={`Bookmark ${i + 1} title`} onChange={(ev) => setMarks((l) => l.map((x, k) => (k === i ? { ...x, title: ev.target.value } : x)))} />
+          <input
+            className={cx(e.typed, e.small)}
+            style={{ height: 32 }}
+            type="number"
+            min={1}
+            max={pages}
+            value={b.page}
+            aria-label={`Bookmark ${i + 1} page`}
+            onChange={(ev) => setMarks((l) => l.map((x, k) => (k === i ? { ...x, page: Math.max(1, Math.min(pages, Number(ev.target.value) || 1)) } : x)))}
+          />
+          <button type="button" className={e.tool} aria-label={`Remove bookmark ${i + 1}`} onClick={() => setMarks((l) => l.filter((_, k) => k !== i))}>
+            ×
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        className={e.tool}
+        data-testid="bm-add"
+        onClick={() => {
+          const p = pageInView();
+          setMarks((l) => [...l, { title: `Page ${p}`, page: p }].slice(0, 200));
+        }}
+      >
+        + Bookmark the page in view
+      </button>
+      <p className={e.label}>Attachments</p>
+      {files.map((f, i) => (
+        <div key={i} className={e.row}>
+          <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {f.name} · {mb(f.size)}
+          </span>
+          <button type="button" className={e.tool} aria-label={`Remove attachment ${f.name}`} onClick={() => setFiles(files.filter((_, k) => k !== i))}>
+            ×
+          </button>
+        </div>
+      ))}
+      {files.length < ATTACH_MAX.files && (
+        <label className={e.tool}>
+          + Attach a file
+          <input
+            type="file"
+            hidden
+            multiple
+            data-testid="attach-input"
+            onChange={(ev) => {
+              const add = [...(ev.target.files ?? [])];
+              ev.target.value = "";
+              const next = [...files, ...add].slice(0, ATTACH_MAX.files);
+              if (next.reduce((a, f) => a + f.size, 0) > ATTACH_MAX.bytes) return setErr(`Attachments can be up to ${mb(ATTACH_MAX.bytes)} in total.`);
+              setErr(null);
+              setFiles(next);
+            }}
+          />
+        </label>
+      )}
+      {err && (
+        <p className={s.bad} role="alert">
+          {err}
+        </p>
+      )}
+      <p className={s.muted}>
+        Up to {ATTACH_MAX.files} files, {mb(ATTACH_MAX.bytes)} in total{total ? ` (${mb(total)} used)` : ""}. Files are embedded in the PDF and open from your reader&apos;s attachments panel.
+      </p>
+    </details>
+  );
+}
+
+const cx = (...n: Array<string | false | null | undefined>) => n.filter(Boolean).join(" ");
 
 export default function EditPdf() {
   const store = useEditor("text");
@@ -22,8 +120,10 @@ export default function EditPdf() {
   const [edits, setEdits] = useState<TextEdits>({});
   const [editing, setEditing] = useState<string | null>(null);
   const [hit, setHit] = useState<{ hit: LimitHit; tool: ToolLimit | null } | null>(null);
+  const [marks, setMarks] = useState<Bookmark[]>([]);
+  const [files, setFiles] = useState<File[]>([]);
   const textCount = Object.keys(edits).length;
-  const count = store.objs.length + textCount;
+  const count = store.objs.length + textCount + marks.length + files.length;
 
   const toggle = useCallback(async () => {
     if (editText) {
@@ -62,6 +162,8 @@ export default function EditPdf() {
           setEdits({});
           setEditing(null);
           setEditText(false); // BUG-1706: a new file starts with Edit Text off
+          setMarks([]);
+          setFiles([]);
         }}
         main={({ doc, pages }) =>
           doc && (
@@ -88,7 +190,7 @@ export default function EditPdf() {
             />
           )
         }
-        side={() => (
+        side={({ pages }) => (
           <>
             <p className={s.sideTitle}>Edit PDF</p>
             {editText ? (
@@ -105,6 +207,7 @@ export default function EditPdf() {
                 Undo all text edits
               </button>
             )}
+            <Extras pages={pages} marks={marks} setMarks={setMarks} files={files} setFiles={setFiles} />
             <p className={s.muted}>Text supports English and اردو. Edits are merged into the PDF when you save; comments stay as PDF notes.</p>
           </>
         )}
@@ -114,7 +217,8 @@ export default function EditPdf() {
             async (progress) => {
               progress("Saving your edits…");
               const objs: EditObj[] = [...Object.values(edits), ...store.objs];
-              const r = await runEditOp("applyEdits", { name: file.name, bytes: await readFileBytes(file) }, objs, { suffix: "edited" });
+              const attachments: Attachment[] = await Promise.all(files.map(async (f) => ({ name: f.name, mime: f.type || "application/octet-stream", bytes: new Uint8Array(await f.arrayBuffer()) })));
+              const r = await runEditOp("applyEdits", { name: file.name, bytes: await readFileBytes(file) }, objs, { suffix: "edited", bookmarks: marks, attachments });
               const changed = Object.values(edits).filter((x): x is TextEditObj => x.kind === "textedit" && x.text !== x.orig);
               if (!changed.length) return r;
               // BUG-1707: never leave the original text hidden under a white box.

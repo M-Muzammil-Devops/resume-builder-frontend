@@ -1,8 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { loadSigs, rememberSigs, saveSigs, setRememberSigs } from "@/lib/pdf/savedSigs";
 import { CalendarDays, PenTool, Stamp, Type, UserRound } from "lucide-react";
 import { readFileBytes, runEditOp } from "@/lib/pdf/client";
+import { pagesOf, parseRanges } from "@/lib/pdf/ranges";
+import type { EditObj } from "@/lib/pdf/edit/types";
+import { apiFetch } from "@/lib/api";
 import type { TextObj } from "@/lib/pdf/edit/types";
 import { PdfEditor } from "../../editor/PdfEditor";
 import { EditorPanel } from "../../editor/EditorPanel";
@@ -29,11 +33,90 @@ function visiblePage(): number {
   return best;
 }
 
+type CopyMode = "all" | "all-but-last" | "last" | "custom";
+
+/** BUG-1666: target pages for "Copy to pages" (never the page the item is already on). */
+export function copyTargets(mode: CopyMode, total: number, from: number, custom: string): number[] {
+  const all = Array.from({ length: total }, (_, i) => i + 1);
+  const list = mode === "all" ? all : mode === "all-but-last" ? all.slice(0, -1) : mode === "last" ? [total] : pagesOf(parseRanges(custom, total));
+  return list.filter((p) => p !== from);
+}
+
+/** BUG-1666: copy the selected signature / initials / stamp / text to other pages (same place). */
+function CopyToPages({ obj, total, onCopy }: { obj: EditObj; total: number; onCopy: (pages: number[]) => void }) {
+  const [mode, setMode] = useState<CopyMode>("all");
+  const [custom, setCustom] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  if (total < 2) return null;
+  const go = () => {
+    try {
+      const pages = copyTargets(mode, total, obj.page, custom);
+      if (!pages.length) return setMsg("It is already on that page.");
+      onCopy(pages);
+      setMsg(`Copied to ${pages.length} page${pages.length === 1 ? "" : "s"}. Each copy can be moved or deleted on its own; Undo removes them all.`);
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Check the pages.");
+    }
+  };
+  return (
+    <div data-testid="sign-copy">
+      <label className={edStyles.label} htmlFor="sign-copy-mode">
+        Copy the selected item to
+      </label>
+      <div className={edStyles.row}>
+        <select id="sign-copy-mode" className={s.input} value={mode} onChange={(e) => setMode(e.target.value as CopyMode)}>
+          <option value="all">All pages</option>
+          <option value="all-but-last">All pages but the last</option>
+          <option value="last">Last page</option>
+          <option value="custom">Custom pages…</option>
+        </select>
+        <button type="button" className={edStyles.btn} onClick={go} data-testid="sign-copy-go">
+          Copy
+        </button>
+      </div>
+      {mode === "custom" && <input className={s.input} value={custom} placeholder={`e.g. 1-3, ${total}`} aria-label="Pages to copy to" onChange={(e) => setCustom(e.target.value)} data-testid="sign-copy-pages" />}
+      {msg && (
+        <p className={s.muted} role="status">
+          {msg}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function SignPdf() {
   const store = useEditor("select");
   const [open, setOpen] = useState<SigKind | null>(null);
-  const [sigs, setSigs] = useState<Signature[]>([]);
+  // BUG-1692: saved signatures come back after a reload (this device, this account). The list is only
+  // shown once a PDF is open (client only), so reading localStorage here cannot cause a hydration mismatch.
+  const [remember, setRemember] = useState(() => typeof window !== "undefined" && rememberSigs());
+  const [sigs, setSigsRaw] = useState<Signature[]>(() => (typeof window !== "undefined" && rememberSigs() ? loadSigs() : []));
+  const setSigs = (f: (l: Signature[]) => Signature[]) =>
+    setSigsRaw((l) => {
+      const next = f(l);
+      if (remember) saveSigs(next);
+      return next;
+    });
   const [fullName, setFullName] = useState("");
+  // BUG-1665: optional certificate-based signature (self-signed, PAdES), made on the server
+  const [digital, setDigital] = useState(false);
+  const [reason, setReason] = useState("");
+  const [certMsg, setCertMsg] = useState<string | null>(null);
+  const downloadCert = async () => {
+    setCertMsg(null);
+    try {
+      const c = await apiFetch<{ certPem: string; fingerprint: string; subject: string }>("/pdf-tools/sign/certificate");
+      const url = URL.createObjectURL(new Blob([c.certPem], { type: "application/x-pem-file" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "my-self-signed-certificate.pem";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      setCertMsg(`Certificate for ${c.subject}. SHA-256 fingerprint ${c.fingerprint}`);
+    } catch (err) {
+      setCertMsg(err instanceof Error ? err.message : "The certificate could not be loaded.");
+    }
+  };
   const signed = store.objs.some((o) => o.kind === "image" && o.role === "signature");
   const place = (sg: Signature) => {
     const w = sg.kind === "initials" ? 60 : sg.kind === "stamp" ? 110 : 150;
@@ -62,7 +145,7 @@ export default function SignPdf() {
     <SinglePdfTool
       slug="sign"
       actionLabel="Sign PDF"
-      canRun={store.objs.length > 0}
+      canRun={store.objs.length > 0 || digital}
       onFile={() => store.reset()}
       main={({ doc, pages }) =>
         doc && (
@@ -98,7 +181,7 @@ export default function SignPdf() {
           />
         )
       }
-      side={() => (
+      side={({ pages }) => (
         <>
           <p className={s.sideTitle}>Sign PDF</p>
           <button type="button" className={edStyles.btn + " " + edStyles.btnMain} onClick={() => setOpen("signature")}>
@@ -109,12 +192,29 @@ export default function SignPdf() {
               <p className={edStyles.label}>Your signatures, initials and stamps · click, then click on the page</p>
               <div className={edStyles.sigList}>
                 {sigs.map((sg, i) => (
-                  <button key={i} type="button" className={edStyles.sigItem} onClick={() => place(sg)} aria-label={`Place ${sg.kind ?? "signature"} ${i + 1}`}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={sg.src} alt="" />
-                  </button>
+                  <span key={i} className={edStyles.sigWrap}>
+                    <button type="button" className={edStyles.sigItem} onClick={() => place(sg)} aria-label={`Place ${sg.kind ?? "signature"} ${i + 1}`}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={sg.src} alt="" />
+                    </button>
+                    <button type="button" className={edStyles.sigDel} onClick={() => setSigs((l) => l.filter((_, k) => k !== i))} aria-label={`Remove saved ${sg.kind ?? "signature"} ${i + 1}`} data-testid="sig-remove">
+                      ×
+                    </button>
+                  </span>
                 ))}
               </div>
+              <label className={s.check}>
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(e) => {
+                    setRemember(e.target.checked);
+                    setRememberSigs(e.target.checked, sigs);
+                  }}
+                  data-testid="sig-remember"
+                />{" "}
+                Remember on this device
+              </label>
             </>
           )}
           <label className={edStyles.label} htmlFor="sign-full-name">
@@ -126,9 +226,30 @@ export default function SignPdf() {
               Add
             </button>
           </div>
+          {store.sel && (store.sel.kind === "image" || store.sel.kind === "text") && (
+            <CopyToPages key={store.sel.id} obj={store.sel} total={pages} onCopy={(list) => store.addMany(list.map((page) => ({ ...store.sel!, id: objId(), page }) as EditObj))} />
+          )}
           <EditorPanel store={store} compact />
+          <label className={s.check}>
+            <input type="checkbox" checked={digital} onChange={(e) => setDigital(e.target.checked)} data-testid="sign-digital" /> Also add a digital signature (self-signed certificate)
+          </label>
+          {digital && (
+            <>
+              <label className={edStyles.label} htmlFor="sign-reason">
+                Reason (optional)
+              </label>
+              <input id="sign-reason" className={s.input} value={reason} maxLength={120} placeholder="e.g. I approve this document" onChange={(e) => setReason(e.target.value)} />
+              <p className={s.muted} data-testid="sign-digital-note">
+                The file is signed on our server with a <b>self-signed certificate</b> made for your account (your name and email). It proves the PDF was not changed after signing. It is <b>not</b> issued by a certificate authority, so PDF readers show the signer as &quot;unknown&quot; or &quot;not trusted&quot; unless you trust the certificate yourself. It is not a qualified electronic signature. The file is not stored.{" "}
+                <button type="button" className={s.linkBtn} onClick={() => void downloadCert()}>
+                  Download my certificate
+                </button>
+              </p>
+              {certMsg && <p className={s.muted}>{certMsg}</p>}
+            </>
+          )}
           <p className={s.muted}>
-            {signed ? "Drag the signature to move it, corners to resize. " : ""}This is a simple electronic signature (an image of your signature), not a certificate-based digital signature.
+            {signed ? "Drag the signature to move it, corners to resize. " : ""}The signature you draw or type is a simple electronic signature (an image of your signature){digital ? "; the digital signature is added on top." : ", not a certificate-based digital signature. It is not a legally certified e-signature."}
           </p>
           {open && (
             <SignatureDialog
@@ -146,7 +267,21 @@ export default function SignPdf() {
       onRun={({ file, task }) =>
         void task.run([file], async (progress) => {
           progress("Signing your PDF…");
-          return runEditOp("applyEdits", { name: file.name, bytes: await readFileBytes(file) }, store.objs, { suffix: "signed" });
+          const r = store.objs.length
+            ? await runEditOp("applyEdits", { name: file.name, bytes: await readFileBytes(file) }, store.objs, { suffix: "signed" })
+            : { file: { name: file.name.replace(/\.pdf$/i, "") + "-signed.pdf", bytes: await readFileBytes(file), type: "application/pdf" }, count: 1 };
+          if (!digital) return r;
+          progress("Adding the digital signature…");
+          const body = new FormData();
+          if (reason.trim()) body.append("reason", reason.trim());
+          body.append("file", new Blob([r.file.bytes.slice().buffer as ArrayBuffer], { type: "application/pdf" }), r.file.name);
+          const res = await apiFetch<Response>("/pdf-tools/sign/digital", { method: "POST", body });
+          const bytes = new Uint8Array(await res.arrayBuffer());
+          return {
+            file: { ...r.file, bytes },
+            count: 1,
+            note: "Digitally signed with your self-signed certificate. PDF readers show the signature as valid but the signer as not trusted (self-signed). Editing the file later breaks the signature.",
+          };
         })
       }
     />

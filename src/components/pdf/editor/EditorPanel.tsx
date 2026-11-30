@@ -1,7 +1,8 @@
 "use client";
 
 import { ArrowDown, ArrowUp, BringToFront, Copy, SendToBack, Trash2 } from "lucide-react";
-import type { EditObj, FontKey } from "@/lib/pdf/edit/types";
+import { ROTATABLE, safeLinkUrl, type EditObj, type FontKey } from "@/lib/pdf/edit/types";
+import { SYMBOLS, SYMBOL_KEYS } from "@/lib/pdf/edit/symbols";
 import type { EditorStore, Style } from "./store";
 import e from "./Editor.module.css";
 
@@ -33,10 +34,19 @@ const KIND_NAME: Record<EditObj["kind"], string> = {
   highlight: "Highlight",
   underline: "Underline",
   strike: "Strikethrough",
+  squiggly: "Squiggly underline",
+  symbol: "Symbol",
+  link: "Link",
   whiteout: "Whiteout",
   note: "Comment",
   field: "Form field",
   textedit: "Edited text",
+};
+
+/** -180 … 180 */
+const normDeg = (d: number) => {
+  const r = ((Math.round(d) % 360) + 360) % 360;
+  return r > 180 ? r - 360 : r;
 };
 
 /** Properties of the selected item (or the defaults for new items). */
@@ -46,7 +56,7 @@ export function EditorPanel({ store, compact = false }: { store: EditorStore; co
   const set = (patch: Partial<Style> & Partial<EditObj>) => {
     if (o) store.update(o.id, patch as Partial<EditObj>);
     const sp: Partial<Style> = {};
-    for (const k of ["color", "fill", "strokeWidth", "font", "size", "bold", "align", "opacity"] as const) if (k in patch) (sp as Record<string, unknown>)[k] = (patch as Record<string, unknown>)[k];
+    for (const k of ["color", "fill", "strokeWidth", "font", "size", "bold", "italic", "underline", "align", "opacity"] as const) if (k in patch) (sp as Record<string, unknown>)[k] = (patch as Record<string, unknown>)[k];
     if ("stroke" in patch) sp.color = (patch as { stroke: string }).stroke;
     if (Object.keys(sp).length) store.setStyle((s) => ({ ...s, ...sp }));
   };
@@ -55,20 +65,82 @@ export function EditorPanel({ store, compact = false }: { store: EditorStore; co
   const isText = kind === "text" || (!o && tool === "text");
   const isShape = kind === "rect" || kind === "ellipse" || (!o && (tool === "rect" || tool === "ellipse"));
   const isStroke = isShape || kind === "line" || kind === "arrow" || kind === "pen" || (!o && (tool === "line" || tool === "arrow" || tool === "pen"));
-  const isMark = kind === "highlight" || kind === "underline" || kind === "strike" || (!o && (tool === "highlight" || tool === "underline" || tool === "strike"));
-  const colorVal = o ? ("color" in o ? o.color : "stroke" in o ? o.stroke : st.color) : isMark && tool === "highlight" ? st.markColor : st.color;
+  const isMark =
+    kind === "highlight" || kind === "underline" || kind === "strike" || kind === "squiggly" || (!o && (tool === "highlight" || tool === "underline" || tool === "strike" || tool === "squiggly" || tool === "marker"));
+  const isSymbol = kind === "symbol" || (!o && tool === "symbol");
+  const markTool = !o && (tool === "highlight" || tool === "marker");
+  const colorVal = o ? ("color" in o ? o.color : "stroke" in o ? o.stroke : st.color) : markTool ? st.markColor : st.color;
   return (
     <div className={e.panel}>
       <p className={e.label}>{o ? KIND_NAME[o.kind] : "New items"}</p>
-      {(isText || isStroke || isMark || kind === "note") && (
+      {o?.kind === "link" && (
+        // BUG-1660
+        <>
+          <label className={e.row}>
+            Web address
+            <input
+              className={e.typed}
+              style={{ height: 34, flex: 1, minWidth: 0 }}
+              value={o.url ?? ""}
+              maxLength={2000}
+              placeholder="https://… or mailto:…"
+              aria-label="Link address"
+              data-testid="link-url"
+              onChange={(ev) => store.update(o.id, { url: ev.target.value, toPage: undefined } as Partial<EditObj>)}
+            />
+          </label>
+          <label className={e.row}>
+            or go to page
+            <input
+              className={cx(e.typed, e.small)}
+              style={{ height: 34 }}
+              type="number"
+              min={1}
+              value={o.toPage ?? ""}
+              aria-label="Link to page"
+              data-testid="link-page"
+              onChange={(ev) => store.update(o.id, { toPage: Number(ev.target.value) || undefined, url: "" } as Partial<EditObj>)}
+            />
+          </label>
+          {o.url && !safeLinkUrl(o.url) && <p className={e.label} role="alert">Use a web address (https://…) or an email link (mailto:…).</p>}
+        </>
+      )}
+      {isSymbol && (
+        // BUG-1662
+        <div className={e.row} role="radiogroup" aria-label="Symbol">
+          {SYMBOL_KEYS.map((k) => {
+            const on = (o?.kind === "symbol" ? o.symbol : (st.symbol ?? "check")) === k;
+            return (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                aria-label={SYMBOLS[k].label}
+                className={cx(e.tool, on && e.toolOn)}
+                onClick={() => {
+                  if (o?.kind === "symbol") store.update(o.id, { symbol: k } as Partial<EditObj>);
+                  store.setStyle((s) => ({ ...s, symbol: k }));
+                }}
+                data-testid={`sym-${k}`}
+              >
+                <svg width={16} height={16} viewBox="0 0 24 24" aria-hidden="true">
+                  <path d={SYMBOLS[k].d} fill={SYMBOLS[k].fill ? "currentColor" : "none"} stroke={SYMBOLS[k].fill ? "none" : "currentColor"} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {(isText || isStroke || isMark || isSymbol || kind === "note") && (
         <Colors
           label="Color"
-          list={kind === "highlight" || (!o && tool === "highlight") ? MARKS : COLORS}
+          list={kind === "highlight" || (o?.kind === "pen" && o.marker) || markTool ? MARKS : COLORS}
           value={colorVal}
           onChange={(c) => {
             if (o && "stroke" in o) set({ stroke: c } as Partial<EditObj>);
             else if (o) set({ color: c } as Partial<EditObj>);
-            else if (tool === "highlight") store.setStyle((s) => ({ ...s, markColor: c }));
+            else if (markTool) store.setStyle((s) => ({ ...s, markColor: c }));
             else set({ color: c });
           }}
         />
@@ -106,6 +178,15 @@ export function EditorPanel({ store, compact = false }: { store: EditorStore; co
             <label>
               <input type="checkbox" checked={o?.kind === "text" ? o.bold : st.bold} onChange={(ev) => set({ bold: ev.target.checked })} /> Bold
             </label>
+            {/* BUG-1661 */}
+            <label>
+              <input type="checkbox" checked={Boolean(o?.kind === "text" ? o.italic : st.italic)} onChange={(ev) => set({ italic: ev.target.checked })} data-testid="ed-italic" /> <i>Italic</i>
+            </label>
+            <label>
+              <input type="checkbox" checked={Boolean(o?.kind === "text" ? o.underline : st.underline)} onChange={(ev) => set({ underline: ev.target.checked })} data-testid="ed-underline" /> <u>Underline</u>
+            </label>
+          </div>
+          <div className={e.row}>
             {(["start", "left", "center", "right"] as const).map((a) => (
               <button
                 key={a}
@@ -140,6 +221,29 @@ export function EditorPanel({ store, compact = false }: { store: EditorStore; co
               onChange={(ev) => set({ strokeWidth: Number(ev.target.value) })}
             />
           </label>
+        </div>
+      )}
+      {o && ROTATABLE.has(o.kind) && (
+        // BUG-1661: rotate images, shapes and text about their centre
+        <div className={e.row}>
+          <label style={{ flex: 1 }}>
+            Rotate
+            <input
+              className={e.range}
+              type="range"
+              min={-180}
+              max={180}
+              step={1}
+              value={normDeg(o.rotate ?? 0)}
+              onChange={(ev) => store.update(o.id, { rotate: Number(ev.target.value) } as Partial<EditObj>)}
+              aria-label="Rotation in degrees"
+              data-testid="ed-rotate"
+            />
+          </label>
+          <span style={{ minWidth: 40, textAlign: "right" }}>{normDeg(o.rotate ?? 0)}°</span>
+          <button type="button" className={e.tool} onClick={() => store.update(o.id, { rotate: normDeg((o.rotate ?? 0) + 90) } as Partial<EditObj>)} aria-label="Rotate 90° clockwise" data-testid="ed-rotate90">
+            ↻ 90°
+          </button>
         </div>
       )}
       {isShape && (

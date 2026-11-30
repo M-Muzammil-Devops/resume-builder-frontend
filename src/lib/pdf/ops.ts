@@ -7,7 +7,7 @@ import { zipFiles, type OutFile } from "./zip";
 import { baseName } from "./ranges";
 
 export { zipFiles, type OutFile };
-export type OpResult = { file: OutFile; count: number };
+export type OpResult = { file: OutFile; count: number; note?: string };
 
 export class PdfOpError extends Error {
   code: string;
@@ -45,13 +45,18 @@ function oneOrZip(files: OutFile[], zipName: string): OpResult {
 
 // ---------------------------------------------------------------- Organize group
 
-export async function merge(inputs: Array<{ name: string; bytes: Uint8Array }>): Promise<OpResult> {
+/** Merge; BUG-1688: `rotate` (clockwise, 90° steps) turns every page of that file. */
+export async function merge(inputs: Array<{ name: string; bytes: Uint8Array; rotate?: number }>): Promise<OpResult> {
   if (inputs.length < 2) throw new PdfOpError("FILES", "Add at least 2 PDFs to merge.");
   const out = await PDFDocument.create();
   for (const f of inputs) {
     const src = await openPdf(f.bytes, f.name);
     const pages = await out.copyPages(src, src.getPageIndices());
-    for (const p of pages) out.addPage(p);
+    const turn = (((Math.round((f.rotate ?? 0) / 90) * 90) % 360) + 360) % 360;
+    for (const p of pages) {
+      if (turn) p.setRotation(degrees((p.getRotation().angle + turn) % 360));
+      out.addPage(p);
+    }
   }
   return { file: pdfOut(`${baseName(inputs[0].name)}-merged.pdf`, await save(out)), count: 1 };
 }
@@ -81,6 +86,49 @@ export async function split(input: { name: string; bytes: Uint8Array }, ranges: 
     files.push(pdfOut(`${base}-${a === b ? a : `${a}-${b}`}.pdf`, await pick(src, idx)));
   }
   return oneOrZip(files, `${base}-split.zip`);
+}
+
+/**
+ * BUG-1674: split into files of at most `maxBytes` each, keeping page order. Greedy: each file takes
+ * as many pages as fit (checked by saving; shared fonts/images make the sum of single pages an
+ * over-estimate, so the guess is refined up and down). A single page over the limit gets a file
+ * of its own and is reported.
+ */
+export async function splitBySize(input: { name: string; bytes: Uint8Array }, maxBytes: number): Promise<OpResult> {
+  const src = await openPdf(input.bytes, input.name);
+  const base = baseName(input.name);
+  const total = src.getPageCount();
+  if (!(maxBytes > 0)) throw new PdfOpError("RANGE", "Enter a size larger than 0.");
+  if (input.bytes.length <= maxBytes) throw new PdfOpError("RANGE", "This file is already smaller than that size, so there is nothing to split.");
+  const range = (a: number, n: number) => Array.from({ length: n }, (_, i) => a + i);
+  // rough size of each page alone, for the first guess
+  const single: number[] = [];
+  for (let i = 0; i < total; i++) single.push((await pick(src, [i])).length);
+  const files: OutFile[] = [];
+  const over: number[] = [];
+  let a = 0;
+  while (a < total) {
+    let n = 0;
+    for (let sum = 0; a + n < total && sum + single[a + n] <= maxBytes; n++) sum += single[a + n];
+    n = Math.max(1, n);
+    let best = await pick(src, range(a, n));
+    while (best.length > maxBytes && n > 1) best = await pick(src, range(a, --n));
+    while (a + n < total) {
+      const more = await pick(src, range(a, n + 1));
+      if (more.length > maxBytes) break;
+      best = more;
+      n++;
+    }
+    if (best.length > maxBytes) over.push(a + 1);
+    files.push(pdfOut(`${base}-part-${files.length + 1}.pdf`, best));
+    a += n;
+  }
+  const res = await oneOrZip(files, `${base}-split.zip`);
+  const mb = (maxBytes / 1024 / 1024).toFixed(maxBytes < 1024 * 1024 ? 2 : 1);
+  return {
+    ...res,
+    note: `${files.length} file${files.length === 1 ? "" : "s"}, each up to ${mb} MB.${over.length ? ` Page${over.length === 1 ? "" : "s"} ${over.join(", ")} ${over.length === 1 ? "is" : "are"} larger than that on ${over.length === 1 ? "its" : "their"} own, so ${over.length === 1 ? "it has" : "they have"} a file of ${over.length === 1 ? "its" : "their"} own.` : ""}`,
+  };
 }
 
 /** Extract 1-based pages into one PDF, or one PDF per page. */
@@ -193,38 +241,149 @@ function drawVisualText(page: PDFPage, text: string, vx: number, vy: number, o: 
   });
 }
 
+/** BUG-1669 / BUG-1671: text style shared by Page numbers and Watermark. */
+export type FontFamily = "helvetica" | "times" | "courier";
+export type TextStyle = { family?: FontFamily; bold?: boolean; italic?: boolean; underline?: boolean };
+
+function stdFont(doc: PDFDocument, st: TextStyle): Promise<PDFFont> {
+  const b = !!st.bold;
+  const i = !!st.italic;
+  const f = st.family || "helvetica";
+  const name =
+    f === "times"
+      ? b && i ? StandardFonts.TimesRomanBoldItalic : b ? StandardFonts.TimesRomanBold : i ? StandardFonts.TimesRomanItalic : StandardFonts.TimesRoman
+      : f === "courier"
+        ? b && i ? StandardFonts.CourierBoldOblique : b ? StandardFonts.CourierBold : i ? StandardFonts.CourierOblique : StandardFonts.Courier
+        : b && i ? StandardFonts.HelveticaBoldOblique : b ? StandardFonts.HelveticaBold : i ? StandardFonts.HelveticaOblique : StandardFonts.Helvetica;
+  return doc.embedFont(name);
+}
+
+/** Text Helvetica & co. cannot encode (WinAnsi): it is shaped with HarfBuzz and an embedded Noto font. */
+const NEEDS_UNICODE = /[^\u0000-\u00ff\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u2026\u20ac]/;
+
+/** Underline from the visual point (vx, vy) along the text angle. */
+function drawUnderline(page: PDFPage, vx: number, vy: number, width: number, o: { size: number; color: string; opacity?: number; angle?: number }) {
+  const rad = ((o.angle ?? 0) * Math.PI) / 180;
+  const off = o.size * 0.12;
+  const ax = vx + off * Math.sin(rad);
+  const ay = vy - off * Math.cos(rad);
+  const a = toUser(page, ax, ay);
+  const b = toUser(page, ax + width * Math.cos(rad), ay + width * Math.sin(rad));
+  page.drawLine({ start: { x: a.x, y: a.y }, end: { x: b.x, y: b.y }, thickness: Math.max(0.5, o.size * 0.06), color: hexColor(o.color), opacity: o.opacity ?? 1 });
+}
+
+/**
+ * BUG-1670 / BUG-1672: "below the content". Everything drawn on this page by pdf-lib (one content
+ * stream it appends) is moved in front of the page's own content, so the page paints over it.
+ */
+function sendDrawingBehind(page: PDFPage) {
+  const ref = (page as unknown as { contentStreamRef?: import("pdf-lib").PDFRef }).contentStreamRef;
+  const contents = page.node.Contents();
+  if (!ref || !contents || !("asArray" in contents)) return;
+  const arr = contents as import("pdf-lib").PDFArray;
+  const at = arr.asArray().findIndex((x) => x === ref);
+  if (at <= 0) return;
+  arr.remove(at);
+  arr.insert(0, ref);
+}
+
 export type NumberPos = "tl" | "tc" | "tr" | "bl" | "bc" | "br";
-export type NumberFormat = "n" | "page-n" | "n-of-total" | "page-n-of-total";
+export type NumberFormat = "n" | "page-n" | "n-of-total" | "page-n-of-total" | "custom";
+
+/**
+ * Label of a page number. Templates (BUG-1667, iLovePDF tokens): {n} = this number, {p} = last number,
+ * {r} = how many pages are numbered, {rf} = last number counting from the start number (same as {p}).
+ */
+export function numberLabel(format: NumberFormat, n: number, last: number, template?: string, count?: number): string {
+  if (format === "custom") {
+    const r = String(count ?? last);
+    return (template || "{n}").slice(0, 80).replace(/\{rf\}/g, String(last)).replace(/\{r\}/g, r).replace(/\{n\}/g, String(n)).replace(/\{p\}/g, String(last));
+  }
+  return format === "page-n" ? `Page ${n}` : format === "n-of-total" ? `${n} / ${last}` : format === "page-n-of-total" ? `Page ${n} of ${last}` : String(n);
+}
 
 export async function pageNumbers(
   input: { name: string; bytes: Uint8Array },
-  o: { position: NumberPos; start: number; from: number; to: number; format: NumberFormat; size: number; margin: number; color: string; skipFirst?: boolean }
+  o: {
+    position: NumberPos;
+    start: number;
+    from: number;
+    to: number;
+    format: NumberFormat;
+    size: number;
+    margin: number;
+    color: string;
+    /** first page of the range is a cover: no number on it, numbering starts on the next page */
+    skipFirst?: boolean;
+    /** BUG-1668: facing pages: left / right positions are mirrored on even pages (outer edge) */
+    facing?: boolean;
+    /** BUG-1667: text with {n} {p} {r} {rf} when format is "custom" */
+    template?: string;
+  } & TextStyle
 ): Promise<OpResult> {
   const doc = await openPdf(input.bytes, input.name);
-  const font = await doc.embedFont(StandardFonts.Helvetica);
   const pages = doc.getPages();
   const total = pages.length;
-  const from = Math.max(1, Math.min(total, o.from || 1));
-  const to = Math.max(from, Math.min(total, o.to || total));
+  const from0 = Math.max(1, Math.min(total, o.from || 1));
+  const to = Math.max(from0, Math.min(total, o.to || total));
+  const from = o.skipFirst && to > from0 ? from0 + 1 : from0;
   const count = to - from + 1;
   const size = Math.max(6, Math.min(48, o.size || 11));
   const margin = Math.max(6, Math.min(120, o.margin || 28));
+  const color = o.color || "#111111";
+  const start = o.start ?? 1;
+  const last = start + count - 1;
+  const labels = Array.from({ length: count }, (_, k) => numberLabel(o.format, start + k, last, o.template, count));
+  const unicode = labels.some((l) => NEEDS_UNICODE.test(l));
+  const font = unicode ? null : await stdFont(doc, o);
+  const uni = unicode ? await unicodeShaper(doc, !!o.bold) : null;
   for (let i = from; i <= to; i++) {
-    const n = (o.start || 1) + (i - from);
-    const last = (o.start || 1) + count - 1;
-    const label =
-      o.format === "page-n" ? `Page ${n}` : o.format === "n-of-total" ? `${n} / ${last}` : o.format === "page-n-of-total" ? `Page ${n} of ${last}` : String(n);
+    const label = labels[i - from];
+    if (!label.trim()) continue;
     const page = pages[i - 1];
     const [vw, vh] = visualSize(page);
-    const tw = font.widthOfTextAtSize(label, size);
-    const vx = o.position.endsWith("l") ? margin : o.position.endsWith("r") ? vw - margin - tw : (vw - tw) / 2;
+    const shaped = uni ? await uni.shape(label) : null;
+    const tw = font ? font.widthOfTextAtSize(label, size) : shaped!.width * size;
+    // facing pages: page 1 of a book is a right-hand page; even pages are left-hand pages
+    const mirror = o.facing && i % 2 === 0;
+    const side = o.position.endsWith("l") ? (mirror ? "r" : "l") : o.position.endsWith("r") ? (mirror ? "l" : "r") : "c";
+    const vx = side === "l" ? margin : side === "r" ? vw - margin - tw : (vw - tw) / 2;
     const vy = o.position.startsWith("t") ? vh - margin - size * 0.75 : margin;
-    drawVisualText(page, label, vx, vy, { font, size, color: o.color || "#111111" });
+    if (font) drawVisualText(page, label, vx, vy, { font, size, color });
+    else {
+      const p = toUser(page, vx, vy);
+      const c = hexColor(color);
+      shaped!.draw(page, { x: p.x, y: p.y, size, rgb: [c.red, c.green, c.blue], angle: box(page).r, opacity: 1 });
+    }
+    if (o.underline) drawUnderline(page, vx, vy, tw, { size, color });
   }
+  if (uni) await uni.embed();
   return { file: pdfOut(`${baseName(input.name)}-numbered.pdf`, await save(doc)), count: 1 };
 }
 
 export type WmPos = "center" | "tl" | "tc" | "tr" | "ml" | "mr" | "bl" | "bc" | "br" | "tile";
+
+/** Shaped Unicode text for one document: shape many labels, embed the fonts once (lazy HarfBuzz). */
+async function unicodeShaper(doc: PDFDocument, bold: boolean) {
+  const sh = await import("./edit/shape");
+  const fonts = sh.shapedFonts(doc, async (file) => {
+    const r = await fetch(`/fonts/pdf/${file}`);
+    if (!r.ok) throw new PdfOpError("FONT", "The font could not be loaded. Check your connection and try again.");
+    return new Uint8Array(await r.arrayBuffer());
+  });
+  const naskh = bold ? "NotoNaskhArabic-Bold.ttf" : "NotoNaskhArabic-Regular.ttf";
+  const sans = bold ? "NotoSans-Bold.ttf" : "NotoSans-Regular.ttf";
+  return {
+    async shape(text: string) {
+      const line = await sh.shapeLine(text.replace(/\s+/g, " "), (seg, rtl) => fonts.get(rtl || /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(seg) ? naskh : sans));
+      return {
+        width: line.width,
+        draw: (page: PDFPage, o: { x: number; y: number; size: number; rgb: [number, number, number]; angle: number; opacity: number }) => sh.drawShapedRotated(page, line, o),
+      };
+    },
+    embed: () => fonts.embedAll(),
+  };
+}
 
 /** Shaped Unicode watermark text (lazy: HarfBuzz + fontkit load only for non-Latin text). */
 async function unicodeStamp(doc: PDFDocument, text: string, bold: boolean) {
@@ -259,7 +418,9 @@ export async function watermark(
     position: WmPos;
     from?: number;
     to?: number;
-  }
+    /** BUG-1670: "below" puts the stamp under the page content */
+    layer?: "over" | "below";
+  } & TextStyle
 ): Promise<OpResult> {
   const doc = await openPdf(input.bytes, input.name);
   const pages = doc.getPages();
@@ -267,12 +428,12 @@ export async function watermark(
   const from = Math.max(1, Math.min(total, o.from || 1));
   const to = Math.max(from, Math.min(total, o.to || total));
   const opacity = Math.max(0.05, Math.min(1, o.opacity));
-  const angle = Math.max(-180, Math.min(180, o.angle || 0));
+  const angle = Math.max(-360, Math.min(360, o.angle || 0));
   // BUG-1673: text Helvetica cannot encode (Urdu, Arabic, Hindi, emoji-free Unicode) is shaped with
   // HarfBuzz and drawn with an embedded Noto font; plain Latin text keeps Helvetica (unchanged output).
   const rawText = (o.text || "").trim().slice(0, 120);
-  const unicode = o.mode === "text" && /[^\u0000-\u00ff\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u2026\u20ac]/.test(rawText);
-  const font = o.mode === "text" && !unicode ? await doc.embedFont(o.bold ? StandardFonts.HelveticaBold : StandardFonts.Helvetica) : null;
+  const unicode = o.mode === "text" && NEEDS_UNICODE.test(rawText);
+  const font = o.mode === "text" && !unicode ? await stdFont(doc, o) : null;
   const uni = unicode ? await unicodeStamp(doc, rawText, !!o.bold) : null;
   const img = o.mode === "image" && o.image ? (o.image.type === "png" ? await doc.embedPng(o.image.bytes) : await doc.embedJpg(o.image.bytes)) : null;
   if (o.mode === "text" && !(o.text || "").trim()) throw new PdfOpError("NOTHING", "Type the watermark text.");
@@ -315,15 +476,18 @@ export async function watermark(
       const vy = sy - (w / 2) * Math.sin(rad) - (h / 2) * Math.cos(rad);
       if (font) {
         drawVisualText(page, text, vx, vy, { font, size, color: o.color || "#e5484d", opacity, angle });
+        if (o.underline) drawUnderline(page, vx, vy, w, { size, color: o.color || "#e5484d", opacity, angle });
       } else if (uni) {
         const p = toUser(page, vx, vy);
         const c = hexColor(o.color || "#e5484d");
         uni.draw(page, { x: p.x, y: p.y, size, rgb: [c.red, c.green, c.blue], angle: box(page).r + angle, opacity });
+        if (o.underline) drawUnderline(page, vx, vy, w, { size, color: o.color || "#e5484d", opacity, angle });
       } else {
         const p = toUser(page, vx, vy);
         page.drawImage(img!, { x: p.x, y: p.y, width: w, height: h, opacity, rotate: degrees(box(page).r + angle) });
       }
     }
+    if (o.layer === "below") sendDrawingBehind(page);
   }
   if (uni) await uni.embed();
   return { file: pdfOut(`${baseName(input.name)}-watermarked.pdf`, await save(doc)), count: 1 };
@@ -372,12 +536,20 @@ export type PageSize = "fit" | "a4" | "letter";
 export type Orientation = "auto" | "portrait" | "landscape";
 const SIZES: Record<Exclude<PageSize, "fit">, [number, number]> = { a4: [595.28, 841.89], letter: [612, 792] };
 
-/** Images (already JPEG or PNG bytes, upright) -> one PDF, one image per page. */
+/**
+ * Images (already JPEG or PNG bytes, upright) -> one PDF, one image per page. BUG-1691: each image
+ * can be turned (`rotate`, clockwise 0 / 90 / 180 / 270), and `separate` gives one PDF per image (ZIP).
+ */
 export async function imagesToPdf(
-  images: Array<{ name: string; bytes: Uint8Array; type: "jpg" | "png" }>,
-  o: { size: PageSize; orientation: Orientation; margin: number }
+  images: Array<{ name: string; bytes: Uint8Array; type: "jpg" | "png"; rotate?: number }>,
+  o: { size: PageSize; orientation: Orientation; margin: number; separate?: boolean }
 ): Promise<OpResult> {
   if (!images.length) throw new PdfOpError("FILES", "Add at least one image.");
+  if (o.separate && images.length > 1) {
+    const outs: OutFile[] = [];
+    for (const im of images) outs.push((await imagesToPdf([im], { ...o, separate: false })).file);
+    return oneOrZip(outs, `${baseName(images[0].name)}-images.zip`);
+  }
   const doc = await PDFDocument.create();
   const margin = Math.max(0, Math.min(72, o.margin || 0));
   for (const im of images) {
@@ -387,24 +559,35 @@ export async function imagesToPdf(
     } catch {
       throw new PdfOpError("BAD_IMAGE", `"${im.name}" could not be read as an image.`);
     }
-    const landscapeImg = img.width > img.height;
+    const rot = ((((Math.round((im.rotate ?? 0) / 90) * 90) % 360) + 360) % 360) as 0 | 90 | 180 | 270;
+    const side = rot === 90 || rot === 270;
+    // size of the image as it will be seen (turned)
+    const iw = side ? img.height : img.width;
+    const ih = side ? img.width : img.height;
+    const landscapeImg = iw > ih;
     let pw: number;
     let ph: number;
     if (o.size === "fit") {
       // 1 image px = 0.75 pt (96 dpi), capped to a sane page size.
-      const k = Math.min(1, 1440 / Math.max(img.width * 0.75, img.height * 0.75));
-      pw = img.width * 0.75 * k + margin * 2;
-      ph = img.height * 0.75 * k + margin * 2;
+      const k = Math.min(1, 1440 / Math.max(iw * 0.75, ih * 0.75));
+      pw = iw * 0.75 * k + margin * 2;
+      ph = ih * 0.75 * k + margin * 2;
     } else {
       const [a, b] = SIZES[o.size];
       const land = o.orientation === "landscape" || (o.orientation === "auto" && landscapeImg);
       [pw, ph] = land ? [b, a] : [a, b];
     }
     const page = doc.addPage([pw, ph]);
-    const fit = Math.min((pw - margin * 2) / img.width, (ph - margin * 2) / img.height);
+    const fit = Math.min((pw - margin * 2) / iw, (ph - margin * 2) / ih);
     const w = img.width * fit;
     const h = img.height * fit;
-    page.drawImage(img, { x: (pw - w) / 2, y: (ph - h) / 2, width: w, height: h });
+    const cx = pw / 2;
+    const cy = ph / 2;
+    // pdf-lib turns counter-clockwise around (x, y): place the corner so the turned image is centred
+    if (rot === 0) page.drawImage(img, { x: cx - w / 2, y: cy - h / 2, width: w, height: h });
+    else if (rot === 90) page.drawImage(img, { x: cx - h / 2, y: cy + w / 2, width: w, height: h, rotate: degrees(-90) });
+    else if (rot === 180) page.drawImage(img, { x: cx + w / 2, y: cy + h / 2, width: w, height: h, rotate: degrees(180) });
+    else page.drawImage(img, { x: cx + h / 2, y: cy - w / 2, width: w, height: h, rotate: degrees(90) });
   }
   return { file: pdfOut(`${baseName(images[0].name)}${images.length > 1 ? "-images" : ""}.pdf`, await save(doc)), count: 1 };
 }

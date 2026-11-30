@@ -22,7 +22,9 @@ import s from "./AuthSlider.module.css";
  * Create-account form. Logic moved unchanged from app/register/page.tsx (round 12: Aurora slider UI).
  * Field ids are prefixed "reg-" because the sign-in panel is in the same document.
  */
-export function RegisterPanel({ onSwitch }: { onSwitch: () => void }) {
+export function RegisterPanel({ onSwitch, active = true }: { onSwitch: () => void; active?: boolean }) {
+  // BUG-1635: the slider keeps both panels in the page; only the visible one is the page's H1
+  const H = active ? "h1" : "h2";
   const router = useRouter();
   const search = useSearchParams();
   const [name, setName] = useState("");
@@ -125,9 +127,9 @@ export function RegisterPanel({ onSwitch }: { onSwitch: () => void }) {
     return (
       <>
         <AuroraBrand />
-        <h1 id="register-title" className={s.title} tabIndex={-1}>
+        <H id="register-title" className={s.title} tabIndex={-1}>
           Check your email
-        </h1>
+        </H>
         <p className={s.sub}>Confirm your address before the account can be used.</p>
         <p className={s.body}>
           We sent a verification link to <strong>{pendingEmail}</strong>. Open it to finish creating your account. It expires in 24 hours.
@@ -153,9 +155,9 @@ export function RegisterPanel({ onSwitch }: { onSwitch: () => void }) {
   return (
     <>
       <AuroraBrand />
-      <h1 id="register-title" className={s.title} tabIndex={-1}>
+      <H id="register-title" className={s.title} tabIndex={-1}>
         Create account
-      </h1>
+      </H>
       <p className={s.sub}>
         {wantsTemplate
           ? "Create an account to open your selected template."

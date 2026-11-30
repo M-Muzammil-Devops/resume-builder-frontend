@@ -7,7 +7,7 @@ import { AlertTriangle, CheckCircle2, Crown, Download, FileUp, Loader2, RotateCc
 import { useEscapeClose } from "@/hooks/useEscapeClose";
 import { findPdfTool, pdfToolHref, PDF_TOOLS } from "@/components/nav/tools";
 import { downloadBytes, PdfToolError } from "@/lib/pdf/client";
-import { fetchPdfLimits, formatBytes, planName, limitHitFrom, precheck, startTask, type LimitHit, type PdfLimits, type ToolLimit } from "@/lib/pdf/limits";
+import { failTask, fetchPdfLimits, formatBytes, planName, limitHitFrom, precheck, startTask, type LimitHit, type PdfLimits, type ToolLimit } from "@/lib/pdf/limits";
 import type { OutFile } from "@/lib/pdf/zip";
 import { handOff, outputLabel, takeHandOff } from "@/lib/pdf/handoff";
 import { ToolIcon } from "../ToolIcon";
@@ -182,6 +182,7 @@ export function useTask(slug: string, limits: PdfLimits | null, reloadLimits: (f
     ) => {
       if (busy.current) return;
       busy.current = true;
+      let taskId: string | null = null;
       try {
         if (limits) {
           const pre = precheck(limits, slug, files, opts?.feature);
@@ -193,7 +194,7 @@ export function useTask(slug: string, limits: PdfLimits | null, reloadLimits: (f
         }
         setState({ phase: "working", note: "Checking your plan…" });
         // Server tools check + record the task on the upload itself.
-        const blocked = opts?.serverRecords ? null : await startTask(slug, files, opts?.feature);
+        const blocked = opts?.serverRecords ? null : await startTask(slug, files, opts?.feature, (id) => (taskId = id));
         if (blocked) {
           setState({ phase: "idle" });
           if (blocked.reason === "unavailable" || blocked.reason === "other") setState({ phase: "error", message: blocked.message });
@@ -212,6 +213,11 @@ export function useTask(slug: string, limits: PdfLimits | null, reloadLimits: (f
           setHit(hitErr);
           void reloadLimits(true);
           return;
+        }
+        // BUG-1646: the work failed after the task was recorded: give the slot back
+        if (taskId) {
+          await failTask(slug, taskId);
+          void reloadLimits(true);
         }
         const message =
           err instanceof PdfToolError || err instanceof Error ? err.message || "Something went wrong." : "Something went wrong while processing the file.";

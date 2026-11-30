@@ -31,7 +31,9 @@ const OAUTH_ERRORS: Record<string, string> = {
 };
 
 /** Sign-in form. Logic moved unchanged from app/login/page.tsx (round 12: Aurora slider UI). */
-export function LoginPanel({ onSwitch }: { onSwitch: () => void }) {
+export function LoginPanel({ onSwitch, active = true }: { onSwitch: () => void; active?: boolean }) {
+  // BUG-1635: the slider keeps both panels in the page; only the visible one is the page's H1
+  const H = active ? "h1" : "h2";
   const router = useRouter();
   const search = useSearchParams();
   const [email, setEmail] = useState("");
@@ -116,9 +118,9 @@ export function LoginPanel({ onSwitch }: { onSwitch: () => void }) {
   return (
     <>
       <AuroraBrand />
-      <h1 id="login-title" className={s.title} tabIndex={-1}>
+      <H id="login-title" className={s.title} tabIndex={-1}>
         Welcome back
-      </h1>
+      </H>
       <p className={s.sub}>
         {wantsTemplate
           ? "Sign in to open your selected template in the editor."

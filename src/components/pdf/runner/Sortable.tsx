@@ -7,7 +7,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { cx } from "./kit";
 import s from "./Runner.module.css";
 
-/** Drag-to-reorder grid (mouse, touch with a short press, keyboard: Space + arrows, or Alt + arrows / Home / End). */
+/** Drag-to-reorder grid (mouse, touch with a short press, keyboard: Space + arrows, Alt + arrows, Home / End). */
 export function SortableGrid<T extends { id: string }>({
   items,
   onChange,
@@ -34,14 +34,15 @@ export function SortableGrid<T extends { id: string }>({
     if (from < 0 || to < 0) return;
     onChange(arrayMove(items, from, to));
   };
-  const [said, setSaid] = useState("");
+  const [said, setSaid] = useState({ n: 0, text: "" });
   // BUG-1521: direct keyboard reorder (WCAG 2.1.1) with a spoken position.
   const move = (id: string, to: number) => {
     const from = items.findIndex((i) => i.id === id);
     const dest = Math.max(0, Math.min(items.length - 1, to));
     if (from < 0 || dest === from) return;
     onChange(arrayMove(items, from, dest));
-    setSaid(`Moved to position ${dest + 1} of ${items.length}.`);
+    // a new string every time (the counter), so screen readers announce repeated moves too
+    setSaid((prev) => ({ n: prev.n + 1, text: `Moved from position ${from + 1} to position ${dest + 1} of ${items.length}.` }));
     window.requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-sort-id="${cssEsc(id)}"]`)?.focus());
   };
   return (
@@ -54,10 +55,11 @@ export function SortableGrid<T extends { id: string }>({
             </SortableItem>
           ))}
         </ul>
-        <p className={s.srOnly} aria-live="polite">
-          {said}
-        </p>
       </SortableContext>
+      <p className={s.srOnly} role="status" aria-live="assertive" aria-atomic="true" data-testid="sort-live">
+        {said.text}
+        {said.n % 2 ? "\u00a0" : ""}
+      </p>
     </DndContext>
   );
 }
@@ -68,8 +70,10 @@ function SortableItem({ id, index, onMove, children }: { id: string; index: numb
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
   const style: CSSProperties = { transform: CSS.Transform.toString(transform), transition, zIndex: isDragging ? 5 : undefined };
   const onKeyDown = (e: KeyboardEvent<HTMLLIElement>) => {
-    if (e.target === e.currentTarget && e.altKey) {
-      const step = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : 0;
+    // BUG-1521: Home / End work without Alt (dnd-kit does not use them); arrows need Alt (plain arrows
+    // move focus / are used while dragging with Space)
+    if (e.target === e.currentTarget && (e.altKey || e.key === "Home" || e.key === "End") && !e.ctrlKey && !e.metaKey) {
+      const step = !e.altKey ? 0 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : 0;
       if (step || e.key === "Home" || e.key === "End") {
         e.preventDefault();
         onMove(id, step ? index + step : e.key === "Home" ? 0 : Number.MAX_SAFE_INTEGER);
@@ -87,7 +91,7 @@ function SortableItem({ id, index, onMove, children }: { id: string; index: numb
       {...listeners}
       onKeyDown={onKeyDown}
       data-sort-id={id}
-      aria-roledescription="sortable item. Alt + arrow keys move it"
+      aria-roledescription="sortable item. Alt + arrow keys move it, Home / End move it to the start / end"
     >
       {children}
     </li>
