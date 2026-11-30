@@ -25,7 +25,10 @@ export default function PdfToWordTool() {
           </p>
         </>
       )}
-      onRun={({ file, doc, task }) => void task.run([file], async (progress) => ({ file: await pdfToWord(doc!, file.name, { images }, progress), count: 1 }))}
+      onRun={({ file, doc, task }) => void task.run([file], async (progress) => {
+        const { note, ...out } = await pdfToWord(doc!, file.name, { images }, progress);
+        return { file: out, count: 1, ...(note ? { note } : {}) };
+      })}
     />
   );
 }

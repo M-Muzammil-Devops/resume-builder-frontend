@@ -2,7 +2,7 @@
 
 import { type ReactNode, useState } from "react";
 import { Eye, EyeOff, FileSpreadsheet, FileText, ServerCog, X } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { uploadWithProgress, type UploadProgress } from "@/lib/pdf/serverUpload";
 import { formatBytes } from "@/lib/pdf/limits";
 import { Head, States } from "../frame";
 import { ActionButton, Dropzone, Field, cx, runnerStyles as s, uploadHit, useTask, useToolLimits } from "../kit";
@@ -10,17 +10,17 @@ import { ActionButton, Dropzone, Field, cx, runnerStyles as s, uploadHit, useTas
 type Ctx = { file: File };
 
 /** Uploads one file to POST /pdf-tools/run/:slug (the server checks the plan, records the task, processes, deletes). */
-async function runOnServer(slug: string, file: File, fields: Record<string, string>) {
+async function runOnServer(slug: string, file: File, fields: Record<string, string>, onProgress: UploadProgress) {
   const body = new FormData();
   for (const [k, v] of Object.entries(fields)) body.append(k, v);
   body.append("file", file, file.name);
-  const res = await apiFetch<Response>(`/pdf-tools/run/${slug}`, { method: "POST", body });
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  const cd = res.headers.get("content-disposition") || "";
+  // BUG-1752: upload / download progress with an ETA (XHR)
+  const res = await uploadWithProgress(`/pdf-tools/run/${slug}`, body, onProgress, slug.endsWith("-to-pdf") ? "Converting on our server… this can take up to a minute." : "Processing on our server…");
+  const cd = res.headers("content-disposition") || "";
   const star = /filename\*=UTF-8''([^;]+)/i.exec(cd);
   const plain = /filename="([^"]+)"/i.exec(cd);
   const name = star ? decodeURIComponent(star[1]) : plain ? plain[1] : `${file.name.replace(/\.[^.]+$/, "")}.pdf`;
-  return { bytes, name, note: res.headers.get("x-pdf-note") || "" };
+  return { bytes: res.bytes, name, note: res.headers("x-pdf-note") || "" };
 }
 
 /**
@@ -64,8 +64,8 @@ function ServerFileTool({
     void task.run(
       [file],
       async (progress) => {
-        progress(slug.endsWith("-to-pdf") ? "Uploading and converting… this can take up to a minute." : "Uploading and processing…");
-        const out = await runOnServer(slug, file, fields());
+        progress("Uploading…", 0);
+        const out = await runOnServer(slug, file, fields(), progress);
         return { file: { name: out.name, bytes: out.bytes, type: "application/pdf" }, count: 1, note: doneNote?.(out.note) };
       },
       { serverRecords: true }

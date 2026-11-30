@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { ArrowLeft, Bell, CheckCircle2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { UserWorkspace } from "@/components/dashboard/UserDashboardShell";
 import { PdfNavBar } from "@/components/pdf/PdfNavBar";
 import { ToolIcon } from "@/components/pdf/ToolIcon";
 import { PdfToolRunner } from "@/components/pdf/runner/PdfToolRunner";
 import { findPdfTool } from "@/components/nav/tools";
+import { TOOL_OFF_MESSAGE, refreshToolStatus, useToolStatus } from "@/components/pdf/toolStatus";
 import { cx } from "@/components/dashboard/format";
 import s from "@/components/dashboard/Dashboard.module.css";
 import w from "@/components/dashboard/Workspace.module.css";
@@ -29,9 +30,29 @@ function Soon({ slug }: { slug: string }) {
   );
 }
 
-/** /user/pdf-tools/<slug>: the tool itself (live) or its Coming soon card. */
+/** BUG-1517: the admin switched this tool off (the server refuses it too). */
+function Off({ slug }: { slug: string }) {
+  const tool = findPdfTool(slug)!;
+  return (
+    <section className={cx(w.panel, w.soon)} aria-labelledby="pdf-tool-title" data-testid="tool-off">
+      <ToolIcon tool={tool} size={72} />
+      <span className={cx(s.pill, s.a)}>Switched off</span>
+      <h2 id="pdf-tool-title">{tool.title}</h2>
+      <p role="status">{TOOL_OFF_MESSAGE(tool.title)}</p>
+      <Link href="/user/pdf-tools" className={cx(s.btn, s.primary)}>
+        All PDF tools
+      </Link>
+    </section>
+  );
+}
+
+/** /user/pdf-tools/<slug>: the tool itself (live), its Coming soon card, or the switched-off note. */
 export function PdfToolWorkspace({ slug }: { slug: string }) {
   const tool = findPdfTool(slug)!;
+  const status = useToolStatus();
+  useEffect(() => {
+    void refreshToolStatus(true);
+  }, [slug]);
   return (
     <UserWorkspace active="pdf-tools">
       <div>
@@ -40,7 +61,7 @@ export function PdfToolWorkspace({ slug }: { slug: string }) {
         </Link>
       </div>
       <PdfNavBar inApp />
-      {tool.live ? <PdfToolRunner slug={slug} /> : <Soon slug={slug} />}
+      {!tool.live ? <Soon slug={slug} /> : status.isOff(slug) ? <Off slug={slug} /> : <PdfToolRunner slug={slug} />}
     </UserWorkspace>
   );
 }

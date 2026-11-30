@@ -4,6 +4,7 @@ import Link from "next/link";
 import { PDF_TOOL_GROUPS } from "@/components/nav/tools";
 import { ToolIcon } from "./ToolIcon";
 import { toolLink, useSignedIn } from "./links";
+import { useToolStatus } from "./toolStatus";
 import s from "./PdfToolGrid.module.css";
 
 const cx = (...n: Array<string | false | null | undefined>) => n.filter(Boolean).join(" ");
@@ -14,6 +15,7 @@ const cx = (...n: Array<string | false | null | undefined>) => n.filter(Boolean)
  */
 export function PdfToolGrid({ inApp = false, headingLevel = 2 }: { inApp?: boolean; headingLevel?: 2 | 3 }) {
   const signedIn = useSignedIn();
+  const status = useToolStatus();
   const H = headingLevel === 2 ? "h2" : "h3";
   return (
     <div className={cx(s.grid, inApp && s.inApp)}>
@@ -21,7 +23,8 @@ export function PdfToolGrid({ inApp = false, headingLevel = 2 }: { inApp?: boole
         <section key={g.id} id={inApp ? undefined : g.id} className={s.group} aria-labelledby={`pdf-g-${g.id}`}>
           <H id={`pdf-g-${g.id}`} className={s.head}>{g.title}</H>
           <ul role="list" className={s.list}>
-            {g.tools.map((t) => (
+            {/* BUG-1517: tools the admin switched off are not listed */}
+            {g.tools.filter((t) => !status.isOff(t.slug)).map((t) => (
               <li key={t.slug}>
                 <Link href={toolLink(t.slug, t.live, signedIn, inApp)} className={s.item} title={t.blurb} data-tool={t.slug}>
                   <ToolIcon tool={t} size={32} />

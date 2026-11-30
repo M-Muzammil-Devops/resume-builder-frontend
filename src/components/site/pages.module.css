@@ -299,3 +299,15 @@
 :global(html[data-theme="light"]) .input[aria-invalid="true"] { border-color: #e11d48; }
 :global(html[data-theme="light"]) .err { color: #be123c; }
 :global(html[data-theme="light"]) .alertErr { color: #9f1239; background: #fff1f2; border-color: rgba(225, 29, 72, 0.35); }
+
+/* BUG-1517: tool switched off by the admin (public tool page) */
+.offNote {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid #fcd34d;
+  background: #fef3c7;
+  color: #78350f;
+  font-weight: 600;
+  max-width: 560px;
+}

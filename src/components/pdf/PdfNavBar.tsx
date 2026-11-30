@@ -7,6 +7,7 @@ import { ChevronDown, LayoutGrid } from "lucide-react";
 import { PDF_TOOL_GROUPS, findPdfTool } from "@/components/nav/tools";
 import { ToolIcon } from "./ToolIcon";
 import { toolLink, useSignedIn } from "./links";
+import { useToolStatus } from "./toolStatus";
 import s from "./PdfNav.module.css";
 
 const cx = (...n: Array<string | false | null | undefined>) => n.filter(Boolean).join(" ");
@@ -20,6 +21,7 @@ type MenuId = "convert" | "all" | null;
 export function PdfNavBar({ inApp = false, className }: { inApp?: boolean; className?: string }) {
   const pathname = usePathname() || "";
   const signedIn = useSignedIn();
+  const status = useToolStatus();
   const [open, setOpen] = useState<MenuId>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [acc, setAcc] = useState<string | null>(PDF_TOOL_GROUPS[0].id);
@@ -68,6 +70,7 @@ export function PdfNavBar({ inApp = false, className }: { inApp?: boolean; class
 
   const toolItem = (slug: string) => {
     const t = findPdfTool(slug)!;
+    if (status.isOff(slug)) return null; // BUG-1517: switched off by the admin
     return (
       <li key={slug}>
         <Link href={href(slug)} className={cx(s.mItem, isCur(slug) && s.mCur)} onClick={close} aria-current={isCur(slug) ? "page" : undefined}>

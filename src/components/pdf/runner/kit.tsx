@@ -1,5 +1,6 @@
 "use client";
 
+import { setToolStatus } from "../toolStatus";
 import Link from "next/link";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -22,7 +23,9 @@ export function useToolLimits(slug: string) {
   const [error, setError] = useState<string | null>(null);
   const reload = useCallback(async (fresh = false) => {
     try {
-      setLimits(await fetchPdfLimits(fresh));
+      const l = await fetchPdfLimits(fresh);
+      setLimits(l);
+      setToolStatus(l.tools); // BUG-1517: the signed-in limits carry the same on/off states
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load your plan limits.");

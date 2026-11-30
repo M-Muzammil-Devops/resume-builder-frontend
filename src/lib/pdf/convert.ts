@@ -336,7 +336,7 @@ function paraBlocks0(ls: LineInfo[], size: { w: number; h: number }, body: numbe
   return blocks;
 }
 
-export async function pdfToWord(doc: PdfDoc, name: string, o: { images: boolean }, progress: Progress): Promise<OutFile> {
+export async function pdfToWord(doc: PdfDoc, name: string, o: { images: boolean }, progress: Progress): Promise<OutFile & { note?: string }> {
   const pages: TextItem[][] = [];
   for (let n = 1; n <= doc.numPages; n++) {
     progress(`Reading page ${n} of ${doc.numPages}…`, (n - 1) / doc.numPages / 1.3);
@@ -379,7 +379,12 @@ export async function pdfToWord(doc: PdfDoc, name: string, o: { images: boolean 
   for (const it of pages.flat()) if (!RTL.test(it.str)) chars.set(wordFont(it.font), (chars.get(wordFont(it.font)) ?? 0) + it.str.trim().length);
   const font = [...chars].sort((a, b) => b[1] - a[1])[0]?.[0] || "Calibri";
   const bytes = buildDocx(blocks, { w: first.w, h: first.h, margin, font });
-  return { name: `${baseName(name)}.docx`, bytes, type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
+  // BUG-1744: same note as PDF to PowerPoint when some lines' letters cannot be read back (Chrome Urdu PDFs)
+  const lossy = pages.reduce((t, p) => t + lines(p).filter((l) => l.some((i) => i.lossy)).length, 0);
+  return {
+    name: `${baseName(name)}.docx`, bytes, type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ...(lossy ? { note: `${lossy} line${lossy === 1 ? "" : "s"} of text could not be read from this PDF, so ${lossy === 1 ? "it is" : "they are"} missing or incomplete in the Word file.` } : {}),
+  };
 }
 
 const fontFamily = (name: string) => (/courier|mono|consol/i.test(name) ? "Courier New" : /times|serif|georgia|garamond|cambria|book/i.test(name) && !/sans/i.test(name) ? "Times New Roman" : "Arial");

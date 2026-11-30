@@ -44,6 +44,11 @@ export async function fetchPdfLimits(fresh = false): Promise<PdfLimits> {
   return value;
 }
 
+/** BUG-1754: drop the cached limits (after an admin change, or when the server said a tool is off). */
+export function clearPdfLimitsCache() {
+  cached = null;
+}
+
 const MB = 1024 * 1024;
 
 /** Client pre-check (the server checks again and records the task). */
@@ -112,7 +117,10 @@ export function limitHitFrom(err: unknown): LimitHit | null {
     const reason = b.reason === "files" || b.reason === "file_size" || b.reason === "hourly" || b.reason === "pro_feature" ? b.reason : "other";
     return { reason, message: err.message, limit: Number(b.limit) || undefined, plan, upgrade: Boolean(b.upgrade), retryAfter: Number(b.retryAfter) || undefined };
   }
-  if (b.code === "PDF_TOOL_UNAVAILABLE") return { reason: "unavailable", message: err.message, plan, upgrade: false };
+  if (b.code === "PDF_TOOL_UNAVAILABLE") {
+    cached = null; // BUG-1517: switched off since the limits were loaded
+    return { reason: "unavailable", message: err.message, plan, upgrade: false };
+  }
   if (err.status === 429) return { reason: "other", message: err.message || "Too many requests. Please wait a minute.", plan, upgrade: false };
   return null;
 }

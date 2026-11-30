@@ -217,6 +217,9 @@
 .unlock .muted { color: #475569; }
 .unlock .input { color: #0f172a; background: #ffffff; border-color: #94a3b8; }
 .unlock .bad { color: #b91c1c; }
+/* BUG-1763: 'Unlock and continue' reaches AA 4.5:1 in both states (#fff on #c0262d 5.9:1; disabled #334155 on #e2e8f0 8.4:1, no opacity) */
+.unlock .action { background: #c0262d; color: #fff !important; box-shadow: 0 10px 24px rgba(192, 38, 45, 0.28); }
+.unlock .action:disabled { opacity: 1; background: #e2e8f0; color: #334155 !important; box-shadow: none; }
 
 /* BUG-1685: batch list (same settings for several PDFs) */
 .batch { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }

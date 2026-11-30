@@ -78,7 +78,7 @@ export default function ToolsPage() {
             </div>
             <div>
               <Crown size={18} aria-hidden="true" />
-              <span><b>Pro</b> raises every limit: bigger files, more files per task and many more tasks per hour.</span>
+              <span><b>Pro</b> raises every limit: bigger files, up to 20 files per task and many more tasks per hour.</span>
             </div>
           </div>
         </section>

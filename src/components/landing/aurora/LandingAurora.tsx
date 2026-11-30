@@ -867,6 +867,7 @@ export function LandingAurora() {
                   <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>Unlimited resumes</li>
                   <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>DOCX export</li>
                   <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>Share links with expiry</li>
+                  <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>PDF tools: bigger files, up to 20 files per task</li>
                 </ul>
                 <Link href="/register" className={cx(s.btn, s.btnLight, s.block)}>
                   Start free today <ArrowRight size={16} aria-hidden="true" />

@@ -30,11 +30,16 @@ export function pageText(doc: PdfDoc, n: number, withFonts = false): Promise<Tex
     // BUG-1745: letter-spaced text (e.g. "S U M M A RY" headings) gets its real words from the text operators.
     let shown: string[] | null = null;
     const fixSpaced = async (str: string) => {
-      if (!letterSpaced(str)) return str;
+      // BUG-1761: short words ("K E Y") count too when every piece is one capital letter / digit
+      const caps = str.trim().split(/ +/);
+      if (!letterSpaced(str) && !(caps.length >= 3 && caps.every((x) => /^[\p{Lu}\d&]$/u.test(x)))) return str;
       if (!shown) {
         ol ??= await page.getOperatorList();
         const { OPS } = await loadPdfJs();
-        shown = shownStrings(ol, OPS);
+        const ops = shownStrings(ol, OPS);
+        // Chrome draws every glyph as its own operator and the word gap as a " " operator, so the whole
+        // stream joined is the only place where "KEY ACHIEVEMENTS" still has its space (BUG-1761).
+        shown = [...ops, ops.join("")];
       }
       const r = respace(str, shown);
       // no operator match: wider gaps (2+ spaces) are word breaks, single spaces are letter spacing

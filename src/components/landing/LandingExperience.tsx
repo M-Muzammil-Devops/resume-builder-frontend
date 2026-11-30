@@ -1079,6 +1079,7 @@ export function LandingExperience() {
                     <li><Check size={16} aria-hidden="true" /> Unlimited resumes</li>
                     <li><Check size={16} aria-hidden="true" /> DOCX export</li>
                     <li><Check size={16} aria-hidden="true" /> Share links with expiry</li>
+                    <li><Check size={16} aria-hidden="true" /> PDF tools: bigger files, up to 20 files per task</li>
                   </ul>
                   <Link href="/register" className="rbx-btn rbx-btn-gold rbx-btn-block">Start free today</Link>
                 </div>

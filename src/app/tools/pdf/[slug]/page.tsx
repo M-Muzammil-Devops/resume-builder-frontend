@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { SiteShell } from "@/components/site/SiteShell";
 import { PdfNavBar } from "@/components/pdf/PdfNavBar";
 import { ToolIcon } from "@/components/pdf/ToolIcon";
-import { OpenToolLink, ToolCardLink } from "@/components/pdf/OpenToolLink";
+import { OpenToolLink, ToolCardLink, ToolStateBadge } from "@/components/pdf/OpenToolLink";
 import { PDF_TOOLS, findPdfTool, runsOnServer } from "@/components/nav/tools";
 import { NotifyButton } from "@/components/site/NotifyButton";
 import p from "@/components/site/pages.module.css";
@@ -52,7 +52,9 @@ export default async function PdfToolPage({ params }: Props) {
           </div>
           <div className={`${p.panel} ${p.soon}`}>
             <div className={t.bigIco}><ToolIcon tool={tool} size={72} /></div>
-            <span className={tool.live ? `${p.badge} ${p.badgeLive}` : p.badge}>{tool.live ? "Live · Free with your account" : "Coming soon"}</span>
+            <ToolStateBadge slug={tool.slug} className={tool.live ? `${p.badge} ${p.badgeLive}` : p.badge} offClassName={p.badge}>
+              {tool.live ? "Live · Free with your account" : "Coming soon"}
+            </ToolStateBadge>
             <h1 id="pdf-title">{tool.title}</h1>
             {tool.live ? (
               <p className={p.lead}>

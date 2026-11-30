@@ -1,5 +1,7 @@
 "use client";
 
+import { clearPdfLimitsCache } from "@/lib/pdf/limits";
+import { refreshToolStatus } from "@/components/pdf/toolStatus";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RotateCcw, Save } from "lucide-react";
 import { apiFetch } from "@/lib/api";
@@ -13,6 +15,8 @@ type Def = { id: string; title: string; kind: "browser" | "server"; multi: boole
 type Resp = { settings: { tools: Record<string, ToolSet>; features?: { editTextProOnly: boolean } }; catalog: Def[]; usage24h: Record<string, number> };
 
 const BOUNDS: Record<keyof Lim, [number, number]> = { maxMb: [1, 500], maxFiles: [1, 500], perHour: [0, 10000] };
+/** BUG-1753 (owner): Pro takes at most 20 files per task (the server refuses more). */
+const PRO_MAX_FILES = 20;
 
 /**
  * Admin Settings > PDF Tools: per tool on/off and Free / Pro limits (MB per file, files per task,
@@ -28,7 +32,8 @@ export function PdfToolLimitsCard({ access }: { access: AdminAccess | null }) {
 
   const load = useCallback(async () => {
     try {
-      const r = await apiFetch<Resp>("/admin/settings/pdf-tools");
+      // BUG-1754: always the saved state (never a cached GET)
+      const r = await apiFetch<Resp>("/admin/settings/pdf-tools", { cache: "no-store" });
       setData(r);
       setForm(r.settings.tools);
       setError(null);
@@ -49,7 +54,8 @@ export function PdfToolLimitsCard({ access }: { access: AdminAccess | null }) {
       for (const plan of ["free", "pro"] as const)
         for (const k of Object.keys(BOUNDS) as Array<keyof Lim>) {
           const v = t[plan][k];
-          const [a, b] = BOUNDS[k];
+          const [a, b0] = BOUNDS[k];
+          const b = plan === "pro" && k === "maxFiles" ? PRO_MAX_FILES : b0;
           if (!Number.isInteger(v) || v < a || v > b) return `${d.title}: ${plan} ${k === "maxMb" ? "MB" : k === "maxFiles" ? "files" : "per hour"} must be ${a}–${b}.`;
         }
     }
@@ -66,7 +72,10 @@ export function PdfToolLimitsCard({ access }: { access: AdminAccess | null }) {
     setMsg(null);
     try {
       const r = await apiFetch<Resp>("/admin/settings/pdf-tools", { method: "PUT", body: JSON.stringify({ features: { editTextProOnly: on } }) });
-      setData((d) => (d ? { ...d, settings: { ...d.settings, features: r.settings.features } } : r));
+      // BUG-1754: the save response is the saved state; unsaved edits in the table stay as they are
+      setData(r);
+      setForm((f) => (f && data && JSON.stringify(f) !== JSON.stringify(data.settings.tools) ? f : r.settings.tools));
+      afterSave();
       setMsg(on ? "Edit Text is now Pro only." : "Edit Text is now available on Free.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save");
@@ -75,14 +84,22 @@ export function PdfToolLimitsCard({ access }: { access: AdminAccess | null }) {
     }
   }
 
+  /** BUG-1754: cached plan limits / tool states in this tab are stale after a save. */
+  function afterSave() {
+    clearPdfLimitsCache();
+    void refreshToolStatus(true);
+  }
+
   async function save() {
     if (!form) return;
     setBusy(true);
     setMsg(null);
     try {
       const r = await apiFetch<Resp>("/admin/settings/pdf-tools", { method: "PUT", body: JSON.stringify({ tools: form }) });
+      // BUG-1754: show what the server saved (from its response), and drop every cached copy
       setData(r);
       setForm(r.settings.tools);
+      afterSave();
       setMsg("PDF tool limits saved.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save");
@@ -98,7 +115,7 @@ export function PdfToolLimitsCard({ access }: { access: AdminAccess | null }) {
       type="number"
       inputMode="numeric"
       min={BOUNDS[k][0]}
-      max={BOUNDS[k][1]}
+      max={plan === "pro" && k === "maxFiles" ? PRO_MAX_FILES : BOUNDS[k][1]}
       value={form?.[id]?.[plan][k] ?? 0}
       disabled={disabled}
       aria-label={`${id} ${plan} ${k}`}
