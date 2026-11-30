@@ -197,6 +197,13 @@ const NS_P = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xm
 const EMPTY_TREE = '<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>';
 
 /** A text box on a slide, in PDF points from the page's top-left. */
+/**
+ * BUG-1724: complex-script face for Urdu / Arabic slide text. Times New Roman has the Arabic-script
+ * letters on Windows / macOS and maps to a font with them under LibreOffice; "Arial" maps to Arimo
+ * there (no Arabic), so LibreOffice drew every letter in its isolated form.
+ */
+const RTL_CS = "Times New Roman";
+
 export type SlideText = { x: number; y: number; w: number; h: number; rtl: boolean; runs: Array<{ text: string; size: number; bold: boolean; font: string; color: string }> };
 export type SlideIn = { bytes: Uint8Array; w: number; h: number; texts?: SlideText[] };
 
@@ -210,7 +217,7 @@ function textBox(t: SlideText, id: number, ox: number, oy: number, f: number): s
     .filter((r) => r.text)
     .map(
       (r) =>
-        `<a:r><a:rPr lang="${t.rtl ? "ur-PK" : "en-US"}" sz="${Math.max(100, Math.round(r.size * f * 100))}"${r.bold ? ' b="1"' : ""} dirty="0"><a:solidFill><a:srgbClr val="${r.color}"/></a:solidFill><a:latin typeface="${esc(r.font)}"/><a:cs typeface="${t.rtl ? "Arial" : esc(r.font)}"/></a:rPr><a:t>${esc(r.text)}</a:t></a:r>`
+        `<a:r><a:rPr lang="${t.rtl ? "ur-PK" : "en-US"}" sz="${Math.max(100, Math.round(r.size * f * 100))}"${r.bold ? ' b="1"' : ""} dirty="0"><a:solidFill><a:srgbClr val="${r.color}"/></a:solidFill><a:latin typeface="${esc(r.font)}"/><a:cs typeface="${t.rtl ? RTL_CS : esc(r.font)}"/></a:rPr><a:t>${esc(r.text)}</a:t></a:r>`
     )
     .join("");
   return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="Text ${id}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${t.rtl ? x - Math.round(t.w * E * f * 0.06 + 2 * E) : x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" rtlCol="0" anchor="t"><a:noAutofit/></a:bodyPr><a:lstStyle/><a:p><a:pPr${t.rtl ? ' rtl="1" algn="r"' : ""}/>${runs}</a:p></p:txBody></p:sp>`;

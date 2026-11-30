@@ -8,10 +8,30 @@
  */
 import { closeDoc, openForRender, renderPage } from "../pdfjs";
 import { pageText } from "../text";
+import { letterSpaced } from "./textblocks";
 import type { TextEditObj } from "./types";
 
 const clean = (t: string) => t.normalize("NFKC").replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, "");
 const tokens = (t: string) => clean(t).split(/\s+/).filter((w) => w.length >= 2);
+
+/**
+ * BUG-1721: old words of an edit that are still in the box. Whole tokens only (Khan is not leaked by
+ * "Khanzada", "QA" not by "QA-edited"), and the new text's own tokens are taken out first (as counts),
+ * so a word kept or repeated in the new text never counts as a leak.
+ */
+export function leakedOldWords(orig: string, text: string, inside: string[]): string[] {
+  const now = tokens(text);
+  const nowSet = new Set(now);
+  const old = tokens(orig).filter((w) => !nowSet.has(w));
+  if (!old.length) return [];
+  const left = new Map<string, number>();
+  for (const w of inside.flatMap((s) => tokens(s))) left.set(w, (left.get(w) ?? 0) + 1);
+  for (const w of now) if (left.get(w)) left.set(w, left.get(w)! - 1);
+  // BUG-1725: letter-spaced text extracts as "Z u b a i r": compare letters only, new words taken out first.
+  let spaced = inside.filter(letterSpaced).map((x) => clean(x).replace(/\s+/g, "")).join("\u0000");
+  for (const w of now) spaced = spaced.replace(w.replace(/\s+/g, ""), "\u0000");
+  return [...new Set(old.filter((w) => (left.get(w) ?? 0) > 0 || (spaced && spaced.includes(w))))];
+}
 
 /** Pages whose saved text still contains old words of an edited box. */
 export async function pagesWithOldText(bytes: Uint8Array, edits: TextEditObj[]): Promise<number[]> {
@@ -21,18 +41,14 @@ export async function pagesWithOldText(bytes: Uint8Array, edits: TextEditObj[]):
     for (const page of [...new Set(edits.map((e) => e.page))]) {
       const items = await pageText(doc, page);
       for (const e of edits.filter((x) => x.page === page)) {
-        const now = new Set(tokens(e.text));
-        const old = tokens(e.orig).filter((w) => !now.has(w));
-        if (!old.length) continue;
         const inside = items
           .filter((it) => {
             const cx = it.x + it.w / 2;
             const cy = it.y + it.h / 2;
             return cx >= e.x - 1 && cx <= e.x + e.w + 1 && cy >= e.y - 1 && cy <= e.y + e.h + 1;
           })
-          .map((it) => clean(it.str))
-          .join(" ");
-        if (old.some((w) => inside.includes(w))) bad.add(page);
+          .map((it) => it.str);
+        if (leakedOldWords(e.orig, e.text, inside).length) bad.add(page);
       }
     }
     return [...bad].sort((a, b) => a - b);

@@ -221,10 +221,12 @@ export default function EditPdf() {
               const r = await runEditOp("applyEdits", { name: file.name, bytes: await readFileBytes(file) }, objs, { suffix: "edited", bookmarks: marks, attachments });
               const changed = Object.values(edits).filter((x): x is TextEditObj => x.kind === "textedit" && x.text !== x.orig);
               if (!changed.length) return r;
+              // BUG-1722: tell the user where else the old text was replaced
+              const also = r.scrubbed?.length ? ` The old text was also replaced in ${r.scrubbed.join(", ").replace(/, ([^,]*)$/, " and $1")}.` : "";
               // BUG-1707: never leave the original text hidden under a white box.
               progress("Checking the original text is gone…");
               const pages = [...new Set([...r.leaks, ...(await pagesWithOldText(r.file.bytes, changed))])].sort((a, b) => a - b);
-              if (!pages.length) return r;
+              if (!pages.length) return also ? { ...r, note: also.trim() } : r;
               progress(`Flattening page${pages.length > 1 ? "s" : ""} ${pages.join(", ")}…`);
               const imgs = await renderForFlatten(r.file.bytes, pages);
               const list = imgs.map((im) => ({ ...im, texts: changed.filter((x) => x.page === im.page) }));
@@ -232,7 +234,7 @@ export default function EditPdf() {
               const which = pages.length > 1 ? `Pages ${pages.join(", ")} were` : `Page ${pages[0]} was`;
               return {
                 ...f,
-                note: `${which} turned into an image: this PDF stores some of the original text in a way that cannot be edited safely, so it was removed by flattening. Your new text is still searchable; other text on ${pages.length > 1 ? "those pages" : "that page"} can no longer be selected.`,
+                note: `${which} turned into an image: this PDF stores some of the original text in a way that cannot be edited safely, so it was removed by flattening. Your new text is still searchable; other text on ${pages.length > 1 ? "those pages" : "that page"} can no longer be selected.${also}`,
               };
             },
             textCount ? { feature: "edit-text" } : undefined

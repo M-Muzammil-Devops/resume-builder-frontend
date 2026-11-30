@@ -277,6 +277,15 @@ The **Edit Text** toggle in the editor toolbar finds the PDF's existing text and
 - **Scan to PDF (BUG-1684):** orientation (Auto / Portrait / Landscape), margin (None / Small / Big) and *Merge all scans in one PDF* (off = one PDF per scan, ZIP).
 - **Tests:** `e2e/b2.mjs` (Playwright, local stack).
 
+## Fix batch R17 (QA run 17)
+
+- **Edit Text verify (BUG-1721):** the "old text still there?" check compares whole words and takes the new text's words out first, so Khan → Khanzada or "QA test" → "QA-edited" no longer flattens the page.
+- **Old values in metadata (BUG-1722):** after an Edit Text save the same replacements are made in the document title / subject / keywords / author, bookmark titles and comment text (`src/lib/pdf/edit/scrub.ts`); old words without a replacement are removed, and XMP metadata that still mentions an old value is dropped. The result note says where ("The old text was also replaced in the document title and 1 bookmark").
+- **Letter-spaced text (BUG-1725):** text drawn with character spacing is detected with its real words ("QA-Spaced Name Zubair", not "Q A - S p a c e d"), taken from the page's text operators.
+- **Editable PowerPoint, Urdu (BUG-1724):** RTL text boxes are written in logical order as one run (fallback-font pieces such as ہ / ے join the main run), with Times New Roman as the complex-script face, so PowerPoint and LibreOffice show joined words.
+- **Forms auto-detect, drawn fields (BUG-1723):** drawn lines after a label become text fields on the line, empty drawn squares become checkboxes and large empty boxes become multi-line text fields (`pageShapes` in `src/lib/pdf/edit/detectFields.ts`).
+- **Build version:** `public/version.json` (`{ sha, builtAt }`, `Cache-Control: no-store`) is written by `scripts/write-version.mjs` before every build. In Docker pass `--build-arg GIT_SHA=$(git rev-parse HEAD)` (compose: `FE_GIT_SHA`). `GET /rb-api/version` returns the backend and frontend SHAs together.
+
 ## Site pages: Privacy, Terms, Contact
 
 | Route | What |

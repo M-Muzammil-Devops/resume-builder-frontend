@@ -38,6 +38,7 @@ import { ATTACH_MAX, ROTATABLE, RTL_RE, safeLinkUrl, type Attachment, type Bookm
 import { SYMBOLS, squigglePath } from "./symbols";
 import { drawShaped, paragraphRtl, shapeLine, shapedFonts, type ShapedFont } from "./shape";
 import { removeText, sharedContentRefs, type Target } from "./content";
+import { scrubDocument } from "./scrub";
 
 export { PdfOpError };
 
@@ -597,6 +598,8 @@ function addField(doc: PDFDocument, page: PDFPage, o: FieldObj, used: Set<string
     if (o.required) cb.enableRequired();
   } else {
     const tf = form.createTextField(name);
+    // BUG-1723: a tall field (a drawn comment box) takes several lines
+    if (o.h >= 40) tf.enableMultiline();
     tf.addToPage(page, { ...r, rotate, borderWidth: 1 });
     if (o.required) tf.enableRequired();
   }
@@ -630,7 +633,7 @@ export async function applyEdits(
   input: { name: string; bytes: Uint8Array },
   objs: EditObj[],
   o: { suffix: string; bookmarks?: Bookmark[]; attachments?: Attachment[] }
-): Promise<OpResult & { leaks: number[] }> {
+): Promise<OpResult & { leaks: number[]; scrubbed: string[] }> {
   const doc = await openPdf(input.bytes, input.name);
   const pages = doc.getPages();
   const fonts = fontBook(doc);
@@ -687,8 +690,11 @@ export async function applyEdits(
   if (o.bookmarks?.length) addBookmarks(doc, o.bookmarks);
   if (o.attachments?.length) await addAttachments(doc, o.attachments);
   await fonts.embedShaped();
+  // BUG-1722: the old values also leave the title, XMP, bookmarks and comments
+  const changedText = objs.filter((x): x is TextEditObj => x.kind === "textedit" && x.text !== x.orig);
+  const scrubbed = changedText.length ? scrubDocument(doc, changedText) : [];
   if (anyEdit) collectGarbage(doc);
-  return { file: { name: `${baseName(input.name)}-${o.suffix}.pdf`, bytes: await save(doc), type: PDF }, count: 1, leaks: leaks.sort((a, b) => a - b) };
+  return { file: { name: `${baseName(input.name)}-${o.suffix}.pdf`, bytes: await save(doc), type: PDF }, count: 1, leaks: leaks.sort((a, b) => a - b), scrubbed };
 }
 
 /**

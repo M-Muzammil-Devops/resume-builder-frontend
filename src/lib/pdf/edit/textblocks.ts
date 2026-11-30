@@ -37,6 +37,49 @@ export function classifyFont(name: string, family = ""): { font: FontKey; bold: 
   };
 }
 
+/**
+ * BUG-1725: text drawn with character spacing (Tc) comes from pdf.js as "Q A - S p a c e d" (its
+ * tracking-space rule adds a space after every glyph), so real word gaps are lost. `letterSpaced` spots
+ * such runs; `respace` takes the real text (real space glyphs) from the page's showText operators.
+ */
+export function letterSpaced(str: string): boolean {
+  const t = str.trim().split(/ +/);
+  return t.length >= 4 && t.every((x) => [...x].length === 1);
+}
+
+export function respace(str: string, shown: string[]): string {
+  const letters = str.replace(/\s+/g, "");
+  if (!letters) return str;
+  for (const s of shown) {
+    const chars = [...s];
+    const keep: number[] = []; // index in s of every non-space char
+    chars.forEach((c, i) => { if (!/\s/.test(c)) keep.push(i); });
+    const flat = keep.map((i) => chars[i]).join("");
+    const at = flat.indexOf(letters);
+    if (at < 0) continue;
+    const from = keep[at];
+    const to = keep[at + [...letters].length - 1];
+    return chars.slice(from, to + 1).join("").replace(/\s+/g, " ");
+  }
+  return str;
+}
+
+/** Text of every showText / showSpacedText operator (TJ gaps over 0.2 em count as a space). */
+export function shownStrings(ol: { fnArray: number[]; argsArray: unknown[][] }, ops: { showText: number; showSpacedText: number }): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < ol.fnArray.length; i++) {
+    if (ol.fnArray[i] !== ops.showText && ol.fnArray[i] !== ops.showSpacedText) continue;
+    const glyphs = (ol.argsArray[i]?.[0] ?? []) as Array<number | { unicode?: string; isSpace?: boolean } | null>;
+    let t = "";
+    for (const g of glyphs) {
+      if (typeof g === "number") { if (g < -200 && !/\s$/.test(t)) t += " "; continue; }
+      if (g) t += g.isSpace ? " " : g.unicode ?? "";
+    }
+    if (t.trim()) out.push(t);
+  }
+  return out;
+}
+
 const NUMERIC = /^[\s\d.,:;()+\-−%$€£¥₹#/*]*(pkr|rs\.?|usd|eur)?[\s\d.,:;()+\-−%$€£¥₹#/*]*$/i;
 
 /** Groups runs into lines (same baseline, small gaps, same style) and lines into blocks (paragraphs). */
@@ -194,11 +237,12 @@ export function detectBlocks(doc: PdfDoc, n: number): Promise<Block[]> {
   if (hit) return hit;
   const p = (async () => {
     const { loadPdfJs, renderPage } = await import("../pdfjs");
-    const { Util } = await loadPdfJs();
+    const { Util, OPS } = await loadPdfJs();
     const page = await doc.getPage(n);
     const vp = page.getViewport({ scale: 1 });
-    await page.getOperatorList();
+    const ol = await page.getOperatorList();
     const tc = await page.getTextContent();
+    let shown: string[] | null = null;
     const runs: Run[] = [];
     for (const it of tc.items) {
       if (!("str" in it) || !it.str) continue;
@@ -211,8 +255,10 @@ export function detectBlocks(doc: PdfDoc, n: number): Promise<Block[]> {
         const f = page.commonObjs.get(it.fontName) as { name?: string; bold?: boolean; black?: boolean; italic?: boolean } | undefined;
         name = f?.name || name;
         const c = classifyFont(name, st?.fontFamily);
+        let str = it.str;
+        if (letterSpaced(str)) str = respace(str, (shown ??= shownStrings(ol, OPS)));
         runs.push({
-          str: it.str,
+          str,
           x: tx[4],
           w: it.width * vp.scale,
           base: tx[5],

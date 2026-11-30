@@ -28,6 +28,8 @@ const nextConfig: NextConfig = {
           // Content-Security-Policy is set per request with a nonce in src/proxy.ts (BUG-916).
         ],
       },
+      // QA SHA gate: always the live build.
+      { source: "/version.json", headers: [{ key: "Cache-Control", value: "no-store" }] },
     ];
   },
   /** The user area lives under /user. Old paths keep working (temporary redirects keep query strings). */

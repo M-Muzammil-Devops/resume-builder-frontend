@@ -40,3 +40,4 @@ data/geoip/
 # pdf.js worker (copied from node_modules by scripts/copy-pdf-worker.mjs)
 public/pdfjs/
 public/hb/
+public/version.json

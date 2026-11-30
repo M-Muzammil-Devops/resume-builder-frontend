@@ -107,6 +107,47 @@ function lineRuns(line: TextItem[]): { runs: DocRun[]; text: string; size: numbe
   };
 }
 
+/**
+ * BUG-1724: runs of one slide text box in LOGICAL order. pdf.js gives Urdu / Arabic pieces left to right
+ * (visual order); inside an rtl="1" paragraph they must be written right to left, or PowerPoint /
+ * LibreOffice show "ہے اردو کا ٹیسٹ ہ ی". Spaces come from the gaps in reading direction; neighbouring
+ * pieces with the same style are one run (as in the Word output, BUG-1680).
+ */
+/** Colours sampled from anti-aliased glyph edges differ a little: within 48 (sum of RGB steps) is one colour. */
+function nearColor(a: string, b: string): boolean {
+  if (a === b) return true;
+  const n = (h: string, i: number) => parseInt(h.slice(i, i + 2), 16);
+  return Math.abs(n(a, 0) - n(b, 0)) + Math.abs(n(a, 2) - n(b, 2)) + Math.abs(n(a, 4) - n(b, 4)) <= 48;
+}
+
+export function slideRuns<T extends { str: string; x: number; w: number; size: number; bold: boolean }>(
+  seg: T[],
+  rtl: boolean,
+  style: (i: T) => { font: string; color: string }
+): Array<{ text: string; size: number; bold: boolean; font: string; color: string }> {
+  const items = rtl ? [...seg].sort((a, b) => b.x + b.w - (a.x + a.w)) : seg;
+  // Urdu PDFs often draw a few letters (ہ / ے) from a fallback font (BUG-1702); in an RTL box the
+  // letters use the complex-script face anyway, so the box keeps the font of its longest piece.
+  const main = rtl && seg.length ? style([...seg].sort((a, b) => b.str.length - a.str.length)[0]).font : null;
+  const runs: Array<{ text: string; size: number; bold: boolean; font: string; color: string }> = [];
+  let prev: T | null = null;
+  for (const it of items) {
+    let t = it.str;
+    if (prev) {
+      const gap = rtl ? prev.x - (it.x + it.w) : it.x - (prev.x + prev.w);
+      const last = runs[runs.length - 1]?.text ?? "";
+      if (gap > Math.max(prev.size, it.size) * 0.15 && !/\s$/.test(last) && !/^\s/.test(t)) t = ` ${t}`;
+    }
+    const st = style(it);
+    if (main && !/[A-Za-z]/.test(it.str)) st.font = main;
+    const lr = runs[runs.length - 1];
+    if (lr && lr.bold === it.bold && Math.abs(lr.size - it.size) < 0.6 && lr.font === st.font && nearColor(lr.color, st.color)) lr.text += t;
+    else runs.push({ text: t, size: it.size, bold: it.bold, ...st });
+    prev = it;
+  }
+  return runs;
+}
+
 /** Runs of a few items (one table cell): same rules as a line, no segments. */
 function lineRuns0(items: TextItem[]): DocRun[] {
   const runs: DocRun[] = [];
@@ -380,21 +421,14 @@ async function editableSlide(doc: PdfDoc, n: number, dpi: number): Promise<Slide
       const x1 = Math.max(...seg.map((i) => i.x + i.w));
       const y0 = Math.min(...seg.map((i) => i.y));
       const h = Math.max(...seg.map((i) => i.h));
-      const text = seg.map((i) => i.str).join("");
-      texts.push({
-        x: x0,
-        y: y0,
-        w: x1 - x0,
-        h,
-        rtl: RTL.test(text),
-        runs: seg.map((i) => ({ text: i.str, size: i.size, bold: i.bold, font: fontFamily(i.font), color: colorAt(i.x, i.y, i.x + i.w, i.y + i.h) })),
-      });
+      const all = seg.map((i) => i.str).join("");
+      const rtl = (all.match(new RegExp(RTL.source, "g")) || []).length >= Math.max(1, (all.match(/[A-Za-z]/g) || []).length);
+      texts.push({ x: x0, y: y0, w: x1 - x0, h, rtl, runs: slideRuns(seg, rtl, (i) => ({ font: fontFamily(i.font), color: colorAt(i.x, i.y, i.x + i.w, i.y + i.h) })) });
       seg = [];
     };
     for (const it of line) {
       const prev = seg[seg.length - 1];
       if (prev && it.x - (prev.x + prev.w) > Math.max(prev.size, it.size) * 1.5) flush();
-      else if (prev && it.x - (prev.x + prev.w) > Math.max(prev.size, it.size) * 0.15 && !/\s$/.test(prev.str) && !/^\s/.test(it.str)) seg.push({ ...prev, str: " ", w: 0 });
       seg.push(it);
     }
     flush();

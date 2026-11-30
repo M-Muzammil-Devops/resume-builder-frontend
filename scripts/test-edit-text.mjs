@@ -232,6 +232,27 @@ async function run(file, label) {
   ok("1707 removed strings are gone from the file bytes", !/Private Form Secret|Actual Secret|Marked Secret/.test(qdf), (qdf.match(/[A-Za-z ]*Secret/g) || []).join(","));
 }
 
+// BUG-1722: the old value also leaves the document title, XMP, bookmarks and comments.
+{
+  const src = path.join(FE, "tests/fixtures/edit-text/meta-outline.pdf");
+  const bl = await blocksOf(src, 1);
+  const edits = bl.filter((b) => /6060/.test(b.orig)).map((b) => ({ ...b, id: b.key, text: b.orig.replace(/6060/g, "0000") }));
+  ok("1722 fixture: value detected on the page", edits.length >= 1, bl.map((b) => b.orig).join(" | "));
+  const r = await ops.applyEdits({ name: "m.pdf", bytes: new Uint8Array(readFileSync(src)) }, edits, { suffix: "m" });
+  const out = `${OUT}/meta-edited.pdf`;
+  writeFileSync(out, r.file.bytes);
+  const d = await pdfjs.getDocument({ data: new Uint8Array(r.file.bytes), verbosity: 0 }).promise;
+  const meta = await d.getMetadata();
+  const outline = (await d.getOutline()) || [];
+  const titles = [];
+  const walk = (l) => l.forEach((o) => { titles.push(o.title); walk(o.items || []); });
+  walk(outline);
+  const qdf = execFileSync("qpdf", ["--qdf", "--object-streams=disable", out, "-"], { maxBuffer: 1 << 26 }).toString("latin1").replace(/\0/g, "");
+  ok("1722 title + bookmarks updated", !/6060/.test(meta.info.Title || "") && /0000/.test(meta.info.Title || "") && titles.length > 0 && titles.every((t) => !/6060/.test(t)), JSON.stringify({ title: meta.info.Title, titles, scrubbed: r.scrubbed }));
+  ok("1722 old value gone from the file bytes (incl. XMP)", !/6060/.test(qdf) && !/6060/.test(meta.metadata ? JSON.stringify(meta.metadata.getAll()) : ""), (qdf.match(/.{0,30}6060.{0,10}/g) || []).join(" || "));
+  ok("1722 user is told where", r.scrubbed.includes("the document title") && r.scrubbed.some((x) => /bookmark/.test(x)), JSON.stringify(r.scrubbed));
+}
+
 // BUG-1640: visual run order must match the browser (UAX #9, unicode-bidi: plaintext).
 // Runs are listed left to right; <...> is a right-to-left run (its logical text, drawn reversed).
 {
@@ -247,6 +268,25 @@ async function run(file, label) {
   ];
   for (const [t, para, want] of BIDI) { const got = vis(t, para); ok(`bidi order "${t}"`, got === want, got); }
   ok("paragraph direction from first strong char", sh.paragraphRtl("123 ٹیسٹ abc") && !sh.paragraphRtl("— QA ٹیسٹ"));
+}
+
+// BUG-1725: letter-spaced text (Tc) keeps its real word gaps; BUG-1721: whole-token leak check.
+{
+  const d = await pdfjs.getDocument({ data: new Uint8Array(readFileSync(path.join(FE, "tests/fixtures/edit-text/letter-spaced.pdf"))), verbosity: 0 }).promise;
+  const pg = await d.getPage(1);
+  const ol = await pg.getOperatorList();
+  const tc = await pg.getTextContent();
+  const shown = tb.shownStrings(ol, pdfjs.OPS);
+  const got = tc.items.filter((i) => i.str).map((i) => (tb.letterSpaced(i.str) ? tb.respace(i.str, shown) : i.str));
+  ok("1725 letter-spaced text detected with its real words", got[0] === "QA-Spaced Name Zubair" && got[1] === "QA keep line Delta", JSON.stringify(got));
+  ok("1725 normal text is not 'letter-spaced'", !tb.letterSpaced("A B C") && !tb.letterSpaced("QA keep line") && tb.letterSpaced("Z u b a i r"));
+  await d.cleanup?.();
+  const vf = await jiti.import(FE + "/src/lib/pdf/edit/verify.ts");
+  const L = vf.leakedOldWords;
+  ok("1721 Khan -> Khanzada is not a leak", L("Kamran Khan", "Kamran Khanzada", ["Kamran Khanzada"]).length === 0);
+  ok("1721 QA test -> QA-edited is not a leak", L("QA test paragraph one", "QA-edited paragraph", ["QA-edited paragraph"]).length === 0);
+  ok("1721 a real leftover word is still caught", L("Bonus 6060", "Bonus 0000", ["Bonus 0000 6060"]).join() === "6060");
+  ok("1721 leftover in letter-spaced text is caught", L("Name Zubair", "Name Ahmed", ["N a m e Z u b a i r"]).join() === "Zubair");
 }
 
 const files = process.argv.slice(2);

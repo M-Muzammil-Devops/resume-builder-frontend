@@ -24,8 +24,11 @@ COPY . .
 ARG NEXT_PUBLIC_API_URL=http://backend:4000
 # Public site origin, e.g. https://resume.example.com (used for canonical links, sitemap, robots).
 ARG NEXT_PUBLIC_SITE_URL=
+# Frontend git SHA for public/version.json (the build context has no .git). Pass --build-arg GIT_SHA=...
+ARG GIT_SHA=
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} \
     NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL} \
+    GIT_SHA=${GIT_SHA} \
     NEXT_TELEMETRY_DISABLED=1 \
     NEXT_STANDALONE=1 \
     NODE_ENV=production
