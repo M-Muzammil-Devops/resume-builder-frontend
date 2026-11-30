@@ -15,11 +15,19 @@ export type ToolLimit = {
   resetInSec?: number;
   pro: { maxMb: number; maxFiles: number; perHour: number };
 };
-export type PdfLimits = { plan: PdfPlan; tools: Record<string, ToolLimit>; fetchedAt?: number };
+export type PdfLimits = {
+  plan: PdfPlan;
+  tools: Record<string, ToolLimit>;
+  fetchedAt?: number;
+  /** BUG-1601: Edit PDF > Edit Text. `allowed` false = Pro-only (Admin Settings) and the user is Free. */
+  features?: { editText?: { proOnly: boolean; allowed: boolean } };
+};
+
+export type PdfFeature = "edit-text";
 
 /** Why a task was blocked (drives the Upgrade popup text). */
 export type LimitHit = {
-  reason: "files" | "file_size" | "hourly" | "unavailable" | "other";
+  reason: "files" | "file_size" | "hourly" | "pro_feature" | "unavailable" | "other";
   message: string;
   limit?: number;
   plan: PdfPlan;
@@ -39,12 +47,13 @@ export async function fetchPdfLimits(fresh = false): Promise<PdfLimits> {
 const MB = 1024 * 1024;
 
 /** Client pre-check (the server checks again and records the task). */
-export function precheck(limits: PdfLimits, tool: string, files: Array<{ size: number }>): LimitHit | null {
+export function precheck(limits: PdfLimits, tool: string, files: Array<{ size: number }>, feature?: PdfFeature): LimitHit | null {
   const t = limits.tools[tool];
   if (!t) return null;
   const plan = limits.plan;
   const upgrade = plan === "free";
   if (!t.live || !t.enabled) return { reason: "unavailable", message: "This tool is not available right now.", plan, upgrade: false };
+  if (feature === "edit-text" && limits.features?.editText && !limits.features.editText.allowed) return editTextHit(plan);
   const maxFiles = t.multi ? t.maxFiles : 1;
   if (files.length > maxFiles) {
     return { reason: "files", limit: maxFiles, plan, upgrade, message: `Your ${planName(plan)} plan allows up to ${maxFiles} file${maxFiles === 1 ? "" : "s"} per task.` };
@@ -58,6 +67,11 @@ export function precheck(limits: PdfLimits, tool: string, files: Array<{ size: n
   return null;
 }
 
+/** Upgrade popup for Edit Text when the admin made it Pro-only. */
+export function editTextHit(plan: PdfPlan): LimitHit {
+  return { reason: "pro_feature", message: "Edit Text (changing the existing text of a PDF) is part of Pro. Adding text, images and shapes stays free.", plan, upgrade: true };
+}
+
 export function planName(plan: PdfPlan) {
   return plan === "pro" ? "Pro" : plan === "admin" ? "Admin" : "Free";
 }
@@ -66,9 +80,9 @@ export function planName(plan: PdfPlan) {
  * Asks the server to start a task: it checks the plan limits and records the task (no file is uploaded,
  * only file sizes). Returns null when allowed, else the limit that was hit.
  */
-export async function startTask(tool: string, files: Array<{ size: number }>): Promise<LimitHit | null> {
+export async function startTask(tool: string, files: Array<{ size: number }>, feature?: PdfFeature): Promise<LimitHit | null> {
   try {
-    await apiFetch("/pdf-tools/usage", { method: "POST", body: JSON.stringify({ tool, files: files.map((f) => ({ size: f.size })) }) });
+    await apiFetch("/pdf-tools/usage", { method: "POST", body: JSON.stringify({ tool, files: files.map((f) => ({ size: f.size })), ...(feature ? { feature } : {}) }) });
     if (cached?.value.tools[tool]) cached.value.tools[tool].usedThisHour += 1;
     return null;
   } catch (err) {
@@ -84,7 +98,7 @@ export function limitHitFrom(err: unknown): LimitHit | null {
   const b = (err.body && typeof err.body === "object" ? err.body : {}) as Record<string, unknown>;
   const plan = (b.plan as PdfPlan) || "free";
   if (b.code === "PDF_LIMIT") {
-    const reason = b.reason === "files" || b.reason === "file_size" || b.reason === "hourly" ? b.reason : "other";
+    const reason = b.reason === "files" || b.reason === "file_size" || b.reason === "hourly" || b.reason === "pro_feature" ? b.reason : "other";
     return { reason, message: err.message, limit: Number(b.limit) || undefined, plan, upgrade: Boolean(b.upgrade), retryAfter: Number(b.retryAfter) || undefined };
   }
   if (b.code === "PDF_TOOL_UNAVAILABLE") return { reason: "unavailable", message: err.message, plan, upgrade: false };

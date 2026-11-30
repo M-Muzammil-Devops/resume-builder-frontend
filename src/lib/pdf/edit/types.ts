@@ -19,7 +19,29 @@ export type WhiteoutObj = Base & { kind: "whiteout"; color: string };
 export type NoteObj = Base & { kind: "note"; text: string; color: string };
 export type FieldObj = Base & { kind: "field"; ftype: "text" | "checkbox"; name: string };
 
-export type EditObj = TextObj | ImageObj | ShapeObj | LineObj | PenObj | MarkupObj | WhiteoutObj | NoteObj | FieldObj;
+/**
+ * Edit Text (BUG-1601): an existing line / block of the PDF, re-typed. x, y, w, h is the original box;
+ * `lines` are the original baselines (top-left points), `starts` the run start points in PDF user
+ * space (used to find and remove the original text in the content stream).
+ */
+export type TextEditObj = Base & {
+  kind: "textedit";
+  text: string;
+  orig: string;
+  lines: number[];
+  lineH: number;
+  font: FontKey;
+  bold: boolean;
+  italic: boolean;
+  size: number;
+  color: string;
+  bg: string;
+  align: Align;
+  rtl: boolean;
+  starts: Array<{ x: number; y: number }>;
+};
+
+export type EditObj = TextEditObj | TextObj | ImageObj | ShapeObj | LineObj | PenObj | MarkupObj | WhiteoutObj | NoteObj | FieldObj;
 export type EditKind = EditObj["kind"];
 
 /** Existing AcroForm field (PDF Forms). Widget rects in the same top-left point space. */

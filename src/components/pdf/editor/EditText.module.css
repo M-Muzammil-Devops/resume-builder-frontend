@@ -1,0 +1,17 @@
+/* Edit Text (BUG-1601): dashed boxes over the existing text of a page. */
+.layer { position: absolute; inset: 0; z-index: 2; }
+.box {
+  position: absolute; border: 1px dashed rgba(37, 99, 235, 0.75); border-radius: 2px; background: rgba(59, 130, 246, 0.06);
+  cursor: text; padding: 0; margin: 0; font: inherit; color: transparent; text-align: left;
+}
+.box:hover, .box:focus-visible { background: rgba(59, 130, 246, 0.16); border-style: solid; outline: none; }
+.boxEdited { border-color: #16a34a; background: transparent; }
+.cover { position: absolute; pointer-events: none; }
+.preview { position: absolute; white-space: pre; pointer-events: none; display: flex; flex-direction: column; }
+.previewLine { display: flex; white-space: pre; }
+.editor {
+  position: absolute; z-index: 3; margin: 0; padding: 0; border: 1px solid #2563eb; border-radius: 2px; outline: 2px solid rgba(37, 99, 235, 0.25);
+  resize: none; overflow: hidden; white-space: pre; box-sizing: content-box; caret-color: #2563eb;
+}
+.busy { position: absolute; top: 6px; right: 8px; font-size: 11px; color: #475569; background: rgba(255, 255, 255, 0.9); padding: 2px 6px; border-radius: 4px; z-index: 3; }
+.empty { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); font-size: 12px; color: #92400e; background: #fef3c7; padding: 4px 10px; border-radius: 6px; z-index: 3; max-width: 90%; text-align: center; }

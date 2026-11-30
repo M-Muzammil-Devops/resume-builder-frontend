@@ -36,6 +36,7 @@ const KIND_NAME: Record<EditObj["kind"], string> = {
   whiteout: "Whiteout",
   note: "Comment",
   field: "Form field",
+  textedit: "Edited text",
 };
 
 /** Properties of the selected item (or the defaults for new items). */

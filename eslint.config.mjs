@@ -3,6 +3,7 @@ import nextVitals from "eslint-config-next/core-web-vitals";
 const eslintConfig = [
   ...nextVitals,
   {
+    files: ["**/*.{js,jsx,ts,tsx}"],
     // React Compiler advisory rules added in eslint-plugin-react-hooks 6+. They flag
     // existing patterns (setState in effects, ref reads during render) that work today.
     // Kept visible as warnings until those components are refactored; not silenced.
@@ -13,7 +14,7 @@ const eslintConfig = [
     },
   },
   {
-    ignores: [".next/**", "node_modules/**", "next-env.d.ts"],
+    ignores: [".next/**", "node_modules/**", "next-env.d.ts", "public/pdfjs/**", "public/hb/**"],
   },
 ];
 

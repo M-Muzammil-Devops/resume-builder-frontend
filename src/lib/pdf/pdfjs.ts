@@ -35,6 +35,8 @@ export async function openForRender(bytes: Uint8Array, password?: string): Promi
     disableStream: true,
     enableXfa: false,
     isEvalSupported: false,
+    // Font names (bold / serif detection for Edit Text and Compare) are only exported with this on.
+    fontExtraProperties: true,
     useSystemFonts: true,
   };
   const task = pdfjs.getDocument(params);

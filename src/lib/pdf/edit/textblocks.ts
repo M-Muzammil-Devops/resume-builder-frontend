@@ -1,0 +1,276 @@
+/**
+ * Edit Text (BUG-1601): finds the existing text of a page with pdf.js getTextContent and groups the
+ * runs into editable lines / blocks (iLovePDF style). Pure grouping is in `groupRuns` (unit-tested);
+ * `detectBlocks` adds font names (commonObjs) and colours sampled from a page render.
+ */
+import type { Align, FontKey, TextEditObj } from "./types";
+import { RTL_RE } from "./types";
+
+/** One pdf.js text run in visual top-left points, plus its start point in PDF user space. */
+export type Run = {
+  str: string;
+  x: number;
+  w: number;
+  base: number;
+  asc: number;
+  desc: number;
+  size: number;
+  font: FontKey;
+  bold: boolean;
+  italic: boolean;
+  fontName: string;
+  ux: number;
+  uy: number;
+};
+
+export type Block = Omit<TextEditObj, "id" | "text" | "color" | "bg"> & { key: string; color: string; bg: string };
+
+/** Closest of our three faces for a PDF font name / pdf.js family. */
+export function classifyFont(name: string, family = ""): { font: FontKey; bold: boolean; italic: boolean } {
+  const n = name.replace(/^[A-Z]{6}\+/, "");
+  const mono = /courier|mono|consol|menlo|inconsolata|code/i.test(n) || /monospace/i.test(family);
+  const serif = !mono && (/times|georgia|garamond|cambria|serif|roman|minion|palatino|book ?antiqua|baskerville|tinos|caladea|bitter|gelasio|volkhov|merriweather|playfair|pt ?serif/i.test(n.replace(/sans/gi, "")) || (/^serif$/i.test(family) && !/sans/i.test(n)));
+  return {
+    font: mono ? "mono" : serif ? "serif" : "sans",
+    bold: /bold|black|heavy|semibold|demi|extrabold|\bsb\b|,b$/i.test(n),
+    italic: /italic|oblique|,i$|-it$/i.test(n),
+  };
+}
+
+const NUMERIC = /^[\s\d.,:;()+\-−%$€£¥₹#/*]*(pkr|rs\.?|usd|eur)?[\s\d.,:;()+\-−%$€£¥₹#/*]*$/i;
+
+/** Groups runs into lines (same baseline, small gaps, same style) and lines into blocks (paragraphs). */
+export function groupRuns(runs: Run[], page: number): Block[] {
+  const fin = (v: number) => Number.isFinite(v);
+  const rs = runs.filter((r) => r.str.length && r.size > 0.5 && [r.x, r.w, r.base, r.asc, r.desc, r.size].every(fin)).sort((a, b) => a.base - b.base || a.x - b.x);
+  type Line = { runs: Run[]; text: string; x0: number; x1: number; base: number; asc: number; desc: number; size: number; style: string };
+  const lines: Line[] = [];
+  const open: Line[] = [];
+  for (const r of rs) {
+    // pdf.js adds whitespace runs that bridge table columns: they never join or widen a line.
+    if (!r.str.trim()) continue;
+    const style = `${r.font}|${r.bold}|${r.italic}`;
+    let into: Line | null = null;
+    for (const l of open) {
+      if (Math.abs(l.base - r.base) > Math.max(0.6, 0.22 * Math.min(l.size, r.size))) continue;
+      if (Math.abs(l.size - r.size) > 0.2 * Math.max(l.size, r.size)) continue;
+      if (l.style !== style) continue;
+      const gap = r.x - l.x1;
+      if (gap > 0.9 * Math.max(l.size, r.size) || gap < -0.6 * r.size) continue;
+      into = l;
+      break;
+    }
+    if (into) {
+      const gap = r.x - into.x1;
+      if (gap > 0.18 * r.size && !/\s$/.test(into.text) && !/^\s/.test(r.str)) into.text += " ";
+      into.text += r.str;
+      into.runs.push(r);
+      into.x1 = Math.max(into.x1, r.x + r.w);
+      into.asc = Math.max(into.asc, r.asc);
+      into.desc = Math.max(into.desc, r.desc);
+    } else {
+      const l: Line = { runs: [r], text: r.str, x0: r.x, x1: r.x + r.w, base: r.base, asc: r.asc, desc: r.desc, size: r.size, style };
+      lines.push(l);
+      open.push(l);
+      // lines far above can't take new runs any more
+      while (open.length > 40) open.shift();
+    }
+  }
+  const real = lines.filter((l) => l.text.trim());
+  // Paragraphs: same style + size, same left edge, regular line step of 1.0-1.75 em.
+  type B = { lines: Line[] };
+  const blocks: B[] = [];
+  const used = new Set<Line>();
+  const byBase = [...real].sort((a, b) => a.base - b.base);
+  for (const l of byBase) {
+    if (used.has(l)) continue;
+    const b: B = { lines: [l] };
+    used.add(l);
+    let last = l;
+    for (;;) {
+      const step = b.lines.length > 1 ? b.lines[1].base - b.lines[0].base : 0;
+      const next = byBase.find(
+        (m) =>
+          !used.has(m) &&
+          m.style === last.style &&
+          Math.abs(m.size - last.size) < 0.06 * last.size &&
+          Math.abs(m.x0 - l.x0) < Math.max(1.5, 0.2 * l.size) &&
+          m.base - last.base >= 1.0 * last.size &&
+          m.base - last.base <= 1.75 * last.size &&
+          (!step || Math.abs(m.base - last.base - step) < 0.15 * last.size) &&
+          RTL_RE.test(m.text) === RTL_RE.test(l.text) &&
+          !NUMERIC.test(m.text.trim()) &&
+          !NUMERIC.test(l.text.trim())
+      );
+      if (!next) break;
+      b.lines.push(next);
+      used.add(next);
+      last = next;
+    }
+    blocks.push(b);
+  }
+  return blocks.map((b, i) => {
+    const ls = b.lines;
+    const x0 = Math.min(...ls.map((l) => l.x0));
+    const x1 = Math.max(...ls.map((l) => l.x1));
+    const size = ls[0].size;
+    const top = ls[0].base - ls[0].asc;
+    const bottom = ls[ls.length - 1].base + ls[ls.length - 1].desc;
+    // Arabic presentation forms (from PDFs with shaped text) -> base letters; drop NULs of unmapped glyphs.
+    const text = ls.map((l) => l.text.replace(/\s+$/, "")).join("\n").normalize("NFKC").replace(/\u0000/g, "");
+    const rtl = RTL_RE.test(text);
+    const lefts = ls.map((l) => l.x0);
+    const rights = ls.map((l) => l.x1);
+    const spread = (v: number[]) => Math.max(...v) - Math.min(...v);
+    let align: Align = "left";
+    if (ls.length === 1) align = rtl || NUMERIC.test(text.trim()) ? "right" : "left";
+    else if (spread(lefts) > 2 && spread(rights) <= 2) align = "right";
+    else if (spread(lefts) > 2 && spread(ls.map((l) => (l.x0 + l.x1) / 2)) <= 2) align = "center";
+    else if (rtl) align = "right";
+    const [font, bold, italic] = ls[0].style.split("|");
+    const step = ls.length > 1 ? (ls[ls.length - 1].base - ls[0].base) / (ls.length - 1) : size * 1.2;
+    return {
+      key: `${page}:${i}:${Math.round(x0)}:${Math.round(top)}`,
+      kind: "textedit" as const,
+      page,
+      x: x0,
+      y: top,
+      w: Math.max(1, x1 - x0),
+      h: Math.max(1, bottom - top),
+      orig: text,
+      lines: ls.map((l) => l.base),
+      lineH: step,
+      font: font as FontKey,
+      bold: bold === "true",
+      italic: italic === "true",
+      size,
+      color: "#000000",
+      bg: "#ffffff",
+      align,
+      rtl,
+      starts: ls.flatMap((l) => l.runs.filter((r) => r.str.trim()).map((r) => ({ x: r.ux, y: r.uy }))),
+    };
+  });
+}
+
+// ---------------------------------------------------------------- browser side
+
+type PdfDoc = import("pdfjs-dist").PDFDocumentProxy;
+
+const cache = new WeakMap<PdfDoc, Map<number, Promise<Block[]>>>();
+
+/** Text blocks of one page, with sampled text / background colours. Cached per document. */
+export function detectBlocks(doc: PdfDoc, n: number): Promise<Block[]> {
+  let m = cache.get(doc);
+  if (!m) {
+    m = new Map();
+    cache.set(doc, m);
+  }
+  const hit = m.get(n);
+  if (hit) return hit;
+  const p = (async () => {
+    const { loadPdfJs, renderPage } = await import("../pdfjs");
+    const { Util } = await loadPdfJs();
+    const page = await doc.getPage(n);
+    const vp = page.getViewport({ scale: 1 });
+    await page.getOperatorList();
+    const tc = await page.getTextContent();
+    const runs: Run[] = [];
+    for (const it of tc.items) {
+      if (!("str" in it) || !it.str) continue;
+      const tx = Util.transform(vp.transform, it.transform);
+      const size = Math.hypot(tx[2], tx[3]);
+      if (!size || Math.abs(tx[1]) > size * 0.05 || tx[0] < 0) continue;
+      const st = tc.styles[it.fontName] as { ascent?: number; descent?: number; fontFamily?: string } | undefined;
+      let name = it.fontName;
+      try {
+        const f = page.commonObjs.get(it.fontName) as { name?: string; bold?: boolean; black?: boolean; italic?: boolean } | undefined;
+        name = f?.name || name;
+        const c = classifyFont(name, st?.fontFamily);
+        runs.push({
+          str: it.str,
+          x: tx[4],
+          w: it.width * vp.scale,
+          base: tx[5],
+          asc: Math.max(0.5, Math.min(1.2, Number.isFinite(st?.ascent) ? st!.ascent! : 0.8)) * size,
+          desc: Math.max(0.1, Math.min(0.5, Math.abs(Number.isFinite(st?.descent) ? st!.descent! : -0.2))) * size,
+          size,
+          font: c.font,
+          bold: c.bold || Boolean(f?.bold || f?.black),
+          italic: c.italic || Boolean(f?.italic),
+          fontName: name,
+          ux: it.transform[4],
+          uy: it.transform[5],
+        });
+      } catch {
+        /* font not resolved: skip the run */
+      }
+    }
+    const blocks = groupRuns(runs, n);
+    if (blocks.length) {
+      const scale = 2;
+      const c = await renderPage(doc, n, scale);
+      const ctx = c.getContext("2d")!;
+      const img = ctx.getImageData(0, 0, c.width, c.height);
+      for (const b of blocks) Object.assign(b, sampleColors(img, b, c.width / vp.width));
+      c.width = c.height = 0;
+    }
+    page.cleanup();
+    return blocks;
+  })();
+  m.set(n, p);
+  p.catch(() => m!.delete(n));
+  return p;
+}
+
+const hex = (r: number, g: number, b: number) => `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
+
+/** Background = most common colour on the box border; text = most common colour far from it. */
+export function sampleColors(img: { data: Uint8ClampedArray; width: number; height: number }, b: { x: number; y: number; w: number; h: number }, k: number): { color: string; bg: string } {
+  const W = img.width;
+  const H = img.height;
+  const px = (x: number, y: number) => {
+    const i = (Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))) * 4;
+    return [img.data[i], img.data[i + 1], img.data[i + 2]];
+  };
+  const x0 = Math.floor(b.x * k) - 2;
+  const y0 = Math.floor(b.y * k) - 2;
+  const x1 = Math.ceil((b.x + b.w) * k) + 2;
+  const y1 = Math.ceil((b.y + b.h) * k) + 2;
+  const count = new Map<string, { n: number; c: number[] }>();
+  const add = (c: number[]) => {
+    const key = c.map((v) => v >> 3).join(",");
+    const e = count.get(key);
+    if (e) e.n++;
+    else count.set(key, { n: 1, c });
+  };
+  for (let x = x0; x <= x1; x++) {
+    add(px(x, y0));
+    add(px(x, y1));
+  }
+  for (let y = y0; y <= y1; y++) {
+    add(px(x0, y));
+    add(px(x1, y));
+  }
+  const bg = [...count.values()].sort((a, c) => c.n - a.n)[0]?.c ?? [255, 255, 255];
+  const inside: Array<{ c: number[]; d: number }> = [];
+  for (let y = y0 + 3; y < y1 - 2; y++)
+    for (let x = x0 + 3; x < x1 - 2; x++) {
+      const c = px(x, y);
+      inside.push({ c, d: Math.abs(c[0] - bg[0]) + Math.abs(c[1] - bg[1]) + Math.abs(c[2] - bg[2]) });
+    }
+  const max = inside.reduce((m, p) => Math.max(m, p.d), 0);
+  let text = [0, 0, 0];
+  if (max > 60) {
+    const strong = inside.filter((p) => p.d >= max * 0.85);
+    const t = new Map<string, { n: number; c: number[] }>();
+    for (const p of strong) {
+      const key = p.c.map((v) => v >> 4).join(",");
+      const e = t.get(key);
+      if (e) e.n++;
+      else t.set(key, { n: 1, c: p.c });
+    }
+    text = [...t.values()].sort((a, c) => c.n - a.n)[0].c;
+  }
+  return { color: hex(text[0], text[1], text[2]), bg: hex(bg[0], bg[1], bg[2]) };
+}

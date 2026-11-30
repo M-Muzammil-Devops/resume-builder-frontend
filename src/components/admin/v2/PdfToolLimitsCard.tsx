@@ -10,7 +10,7 @@ import s from "./AdminV2.module.css";
 type Lim = { maxMb: number; maxFiles: number; perHour: number };
 type ToolSet = { enabled: boolean; free: Lim; pro: Lim };
 type Def = { id: string; title: string; kind: "browser" | "server"; multi: boolean; live: boolean };
-type Resp = { settings: { tools: Record<string, ToolSet> }; catalog: Def[]; usage24h: Record<string, number> };
+type Resp = { settings: { tools: Record<string, ToolSet>; features?: { editTextProOnly: boolean } }; catalog: Def[]; usage24h: Record<string, number> };
 
 const BOUNDS: Record<keyof Lim, [number, number]> = { maxMb: [1, 500], maxFiles: [1, 500], perHour: [0, 10000] };
 
@@ -59,6 +59,21 @@ export function PdfToolLimitsCard({ access }: { access: AdminAccess | null }) {
   const set = (id: string, plan: "free" | "pro", k: keyof Lim, v: number) =>
     setForm((f) => (f ? { ...f, [id]: { ...f[id], [plan]: { ...f[id][plan], [k]: v } } } : f));
   const toggle = (id: string) => setForm((f) => (f ? { ...f, [id]: { ...f[id], enabled: !f[id].enabled } } : f));
+
+  /** BUG-1601: Edit PDF > Edit Text for Pro only (saved at once; default off = Free under the Edit PDF limits). */
+  async function setEditTextProOnly(on: boolean) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await apiFetch<Resp>("/admin/settings/pdf-tools", { method: "PUT", body: JSON.stringify({ features: { editTextProOnly: on } }) });
+      setData((d) => (d ? { ...d, settings: { ...d.settings, features: r.settings.features } } : r));
+      setMsg(on ? "Edit Text is now Pro only." : "Edit Text is now available on Free.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function save() {
     if (!form) return;
@@ -142,6 +157,22 @@ export function PdfToolLimitsCard({ access }: { access: AdminAccess | null }) {
               })}
             </tbody>
           </table>
+        </div>
+      )}
+      {data && (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14 }} data-testid="edit-text-pro-only">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(data.settings.features?.editTextProOnly)}
+            aria-label="Edit Text (change existing PDF text) for Pro only"
+            disabled={!canEdit || busy}
+            className={cx(s.switch, data.settings.features?.editTextProOnly && s.switchOn)}
+            onClick={() => void setEditTextProOnly(!data.settings.features?.editTextProOnly)}
+          />
+          <span>
+            <b>Edit Text is Pro only</b> (Edit PDF): when off, Free users can change existing PDF text under the normal Edit PDF limits.
+          </span>
         </div>
       )}
       {canEdit && form && (

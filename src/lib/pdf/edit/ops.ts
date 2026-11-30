@@ -27,7 +27,9 @@ import {
 } from "pdf-lib";
 import { openPdf, PdfOpError, type OpResult } from "../ops";
 import { baseName } from "../ranges";
-import { RTL_RE, type DiffBox, type EditObj, type FieldObj, type FontKey, type FormFieldInfo, type FormValues, type TextObj } from "./types";
+import { RTL_RE, type DiffBox, type EditObj, type FieldObj, type FontKey, type FormFieldInfo, type FormValues, type TextEditObj, type TextObj } from "./types";
+import { drawShaped, shapeLine, shapedFonts, type ShapedFont } from "./shape";
+import { removeText, sharedContentRefs, type Target } from "./content";
 
 export { PdfOpError };
 
@@ -102,6 +104,12 @@ function color(hex: string | null | undefined) {
   return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 }
 
+function rgbOf(hex: string | null | undefined): [number, number, number] {
+  const m = /^#?([0-9a-f]{6})$/i.exec((hex || "").trim());
+  const v = m ? parseInt(m[1], 16) : 0;
+  return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
+}
+
 function dataUrlBytes(src: string): Uint8Array {
   const i = src.indexOf(",");
   const bin = atob(i >= 0 ? src.slice(i + 1) : src);
@@ -117,7 +125,7 @@ function fetchFont(file: string): Promise<Uint8Array> {
   let p = fontBytes.get(file);
   if (!p) {
     const base = typeof self !== "undefined" && self.location ? self.location.href : "http://localhost/";
-    p = fetch(new URL(`/fonts/pdf/${file}`, base).toString())
+    p = fetch(new URL(file.startsWith("/") ? file : `/fonts/pdf/${file}`, base).toString())
       .then((r) => {
         if (!r.ok) throw new Error("font");
         return r.arrayBuffer();
@@ -135,6 +143,7 @@ function fetchFont(file: string): Promise<Uint8Array> {
 /** Per-document font cache: standard fonts for plain Latin, Noto Sans / Noto Naskh Arabic otherwise. */
 function fontBook(doc: PDFDocument) {
   const cache = new Map<string, Promise<PDFFont>>();
+  const shaped = shapedFonts(doc, fetchFont);
   let kit = false;
   const custom = (file: string) => {
     if (!kit) {
@@ -157,7 +166,7 @@ function fontBook(doc: PDFDocument) {
     return p;
   };
   /** Font for one run of text. */
-  return async (text: string, key: FontKey, bold: boolean): Promise<PDFFont> => {
+  const pick = async (text: string, key: FontKey, bold: boolean): Promise<PDFFont> => {
     if (RTL_RE.test(text)) return custom(bold ? "NotoNaskhArabic-Bold.ttf" : "NotoNaskhArabic-Regular.ttf");
     if (key === "serif" || key === "mono") {
       const f = await std(
@@ -172,6 +181,20 @@ function fontBook(doc: PDFDocument) {
     }
     return custom(bold ? "NotoSans-Bold.ttf" : "NotoSans-Regular.ttf");
   };
+  /**
+   * Shaped font for Arabic-script text and Edit Text. `face` "match" picks the closest face to the
+   * original (Arimo = Arial metrics, Tinos = Times metrics), falling back to Noto when a glyph is missing.
+   */
+  const shapedFor = async (text: string, rtl: boolean, key: FontKey, bold: boolean, face: "noto" | "match"): Promise<ShapedFont> => {
+    if (rtl || RTL_RE.test(text)) return shaped.get(bold ? "NotoNaskhArabic-Bold.ttf" : "NotoNaskhArabic-Regular.ttf");
+    if (face === "match") {
+      const file = key === "serif" ? (bold ? "/fonts/Tinos-Bold.ttf" : "/fonts/Tinos-Regular.ttf") : bold ? "/fonts/Arimo-Bold.ttf" : "/fonts/Arimo-Regular.ttf";
+      const f = await shaped.get(file);
+      if (f.covers(text)) return f;
+    }
+    return shaped.get(bold ? "NotoSans-Bold.ttf" : "NotoSans-Regular.ttf");
+  };
+  return Object.assign(pick, { shapedFor, embedShaped: () => shaped.embedAll() });
 }
 
 type Run = { text: string; rtl: boolean };
@@ -219,7 +242,10 @@ async function drawText(page: PDFPage, o: TextObj, fonts: ReturnType<typeof font
   const { H } = geo(page);
   const size = Math.max(4, Math.min(200, o.size));
   const runWidth = async (r: Run) => (await fonts(r.text, o.font, o.bold)).widthOfTextAtSize(r.text, size);
+  // BUG-1601: Arabic-script lines are shaped (HarfBuzz) and embedded with a correct ToUnicode map.
+  const shapedLine = (t: string) => shapeLine(t, (seg, rtl) => fonts.shapedFor(seg, rtl, o.font, o.bold, "noto"));
   const measure = async (t: string) => {
+    if (RTL_RE.test(t)) return (await shapedLine(t)).width * size;
     let wsum = 0;
     for (const r of bidiRuns(t).runs) wsum += await runWidth(r);
     return wsum;
@@ -229,6 +255,15 @@ async function drawText(page: PDFPage, o: TextObj, fonts: ReturnType<typeof font
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (!line) continue;
+    const baselineY = o.y + (i * LINE_HEIGHT + BASELINE[o.font]) * size;
+    if (RTL_RE.test(line)) {
+      const sh = await shapedLine(line);
+      const total = sh.width * size;
+      const al = o.align === "left" && sh.rtl ? "right" : o.align;
+      const x0 = al === "center" ? o.x + (o.w - total) / 2 : al === "right" ? o.x + o.w - total : o.x;
+      drawShaped(page, sh, x0, H - baselineY, size, rgbOf(o.color));
+      continue;
+    }
     const { runs, rtl } = bidiRuns(line);
     const ordered = rtl ? [...runs].reverse() : runs;
     const widths = await Promise.all(ordered.map(runWidth));
@@ -245,6 +280,38 @@ async function drawText(page: PDFPage, o: TextObj, fonts: ReturnType<typeof font
   }
 }
 
+/**
+ * Edit Text: whiteout (unless the original text was removed from the content stream), then the new
+ * text on the original baselines, aligned like the original line.
+ */
+async function drawTextEdit(page: PDFPage, o: TextEditObj, fonts: ReturnType<typeof fontBook>, removed: boolean) {
+  const { H } = geo(page);
+  if (!removed) {
+    const p = Math.max(0.6, o.size * 0.06);
+    page.drawRectangle({ x: o.x - p, y: H - o.y - o.h - p, width: o.w + 2 * p, height: o.h + 2 * p, color: color(o.bg || "#ffffff"), opacity: 1 });
+  }
+  const size = Math.max(2, Math.min(300, o.size));
+  const lines = o.text.replace(/\r/g, "").split("\n");
+  const step = o.lineH || size * 1.2;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].replace(/\s+$/, "");
+    if (!line.trim()) continue;
+    const base = o.lines[i] ?? (o.lines[o.lines.length - 1] ?? o.y + size) + step * (i - o.lines.length + 1);
+    if (o.font === "mono" && !RTL_RE.test(line)) {
+      const f = await fonts(line, "mono", o.bold);
+      const wd = f.widthOfTextAtSize(line, size);
+      const x = o.align === "right" ? o.x + o.w - wd : o.align === "center" ? o.x + (o.w - wd) / 2 : o.x;
+      page.drawText(line, { x, y: H - base, size, font: f, color: color(o.color) });
+      continue;
+    }
+    const sh = await shapeLine(line, (seg, rtl) => fonts.shapedFor(seg, rtl, o.font, o.bold, "match"));
+    const total = sh.width * size;
+    const align = o.align;
+    const x = align === "right" ? o.x + o.w - total : align === "center" ? o.x + (o.w - total) / 2 : o.x;
+    drawShaped(page, sh, x, H - base, size, rgbOf(o.color), o.italic);
+  }
+}
+
 // ---------------------------------------------------------------- Edit / Sign
 
 async function drawObj(doc: PDFDocument, page: PDFPage, o: EditObj, fonts: ReturnType<typeof fontBook>) {
@@ -254,6 +321,8 @@ async function drawObj(doc: PDFDocument, page: PDFPage, o: EditObj, fonts: Retur
   switch (o.kind) {
     case "text":
       return drawText(page, o, fonts);
+    case "textedit":
+      return drawTextEdit(page, o, fonts, false);
     case "image": {
       const bytes = dataUrlBytes(o.src);
       const img = o.mime === "image/png" ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
@@ -374,12 +443,26 @@ export async function applyEdits(input: { name: string; bytes: Uint8Array }, obj
   }
   const used = new Set<string>(doc.getForm().getFields().map((f) => f.getName()));
   let fieldsAdded = 0;
+  const shared = objs.some((x) => x.kind === "textedit") ? sharedContentRefs(doc) : new Set<string>();
   for (const [n, list] of byPage) {
     const page = pages[n - 1];
-    const drawn = list.filter((x) => x.kind !== "note" && x.kind !== "field");
-    if (drawn.length) {
+    const edits = list.filter((x): x is TextEditObj => x.kind === "textedit" && x.text !== x.orig);
+    // Edit Text: take the original text out of the content stream where that is safe (BUG-1601).
+    const targets: Target[] = edits.map((x) => {
+      const r = userRect(page, x);
+      return { id: x.id, x0: r.x, y0: r.y, x1: r.x + r.width, y1: r.y + r.height, starts: x.starts };
+    });
+    let removed = new Set<string>();
+    try {
+      removed = removeText(doc, page, targets, shared);
+    } catch {
+      removed = new Set();
+    }
+    const drawn = list.filter((x) => x.kind !== "note" && x.kind !== "field" && x.kind !== "textedit");
+    if (drawn.length || edits.length) {
       isolate(doc, page);
       page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...visualMatrix(page)));
+      for (const ob of edits) await drawTextEdit(page, ob, fonts, removed.has(ob.id));
       for (const ob of drawn) await drawObj(doc, page, ob, fonts);
       page.pushOperators(popGraphicsState());
     }
@@ -395,6 +478,7 @@ export async function applyEdits(input: { name: string; bytes: Uint8Array }, obj
     const f = await doc.embedFont(StandardFonts.Helvetica);
     doc.getForm().updateFieldAppearances(f);
   }
+  await fonts.embedShaped();
   return { file: { name: `${baseName(input.name)}-${o.suffix}.pdf`, bytes: await save(doc), type: PDF }, count: 1 };
 }
 

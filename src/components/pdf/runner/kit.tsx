@@ -156,13 +156,13 @@ export function useTask(slug: string, limits: PdfLimits | null, reloadLimits: (f
     async (
       files: Array<{ size: number }>,
       work: (progress: (note: string, p?: number) => void) => Promise<{ file: OutFile; count: number; note?: string }>,
-      opts?: { serverRecords?: boolean }
+      opts?: { serverRecords?: boolean; feature?: "edit-text" }
     ) => {
       if (busy.current) return;
       busy.current = true;
       try {
         if (limits) {
-          const pre = precheck(limits, slug, files);
+          const pre = precheck(limits, slug, files, opts?.feature);
           if (pre) {
             if (pre.reason === "unavailable") setState({ phase: "error", message: pre.message });
             else setHit(pre);
@@ -171,7 +171,7 @@ export function useTask(slug: string, limits: PdfLimits | null, reloadLimits: (f
         }
         setState({ phase: "working", note: "Checking your plan…" });
         // Server tools check + record the task on the upload itself.
-        const blocked = opts?.serverRecords ? null : await startTask(slug, files);
+        const blocked = opts?.serverRecords ? null : await startTask(slug, files, opts?.feature);
         if (blocked) {
           setState({ phase: "idle" });
           if (blocked.reason === "unavailable" || blocked.reason === "other") setState({ phase: "error", message: blocked.message });
@@ -294,6 +294,7 @@ const REASON_TITLE: Record<string, string> = {
   files: "Too many files for your plan",
   file_size: "This file is too big for your plan",
   hourly: "Hourly limit reached",
+  pro_feature: "Pro feature",
 };
 
 export function UpgradeDialog({ hit, tool, onClose }: { hit: LimitHit; tool: ToolLimit | null; onClose: () => void }) {
