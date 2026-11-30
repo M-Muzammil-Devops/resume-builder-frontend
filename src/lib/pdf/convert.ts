@@ -4,7 +4,7 @@
  * PDF to Word / PowerPoint / Excel, fully in the browser: pdf.js gives the text with positions,
  * office.ts writes the file. Best-effort layout (paragraphs, headings, bold, tables), not a pixel copy.
  */
-import { buildDocx, buildPptx, buildXlsx, type Cell, type DocBlock, type DocRun, type Sheet } from "./office";
+import { buildDocx, buildPptx, buildXlsx, type Cell, type DocBlock, type DocRun, type Sheet, type SlideIn, type SlideText } from "./office";
 import { pageSize, renderPage, type PdfDoc } from "./pdfjs";
 import { baseName } from "./ranges";
 import { lines, pageText, type TextItem } from "./text";
@@ -29,8 +29,31 @@ function median(nums: number[]): number {
   return s[Math.floor(s.length / 2)];
 }
 
+/**
+ * BUG-1680: the Word font for a PDF font name (subset prefix and style removed; metric-compatible
+ * free fonts mapped back to the Office font they stand in for).
+ */
+export function wordFont(name: string): string {
+  const n = (name || "").replace(/^[A-Z]{6}\+/, "");
+  const k = n.toLowerCase().replace(/[^a-z]/g, "");
+  if (/carlito|calibri/.test(k)) return "Calibri";
+  if (/caladea|cambria/.test(k)) return "Cambria";
+  if (/arimo|liberationsans|helvetica|arial|nimbussans/.test(k)) return "Arial";
+  if (/tinos|liberationserif|times|nimbusrom/.test(k)) return "Times New Roman";
+  if (/cousine|liberationmono|courier|nimbusmono/.test(k)) return "Courier New";
+  if (/georgia/.test(k)) return "Georgia";
+  if (/verdana/.test(k)) return "Verdana";
+  if (/segoe/.test(k)) return "Segoe UI";
+  if (/^dejavu/.test(k)) return k.includes("serif") ? "DejaVu Serif" : k.includes("mono") ? "DejaVu Sans Mono" : "DejaVu Sans";
+  if (/^free(sans|serif|mono)/.test(k)) return k.startsWith("freeserif") ? "FreeSerif" : k.startsWith("freemono") ? "FreeMono" : "FreeSans";
+  if (/^noto/.test(k)) return n.split(/[-,]/)[0].replace(/([a-z])([A-Z])/g, "$1 $2").replace(/\s+(Regular|Bold|Italic)$/, "");
+  const fam = n.split(/[-,]/)[0].replace(/(MT|PS)+$/, "").replace(/([a-z])([A-Z])/g, "$1 $2").trim();
+  return !fam || /^(g_d|f\d|T\d|TT\d)/i.test(fam) ? "Arial" : fam;
+}
+const italicFont = (name: string) => /italic|oblique|-it\b|[a-z]It$/i.test(name || "");
+
 /** Text of one line with spaces where the PDF had gaps. RTL lines are read right to left. */
-function lineRuns(line: TextItem[]): { runs: DocRun[]; text: string; size: number; bold: boolean; left: number; right: number; top: number; rtl: boolean } {
+function lineRuns(line: TextItem[]): { runs: DocRun[]; text: string; size: number; bold: boolean; left: number; right: number; top: number; rtl: boolean; segs: { x0: number; x1: number; runs: DocRun[]; text: string }[] } {
   const rtl = RTL.test(line.map((i) => i.str).join(""));
   const items = rtl ? [...line].sort((a, b) => b.x - a.x) : line;
   const runs: DocRun[] = [];
@@ -43,9 +66,30 @@ function lineRuns(line: TextItem[]): { runs: DocRun[]; text: string; size: numbe
       if (gap > it.size * 0.15 && !/\s$/.test(last) && !/^\s/.test(t)) t = ` ${t}`;
     }
     const lr = runs[runs.length - 1];
-    if (lr && Boolean(lr.bold) === it.bold && Math.abs((lr.size ?? 0) - it.size) < 0.6) lr.text += t;
-    else runs.push({ text: t, bold: it.bold, size: it.size });
+    const font = wordFont(it.font);
+    const italic = italicFont(it.font);
+    if (lr && Boolean(lr.bold) === it.bold && Math.abs((lr.size ?? 0) - it.size) < 0.6 && lr.font === font && Boolean(lr.italic) === italic) lr.text += t;
+    else runs.push({ text: t, bold: it.bold, size: it.size, font, italic: italic || undefined });
     prev = it;
+  }
+  // pieces of the line split at wide gaps (table cells / tab stops)
+  const segs: { x0: number; x1: number; runs: DocRun[]; text: string }[] = [];
+  if (!rtl) {
+    let cur: TextItem[] = [];
+    const flush = () => {
+      const t = cur.map((i) => i.str).join("").trim();
+      if (t) {
+        const sub = lineRuns0(cur);
+        segs.push({ x0: Math.min(...cur.map((i) => i.x)), x1: Math.max(...cur.map((i) => i.x + i.w)), runs: sub, text: t });
+      }
+      cur = [];
+    };
+    for (const it of line) {
+      const last = cur[cur.length - 1];
+      if (last && it.x - (last.x + last.w) > Math.max(it.size, last.size) * 2) flush();
+      if (it.str.trim() || cur.length) cur.push(it);
+    }
+    flush();
   }
   const text = runs.map((r) => r.text).join("");
   const weight = new Map<boolean, number>();
@@ -59,7 +103,196 @@ function lineRuns(line: TextItem[]): { runs: DocRun[]; text: string; size: numbe
     right: Math.max(...line.map((i) => i.x + i.w)),
     top: Math.min(...line.map((i) => i.y)),
     rtl,
+    segs,
   };
+}
+
+/** Runs of a few items (one table cell): same rules as a line, no segments. */
+function lineRuns0(items: TextItem[]): DocRun[] {
+  const runs: DocRun[] = [];
+  let prev: TextItem | null = null;
+  for (const it of items) {
+    let t = it.str;
+    if (prev && it.x - (prev.x + prev.w) > it.size * 0.15 && !/\s$/.test(runs[runs.length - 1]?.text ?? "") && !/^\s/.test(t)) t = ` ${t}`;
+    const font = wordFont(it.font);
+    const italic = italicFont(it.font);
+    const lr = runs[runs.length - 1];
+    if (lr && Boolean(lr.bold) === it.bold && Math.abs((lr.size ?? 0) - it.size) < 0.6 && lr.font === font && Boolean(lr.italic) === italic) lr.text += t;
+    else runs.push({ text: t, bold: it.bold, size: it.size, font, italic: italic || undefined });
+    prev = it;
+  }
+  if (runs.length) {
+    runs[0].text = runs[0].text.trimStart();
+    runs[runs.length - 1].text = runs[runs.length - 1].text.trimEnd();
+  }
+  return runs;
+}
+
+/**
+ * BUG-1680: finds a two-column layout: a vertical gutter in the middle of the page that most text
+ * does not cross and that has text on both sides on many lines. Returns the items split into
+ * full-width head / foot and the two columns, or null for a one-column page.
+ */
+function columnsOf(items: TextItem[], W: number): { gutter: number; gap: number; head: TextItem[]; left: TextItem[]; right: TextItem[]; foot: TextItem[] } | null {
+  const its = items.filter((i) => i.str.trim());
+  const total = its.reduce((a, i) => a + i.str.length, 0);
+  if (total < 200) return null;
+  const ok: number[] = [];
+  for (let g = W * 0.3; g <= W * 0.7; g += 2) {
+    let cross = 0, left = 0, right = 0;
+    const rows = new Map<number, number>();
+    for (const i of its) {
+      if (i.x < g - 3 && i.x + i.w > g + 3) cross += i.str.length;
+      else if (i.x + i.w <= g + 3) {
+        left += i.str.length;
+        rows.set(Math.round(i.y / 4), (rows.get(Math.round(i.y / 4)) ?? 0) | 1);
+      } else {
+        right += i.str.length;
+        rows.set(Math.round(i.y / 4), (rows.get(Math.round(i.y / 4)) ?? 0) | 2);
+      }
+    }
+    const both = [...rows.values()].filter((v) => v === 3).length;
+    if (cross <= total * 0.15 && left >= total * 0.25 && right >= total * 0.25 && both >= 5) ok.push(g);
+  }
+  if (!ok.length) return null;
+  // the middle of the longest run of good gutter positions
+  let best: number[] = [], run: number[] = [];
+  for (const g of ok) {
+    if (run.length && g - run[run.length - 1] > 2.5) run = [];
+    run.push(g);
+    if (run.length > best.length) best = [...run];
+  }
+  const gutter = best[Math.floor(best.length / 2)];
+  const full = its.filter((i) => i.x < gutter - 3 && i.x + i.w > gutter + 3);
+  const colItems = its.filter((i) => !full.includes(i));
+  const top = Math.min(...colItems.map((i) => i.y));
+  const bottom = Math.max(...colItems.map((i) => i.y));
+  const leftItems = colItems.filter((i) => i.x + i.w <= gutter + 3);
+  const rightItems = colItems.filter((i) => !leftItems.includes(i));
+  const leftEdge = Math.max(...leftItems.map((i) => i.x + i.w));
+  const rightStart = Math.min(...rightItems.map((i) => i.x));
+  return {
+    gutter: rightStart,
+    gap: Math.max(12, rightStart - leftEdge),
+    head: full.filter((i) => i.y < top),
+    left: [...leftItems, ...full.filter((i) => i.y >= top && i.y <= bottom)],
+    right: rightItems,
+    foot: full.filter((i) => i.y > bottom),
+  };
+}
+
+type LineInfo = ReturnType<typeof lineRuns>;
+
+/**
+ * BUG-1680: consecutive short lines whose pieces start at two or more clearly separate x positions
+ * (at least 3 em apart) form a grid; it becomes a borderless Word table instead of loose paragraphs.
+ */
+function tableOf(rows: LineInfo[], size: { w: number }, margin: number, body: number): DocBlock | null {
+  if (rows.length < 2) return null;
+  const segs = rows.flatMap((r) => r.segs);
+  if (!segs.length || segs.some((g) => g.text.length > 60)) return null;
+  const xs = [...segs.map((g) => g.x0)].sort((a, b) => a - b);
+  const anchors: number[] = [];
+  for (const x of xs) if (!anchors.length || x - anchors[anchors.length - 1] > body * 3) anchors.push(x);
+  if (anchors.length < 2 || anchors.length > 8) return null;
+  const centred = rows.every((r) => Math.abs((r.left + r.right) / 2 - size.w / 2) < size.w * 0.05);
+  if (centred) return null;
+  const col = (x: number) => {
+    let k = 0;
+    anchors.forEach((a, i) => {
+      if (x >= a - body * 0.5) k = i;
+    });
+    return k;
+  };
+  const right = Math.max(...segs.map((g) => g.x1));
+  const widths = anchors.map((a, i) => (i + 1 < anchors.length ? anchors[i + 1] - a : Math.max(body * 4, right - a + body)));
+  const out: DocRun[][][] = rows.map((r) => {
+    const cells: DocRun[][] = anchors.map(() => []);
+    for (const g of r.segs) {
+      const c = cells[col(g.x0)];
+      if (c.length) c.push({ text: " " });
+      c.push(...g.runs.map((x) => ({ ...x, size: Math.abs((x.size ?? body) - body) > 0.8 ? x.size : undefined })));
+    }
+    return cells;
+  });
+  return { type: "table", rows: out, widths, indent: Math.max(0, anchors[0] - margin) || undefined };
+}
+
+/** Lines -> paragraphs and grids (tables). */
+function paraBlocks(ls: LineInfo[], size: { w: number; h: number }, body: number, margin: number, rtlEdge?: number): DocBlock[] {
+  const out: DocBlock[] = [];
+  let i = 0;
+  let flow: LineInfo[] = [];
+  const cellish = (l: LineInfo) => !l.rtl && l.segs.length > 0 && l.segs.every((g) => g.text.length <= 60) && l.right - l.left < size.w * 0.75;
+  while (i < ls.length) {
+    if (cellish(ls[i])) {
+      let j = i + 1;
+      while (j < ls.length && cellish(ls[j]) && Math.abs(ls[j].size - ls[i].size) < 1.2 && ls[j].top - ls[j - 1].top < ls[j].size * 3) j++;
+      const t = j - i >= 2 ? tableOf(ls.slice(i, j), size, margin, body) : null;
+      if (t) {
+        out.push(...paraBlocks0(flow, size, body, margin, rtlEdge), t);
+        flow = [];
+        i = j;
+        continue;
+      }
+    }
+    flow.push(ls[i++]);
+  }
+  out.push(...paraBlocks0(flow, size, body, margin, rtlEdge));
+  return out;
+}
+
+/** Lines -> paragraphs (joined lines), headings by size, centring and indents. */
+function paraBlocks0(ls: LineInfo[], size: { w: number; h: number }, body: number, margin: number, rtlEdge?: number): DocBlock[] {
+  const blocks: DocBlock[] = [];
+  type Para = { lines: typeof ls; lastBottom: number };
+  let cur: Para | null = null;
+  const paras: Para[] = [];
+  ls.forEach((l) => {
+    const y = l.top;
+    const prev: (typeof ls)[number] | undefined = cur?.lines[cur.lines.length - 1];
+    const gap = cur ? y - cur.lastBottom : Infinity;
+    const bullet = /^\s*([•●▪◦■\-–*]|\d+[.)])\s/.test(l.text);
+    const same = prev && Math.abs(prev.size - l.size) < 0.8 && prev.bold === l.bold && !bullet && gap < l.size * 0.9 && !/[.:!?؟۔]\s*$/.test(prev.text.trim());
+    const cont = prev && Math.abs(prev.size - l.size) < 0.8 && prev.bold === l.bold && !bullet && gap < l.size * 0.6;
+    if (cur && (same || cont)) {
+      cur.lines.push(l);
+      cur.lastBottom = y + l.size;
+    } else {
+      cur = { lines: [l], lastBottom: y + l.size };
+      paras.push(cur);
+    }
+  });
+  for (const p of paras) {
+    const l0 = p.lines[0];
+    const sz = Math.max(...p.lines.map((l) => l.size));
+    const text = p.lines.map((l) => l.text.trim()).join(" ");
+    const heading: 1 | 2 | 3 | undefined = sz >= body * 1.5 ? 1 : sz >= body * 1.2 ? 2 : l0.bold && p.lines.length === 1 && text.length < 80 && p.lines.every((l) => l.bold) ? 3 : undefined;
+    const center = p.lines.every((l) => Math.abs((l.left + l.right) / 2 - size.w / 2) < size.w * 0.05 && l.left > size.w * 0.18);
+    const runs: DocRun[] = [];
+    p.lines.forEach((l, i) => {
+      l.runs.forEach((r, j) => {
+        const t = i > 0 && j === 0 ? ` ${r.text.trimStart()}` : r.text;
+        runs.push({ text: t, bold: heading ? undefined : r.bold, italic: r.italic, font: r.font, size: heading ? undefined : Math.abs((r.size ?? body) - body) > 0.8 ? r.size : undefined });
+      });
+    });
+    const left = Math.max(0, Math.round(Math.min(...p.lines.map((l) => l.left)) - margin));
+    const rightGap = rtlEdge ? Math.max(0, Math.round(rtlEdge - Math.max(...p.lines.map((l) => l.right)))) : 0;
+    const cap = (v: number) => (v > 12 ? Math.min(v, 200) : undefined);
+    // a single line like "Developer, Acme      2021 - Present": the last piece stays at the right edge (right tab)
+    const segs = p.lines.length === 1 ? l0.segs : [];
+    if (!center && rtlEdge && segs.length === 2 && rtlEdge - segs[1].x1 < size.w * 0.12 && segs[1].x0 > size.w * 0.5 && segs[1].x0 - segs[0].x1 > body * 3) {
+      const keep = (r: DocRun) => ({ ...r, bold: heading ? undefined : r.bold, size: heading ? undefined : Math.abs((r.size ?? body) - body) > 0.8 ? r.size : undefined });
+      blocks.push({ type: "p", runs: [...segs[0].runs.map(keep), { text: "\t" }, ...segs[1].runs.map(keep)], heading, indent: cap(left), tabRight: rtlEdge - margin });
+      continue;
+    }
+    if (center) blocks.push({ type: "p", runs, heading, align: "center" });
+    else if (!l0.rtl) blocks.push({ type: "p", runs, heading, indent: cap(left) });
+    // RTL: right-aligned (normal) keeps its distance from the right edge; a line sitting at the left stays left
+    else if (rtlEdge && left + 12 < rightGap) blocks.push({ type: "p", runs, heading, align: "left", indent: cap(left) });
+    else blocks.push({ type: "p", runs, heading, indentRight: cap(rightGap) });
+  }
+  return blocks;
 }
 
 export async function pdfToWord(doc: PdfDoc, name: string, o: { images: boolean }, progress: Progress): Promise<OutFile> {
@@ -86,53 +319,97 @@ export async function pdfToWord(doc: PdfDoc, name: string, o: { images: boolean 
         blocks.push({ type: "img", bytes: img.bytes, w: img.w * k, h: img.h * k });
       }
     } else {
-      type Para = { lines: typeof ls; lastBottom: number };
-      let cur: Para | null = null;
-      const paras: Para[] = [];
-      ls.forEach((l) => {
-        const y = l.top;
-        const prev: (typeof ls)[number] | undefined = cur?.lines[cur.lines.length - 1];
-        const gap = cur ? y - cur.lastBottom : Infinity;
-        const bullet = /^\s*([•●▪◦■\-–*]|\d+[.)])\s/.test(l.text);
-        const same = prev && Math.abs(prev.size - l.size) < 0.8 && prev.bold === l.bold && !bullet && gap < l.size * 0.9 && !/[.:!?؟۔]\s*$/.test(prev.text.trim());
-        const cont = prev && Math.abs(prev.size - l.size) < 0.8 && prev.bold === l.bold && !bullet && gap < l.size * 0.6;
-        if (cur && (same || cont)) {
-          cur.lines.push(l);
-          cur.lastBottom = y + l.size;
-        } else {
-          cur = { lines: [l], lastBottom: y + l.size };
-          paras.push(cur);
-        }
-      });
-      for (const p of paras) {
-        const l0 = p.lines[0];
-        const sz = Math.max(...p.lines.map((l) => l.size));
-        const text = p.lines.map((l) => l.text.trim()).join(" ");
-        const heading: 1 | 2 | 3 | undefined = sz >= body * 1.5 ? 1 : sz >= body * 1.2 ? 2 : l0.bold && p.lines.length === 1 && text.length < 80 && p.lines.every((l) => l.bold) ? 3 : undefined;
-        const center = p.lines.every((l) => Math.abs((l.left + l.right) / 2 - size.w / 2) < size.w * 0.05 && l.left > size.w * 0.18);
-        const runs: DocRun[] = [];
-        p.lines.forEach((l, i) => {
-          l.runs.forEach((r, j) => {
-            const t = i > 0 && j === 0 ? ` ${r.text.trimStart()}` : r.text;
-            runs.push({ text: t, bold: heading ? undefined : r.bold, size: heading ? undefined : Math.abs((r.size ?? body) - body) > 0.8 ? r.size : undefined });
-          });
-        });
-        const indent = !center && !l0.rtl ? Math.max(0, Math.round(l0.left - margin)) : 0;
-        blocks.push({ type: "p", runs, heading, align: center ? "center" : undefined, indent: indent > 12 ? Math.min(indent, 200) : undefined });
+      const col = columnsOf(pages[n - 1], size.w);
+      if (!col) blocks.push(...paraBlocks(ls, size, body, margin, size.w - margin));
+      else {
+        // BUG-1680: two-column page -> a Word section with two real columns (header / footer lines stay full width)
+        const L = (items: TextItem[]) => lines(items).map(lineRuns).filter((l) => l.text.trim());
+        blocks.push(...paraBlocks(L(col.head), size, body, margin), { type: "section", cols: 1 });
+        blocks.push(...paraBlocks(L(col.left), size, body, margin), { type: "colbreak" });
+        blocks.push(...paraBlocks(L(col.right), size, body, col.gutter), { type: "section", cols: 2, gap: col.gap });
+        blocks.push(...paraBlocks(L(col.foot), size, body, margin));
       }
     }
     if (n < doc.numPages) blocks.push({ type: "break" });
   }
   progress("Writing the Word file…", 0.95);
-  const bytes = buildDocx(blocks, { w: first.w, h: first.h, margin });
+  // BUG-1680: the document font = the font with the most characters; other fonts are set per run
+  const chars = new Map<string, number>();
+  for (const it of pages.flat()) if (!RTL.test(it.str)) chars.set(wordFont(it.font), (chars.get(wordFont(it.font)) ?? 0) + it.str.trim().length);
+  const font = [...chars].sort((a, b) => b[1] - a[1])[0]?.[0] || "Calibri";
+  const bytes = buildDocx(blocks, { w: first.w, h: first.h, margin, font });
   return { name: `${baseName(name)}.docx`, bytes, type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
 }
 
-export async function pdfToPowerPoint(doc: PdfDoc, name: string, o: { dpi: number }, progress: Progress): Promise<OutFile> {
-  const slides: Array<{ bytes: Uint8Array; w: number; h: number }> = [];
+const fontFamily = (name: string) => (/courier|mono|consol/i.test(name) ? "Courier New" : /times|serif|georgia|garamond|cambria|book/i.test(name) && !/sans/i.test(name) ? "Times New Roman" : "Arial");
+const hex2 = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0");
+
+/**
+ * BUG-1679: editable slides. The page is drawn twice: with text (to read each line's colour) and
+ * without (the slide background picture). Every line of text becomes a real text box on top, split
+ * where a wide gap shows separate columns / table cells.
+ */
+async function editableSlide(doc: PdfDoc, n: number, dpi: number): Promise<SlideIn> {
+  const size = await pageSize(doc, n);
+  const scale = Math.min(dpi / 72, 2600 / Math.max(size.w, size.h));
+  const full = await renderPage(doc, n, scale);
+  const bg = await renderPage(doc, n, scale, undefined, { noText: true });
+  const a = full.getContext("2d")!.getImageData(0, 0, full.width, full.height).data;
+  const b = bg.getContext("2d")!.getImageData(0, 0, bg.width, bg.height).data;
+  const colorAt = (x0: number, y0: number, x1: number, y1: number) => {
+    let best = -1;
+    let col = "000000";
+    const W = full.width;
+    for (let y = Math.max(0, Math.floor(y0 * scale)); y < Math.min(full.height, Math.ceil(y1 * scale)); y += 1)
+      for (let x = Math.max(0, Math.floor(x0 * scale)); x < Math.min(W, Math.ceil(x1 * scale)); x += 1) {
+        const k = (y * W + x) * 4;
+        const d = Math.abs(a[k] - b[k]) + Math.abs(a[k + 1] - b[k + 1]) + Math.abs(a[k + 2] - b[k + 2]);
+        if (d > best) {
+          best = d;
+          col = hex2(a[k]) + hex2(a[k + 1]) + hex2(a[k + 2]);
+        }
+      }
+    return col;
+  };
+  const texts: SlideText[] = [];
+  for (const line of lines(await pageText(doc, n, true))) {
+    let seg: TextItem[] = [];
+    const flush = () => {
+      if (!seg.length) return;
+      const x0 = seg[0].x;
+      const x1 = Math.max(...seg.map((i) => i.x + i.w));
+      const y0 = Math.min(...seg.map((i) => i.y));
+      const h = Math.max(...seg.map((i) => i.h));
+      const text = seg.map((i) => i.str).join("");
+      texts.push({
+        x: x0,
+        y: y0,
+        w: x1 - x0,
+        h,
+        rtl: RTL.test(text),
+        runs: seg.map((i) => ({ text: i.str, size: i.size, bold: i.bold, font: fontFamily(i.font), color: colorAt(i.x, i.y, i.x + i.w, i.y + i.h) })),
+      });
+      seg = [];
+    };
+    for (const it of line) {
+      const prev = seg[seg.length - 1];
+      if (prev && it.x - (prev.x + prev.w) > Math.max(prev.size, it.size) * 1.5) flush();
+      else if (prev && it.x - (prev.x + prev.w) > Math.max(prev.size, it.size) * 0.15 && !/\s$/.test(prev.str) && !/^\s/.test(it.str)) seg.push({ ...prev, str: " ", w: 0 });
+      seg.push(it);
+    }
+    flush();
+  }
+  const blob = await new Promise<Blob | null>((r) => bg.toBlob(r, "image/jpeg", 0.85));
+  full.width = full.height = bg.width = bg.height = 0;
+  if (!blob) throw new Error("Could not draw a page.");
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), w: size.w, h: size.h, texts };
+}
+
+export async function pdfToPowerPoint(doc: PdfDoc, name: string, o: { dpi: number; editable?: boolean }, progress: Progress): Promise<OutFile> {
+  const slides: SlideIn[] = [];
   for (let n = 1; n <= doc.numPages; n++) {
     progress(`Drawing slide ${n} of ${doc.numPages}…`, (n - 1) / doc.numPages);
-    slides.push(await jpeg(doc, n, o.dpi));
+    slides.push(o.editable === false ? await jpeg(doc, n, o.dpi) : await editableSlide(doc, n, o.dpi));
   }
   progress("Writing the PowerPoint file…", 0.97);
   const first = slides[0];

@@ -3,7 +3,8 @@
  * reader sees it (rotation applied), origin top-left. `page` is 1-based.
  */
 export type FontKey = "sans" | "serif" | "mono";
-export type Align = "left" | "center" | "right";
+/** "start" = the paragraph's start side (left for Latin, right for Urdu / Arabic); the rest are physical (BUG-1703). */
+export type Align = "start" | "left" | "center" | "right";
 
 type Base = { id: string; page: number; x: number; y: number; w: number; h: number; opacity?: number };
 
@@ -17,7 +18,8 @@ export type PenObj = Base & { kind: "pen"; points: number[]; bw: number; bh: num
 export type MarkupObj = Base & { kind: "highlight" | "underline" | "strike"; color: string };
 export type WhiteoutObj = Base & { kind: "whiteout"; color: string };
 export type NoteObj = Base & { kind: "note"; text: string; color: string };
-export type FieldObj = Base & { kind: "field"; ftype: "text" | "checkbox"; name: string };
+/** BUG-1683: radio (one choice per `group`, `name` is the option value), dropdown (`options`), signature, required. */
+export type FieldObj = Base & { kind: "field"; ftype: "text" | "checkbox" | "radio" | "dropdown" | "signature"; name: string; group?: string; options?: string[]; required?: boolean };
 
 /**
  * Edit Text (BUG-1601): an existing line / block of the PDF, re-typed. x, y, w, h is the original box;

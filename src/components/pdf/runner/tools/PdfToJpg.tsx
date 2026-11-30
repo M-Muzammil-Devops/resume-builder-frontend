@@ -11,6 +11,8 @@ type Q = "96" | "150" | "220";
 
 export default function PdfToJpgTool() {
   const [quality, setQuality] = useState<Q>("150");
+  // BUG-1676: "Page to JPG" renders whole pages; "Extract images" saves the pictures inside the PDF.
+  const [mode, setMode] = useState<"pages" | "images">("pages");
   const [which, setWhich] = useState<"all" | "some">("all");
   const [ranges, setRanges] = useState("");
   const pick = (pages: number): { list: number[]; error: string | null } => {
@@ -35,9 +37,16 @@ export default function PdfToJpgTool() {
         return (
           <>
             <p className={s.sideTitle}>PDF to JPG options</p>
-            <Field label="Image quality">
-              <Seg label="Image quality" value={quality} options={[["96", "Normal"], ["150", "High"], ["220", "Best"]]} onChange={setQuality} />
+            <Field label="Mode">
+              <Seg label="Mode" value={mode} options={[["pages", "Page to JPG"], ["images", "Extract images"]]} onChange={setMode} />
             </Field>
+            {mode === "pages" ? (
+              <Field label="Image quality">
+                <Seg label="Image quality" value={quality} options={[["96", "Normal"], ["150", "High"], ["220", "Best"]]} onChange={setQuality} />
+              </Field>
+            ) : (
+              <p className={s.muted}>Every picture inside the chosen pages is saved as a JPG at its own size. Text and drawings are not included.</p>
+            )}
             <Field label="Pages">
               <Seg label="Pages" value={which} options={[["all", "All pages"], ["some", "Choose pages"]]} onChange={setWhich} />
             </Field>
@@ -46,7 +55,13 @@ export default function PdfToJpgTool() {
                 <input className={cx(s.input, error && s.inputBad)} value={ranges} placeholder="1" onChange={(e) => setRanges(e.target.value)} />
               </Field>
             )}
-            {error ? <p className={s.bad}>{error}</p> : <p className={s.count}>{list.length} JPG image{list.length === 1 ? "" : "s"}{list.length > 1 ? " in a ZIP" : ""}</p>}
+            {error ? (
+              <p className={s.bad}>{error}</p>
+            ) : mode === "images" ? (
+              <p className={s.count}>Images from {list.length} page{list.length === 1 ? "" : "s"}</p>
+            ) : (
+              <p className={s.count}>{list.length} JPG image{list.length === 1 ? "" : "s"}{list.length > 1 ? " in a ZIP" : ""}</p>
+            )}
           </>
         );
       }}
@@ -56,6 +71,15 @@ export default function PdfToJpgTool() {
           if (!doc) throw new Error("The PDF is still loading. Try again in a moment.");
           const scale = Number(quality) / 72;
           const base = baseName(file.name);
+          if (mode === "images") {
+            const { extractImages } = await import("@/lib/pdf/extractImages");
+            const imgs = await extractImages(doc, list, base, progress);
+            if (!imgs.length) throw new Error("No pictures were found in these pages. Use “Page to JPG” to save the pages themselves.");
+            if (imgs.length === 1) return { file: imgs[0], count: 1 };
+            progress("Packing the ZIP…", 1);
+            const { zipFiles } = await import("@/lib/pdf/zip");
+            return { file: zipFiles(imgs, `${base}-images.zip`), count: imgs.length };
+          }
           const out: Array<{ name: string; bytes: Uint8Array; type: string }> = [];
           for (let i = 0; i < list.length; i++) {
             progress(`Converting page ${i + 1} of ${list.length}…`, i / list.length);

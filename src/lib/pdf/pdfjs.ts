@@ -44,7 +44,11 @@ export async function openForRender(bytes: Uint8Array, password?: string): Promi
     return await task.promise;
   } catch (err) {
     const name = (err as { name?: string })?.name;
-    if (name === "PasswordException") throw Object.assign(new Error("This PDF is password-protected. Remove the password first, then try again."), { code: "ENCRYPTED" });
+    if (name === "PasswordException") {
+      // BUG-1686: the tool asks for the password (pdf.js code 2 = wrong password)
+      if (password && (err as { code?: number }).code === 2) throw Object.assign(new Error("That password is not right. Try again."), { code: "WRONG_PASSWORD" });
+      throw Object.assign(new Error("This PDF is password-protected."), { code: "ENCRYPTED" });
+    }
     throw Object.assign(new Error("This file could not be read. It may be damaged or not a real PDF."), { code: "BAD_PDF" });
   }
 }
@@ -53,7 +57,7 @@ export async function openForRender(bytes: Uint8Array, password?: string): Promi
 const MAX_PIXELS = 14_000_000;
 
 /** Renders one 1-based page to a canvas at `scale` (capped to MAX_PIXELS). */
-export async function renderPage(doc: PdfDoc, pageNo: number, scale: number, canvas?: HTMLCanvasElement): Promise<HTMLCanvasElement> {
+export async function renderPage(doc: PdfDoc, pageNo: number, scale: number, canvas?: HTMLCanvasElement, o?: { annotations?: boolean; noText?: boolean }): Promise<HTMLCanvasElement> {
   const page = await doc.getPage(pageNo);
   let viewport = page.getViewport({ scale });
   const px = viewport.width * viewport.height;
@@ -65,7 +69,13 @@ export async function renderPage(doc: PdfDoc, pageNo: number, scale: number, can
   if (!ctx) throw new Error("Canvas is not available in this browser.");
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, c.width, c.height);
-  await page.render({ canvasContext: ctx, viewport, canvas: c }).promise;
+  // PDF to PowerPoint (BUG-1679): a background without the text (pdf.js draws font glyphs with fillText).
+  if (o?.noText) {
+    ctx.fillText = () => undefined;
+    ctx.strokeText = () => undefined;
+  }
+  // annotationMode 0 = DISABLE (pdf.js AnnotationMode), used when a page is flattened and keeps its annotations
+  await page.render({ canvasContext: ctx, viewport, canvas: c, ...(o?.annotations === false ? { annotationMode: 0 } : {}) }).promise;
   page.cleanup();
   return c;
 }

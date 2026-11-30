@@ -10,7 +10,7 @@ import e from "../../editor/Editor.module.css";
 import { SinglePdfTool } from "../frame";
 import { runnerStyles as s } from "../kit";
 
-const TOOLS: EditorTool[] = ["select", "field-text", "field-check"];
+const TOOLS: EditorTool[] = ["select", "field-text", "field-check", "field-radio", "field-dropdown", "field-sign"];
 
 /** Fill-in inputs placed over the PDF's own form fields. */
 function FieldLayer({ n, k, fields, values, setValue }: { n: number; k: number; fields: FormFieldInfo[]; values: FormValues; setValue: (name: string, v: string | boolean) => void }) {
@@ -75,6 +75,7 @@ export default function Forms() {
   const [infoErr, setInfoErr] = useState<string | null>(null);
   const [values, setValues] = useState<FormValues>({});
   const [flatten, setFlatten] = useState(false);
+  const [detected, setDetected] = useState<number | null>(null);
   useEffect(() => {
     let alive = true;
     if (!file) return;
@@ -99,6 +100,7 @@ export default function Forms() {
         setValues({});
         setInfo(null);
         setInfoErr(null);
+        setDetected(null);
         setFile(f);
       }}
       main={({ doc, pages }) =>
@@ -112,7 +114,7 @@ export default function Forms() {
           />
         )
       }
-      side={() => (
+      side={({ doc }) => (
         <>
           <p className={s.sideTitle}>PDF Forms</p>
           {!info && !infoErr && <p className={s.muted}>Looking for form fields…</p>}
@@ -123,7 +125,27 @@ export default function Forms() {
             </p>
           )}
           {info?.xfa && !fields.length && <p className={s.bad}>This is an XFA form (Adobe LiveCycle). Only its basic fields can be used here.</p>}
-          <p className={s.muted}>Type straight into the blue fields. To make your own form, pick Text field or Checkbox and draw on the page.</p>
+          <p className={s.muted}>Type straight into the blue fields. To make your own form, pick a field type (text, checkbox, radio, dropdown, signature) and draw on the page.</p>
+          {info && !fields.length && doc && (
+            <button
+              type="button"
+              className={e.btn}
+              data-testid="forms-detect"
+              onClick={async () => {
+                const { detectFields } = await import("@/lib/pdf/edit/detectFields");
+                const found = await detectFields(doc, async (n) => (await doc.getPage(n)).getViewport({ scale: 1 }).width);
+                found.forEach((f) => store.add(f));
+                setDetected(found.length);
+              }}
+            >
+              Detect fields automatically
+            </button>
+          )}
+          {detected !== null && (
+            <p className={s.count} role="status">
+              {detected ? `${detected} field${detected === 1 ? "" : "s"} found: check, move or rename them, then save.` : "No blanks, boxes or labels to fill were found."}
+            </p>
+          )}
           {store.sel && <EditorPanel store={store} compact />}
           {added.length > 0 && <p className={s.count}>{added.length} new field{added.length === 1 ? "" : "s"}</p>}
           <label className={e.row}>

@@ -106,15 +106,16 @@ export function EditorPanel({ store, compact = false }: { store: EditorStore; co
             <label>
               <input type="checkbox" checked={o?.kind === "text" ? o.bold : st.bold} onChange={(ev) => set({ bold: ev.target.checked })} /> Bold
             </label>
-            {(["left", "center", "right"] as const).map((a) => (
+            {(["start", "left", "center", "right"] as const).map((a) => (
               <button
                 key={a}
                 type="button"
                 className={cx(e.tool, (o?.kind === "text" ? o.align : st.align) === a && e.toolOn)}
                 onClick={() => set({ align: a })}
-                aria-label={`Align ${a}`}
+                aria-label={a === "start" ? "Align automatically (by writing direction)" : `Align ${a}`}
+                title={a === "start" ? "Left for English, right for Urdu / Arabic" : undefined}
               >
-                {a[0].toUpperCase() + a.slice(1)}
+                {a === "start" ? "Auto" : a[0].toUpperCase() + a.slice(1)}
               </button>
             ))}
           </div>
@@ -157,16 +158,50 @@ export function EditorPanel({ store, compact = false }: { store: EditorStore; co
         </div>
       )}
       {o?.kind === "field" && (
-        <label className={e.row}>
-          Name
-          <input
-            className={e.typed}
-            style={{ height: 34, flex: 1, minWidth: 0 }}
-            value={o.name}
-            maxLength={60}
-            onChange={(ev) => store.update(o.id, { name: ev.target.value.replace(/[^\w-]/g, "_") } as Partial<EditObj>)}
-          />
-        </label>
+        <>
+          {o.ftype === "radio" && (
+            <label className={e.row}>
+              Group
+              <input
+                className={e.typed}
+                style={{ height: 34, flex: 1, minWidth: 0 }}
+                value={o.group ?? ""}
+                maxLength={60}
+                aria-label="Radio group"
+                onChange={(ev) => store.update(o.id, { group: ev.target.value.replace(/[^\w-]/g, "_") } as Partial<EditObj>)}
+              />
+            </label>
+          )}
+          <label className={e.row}>
+            {o.ftype === "radio" ? "Value" : "Name"}
+            <input
+              className={e.typed}
+              style={{ height: 34, flex: 1, minWidth: 0 }}
+              value={o.name}
+              maxLength={60}
+              aria-label="Field name"
+              onChange={(ev) => store.update(o.id, { name: ev.target.value.replace(/[^\w-]/g, "_") } as Partial<EditObj>)}
+            />
+          </label>
+          {o.ftype === "dropdown" && (
+            <label className={e.row}>
+              Choices
+              <input
+                className={e.typed}
+                style={{ height: 34, flex: 1, minWidth: 0 }}
+                value={(o.options ?? []).join(", ")}
+                maxLength={400}
+                aria-label="Dropdown choices"
+                onChange={(ev) => store.update(o.id, { options: ev.target.value.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 50) } as Partial<EditObj>)}
+              />
+            </label>
+          )}
+          {o.ftype !== "radio" && (
+            <label className={e.row}>
+              <input type="checkbox" checked={Boolean(o.required)} onChange={(ev) => store.update(o.id, { required: ev.target.checked } as Partial<EditObj>)} /> Required
+            </label>
+          )}
+        </>
       )}
       {o && o.kind !== "whiteout" && o.kind !== "field" && o.kind !== "note" && (
         <div className={e.row}>

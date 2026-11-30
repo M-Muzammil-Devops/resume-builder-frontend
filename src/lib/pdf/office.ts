@@ -29,20 +29,61 @@ function zip(files: Record<string, Uint8Array>): Uint8Array {
 
 // ---------------------------------------------------------------- DOCX
 
-export type DocRun = { text: string; bold?: boolean; italic?: boolean; size?: number };
+export type DocRun = { text: string; bold?: boolean; italic?: boolean; size?: number; font?: string };
 export type DocBlock =
-  | { type: "p"; runs: DocRun[]; heading?: 1 | 2 | 3; align?: "left" | "center" | "right"; indent?: number; spaceAfter?: number }
+  | { type: "p"; runs: DocRun[]; heading?: 1 | 2 | 3; align?: "left" | "center" | "right"; indent?: number; indentRight?: number; spaceAfter?: number; tabRight?: number }
   | { type: "img"; bytes: Uint8Array; w: number; h: number }
-  | { type: "break" };
+  | { type: "break" }
+  /** ends the current section (continuous) with `cols` columns (BUG-1680) */
+  | { type: "section"; cols: number; gap?: number }
+  | { type: "colbreak" }
+  /** BUG-1680: text laid out in a grid -> a borderless Word table (cells of runs, column widths in pt) */
+  | { type: "table"; rows: DocRun[][][]; widths: number[]; indent?: number };
 
-export function buildDocx(blocks: DocBlock[], page: { w: number; h: number; margin: number }): Uint8Array {
+export function buildDocx(blocks: DocBlock[], page: { w: number; h: number; margin: number; font?: string }): Uint8Array {
+  const baseFont = page.font || "Calibri";
+  const runXml = (r: DocRun, rtl: boolean) => {
+    const f = r.font && r.font !== baseFont ? esc(r.font) : "";
+    const rpr = [f ? `<w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:cs="${f}"/>` : "", r.bold ? "<w:b/><w:bCs/>" : "", r.italic ? "<w:i/><w:iCs/>" : "", r.size ? `<w:sz w:val="${Math.round(r.size * 2)}"/><w:szCs w:val="${Math.round(r.size * 2)}"/>` : "", rtl ? "<w:rtl/>" : ""].join("");
+    if (r.text === "\t") return `<w:r>${rpr ? `<w:rPr>${rpr}</w:rPr>` : ""}<w:tab/></w:r>`;
+    return `<w:r>${rpr ? `<w:rPr>${rpr}</w:rPr>` : ""}<w:t xml:space="preserve">${esc(r.text)}</w:t></w:r>`;
+  };
   const media: Record<string, Uint8Array> = {};
   const relList: Array<[string, string, string]> = [["rId1", "styles", "styles.xml"]];
   let img = 0;
   const body: string[] = [];
+  const tw0 = (pt: number) => Math.round(pt * 20);
+  let colBreak = false;
+  const pg = () => `<w:pgSz w:w="${tw0(page.w)}" w:h="${tw0(page.h)}"${page.w > page.h ? ' w:orient="landscape"' : ""}/><w:pgMar w:top="${tw0(page.margin)}" w:right="${tw0(page.margin)}" w:bottom="${tw0(page.margin)}" w:left="${tw0(page.margin)}" w:header="0" w:footer="0" w:gutter="0"/>`;
   for (const b of blocks) {
     if (b.type === "break") {
       body.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+      continue;
+    }
+    if (b.type === "colbreak") {
+      colBreak = true; // put on the next paragraph, so column 2 does not start with an empty line
+      continue;
+    }
+    if (b.type === "section") {
+      body.push(`<w:p><w:pPr><w:sectPr><w:type w:val="continuous"/>${pg()}<w:cols w:num="${b.cols}" w:space="${tw0(b.gap ?? 18)}"/></w:sectPr></w:pPr></w:p>`);
+      continue;
+    }
+    if (b.type === "table") {
+      const grid = b.widths.map((w) => `<w:gridCol w:w="${tw0(w)}"/>`).join("");
+      const none = ["top", "left", "bottom", "right", "insideH", "insideV"].map((k) => `<w:${k} w:val="none" w:sz="0" w:space="0" w:color="auto"/>`).join("");
+      const rows = b.rows
+        .map((row) => {
+          const cells = b.widths
+            .map((w, i) => {
+              const runs = row[i] ?? [];
+              const rtl = RTL.test(runs.map((r) => r.text).join(""));
+              return `<w:tc><w:tcPr><w:tcW w:w="${tw0(w)}" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:pStyle w:val="TableParagraph"/>${rtl ? "<w:bidi/>" : ""}</w:pPr>${runs.map((r) => runXml(r, rtl)).join("")}</w:p></w:tc>`;
+            })
+            .join("");
+          return `<w:tr>${cells}</w:tr>`;
+        })
+        .join("");
+      body.push(`<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/>${b.indent ? `<w:tblInd w:w="${tw0(b.indent)}" w:type="dxa"/>` : ""}<w:tblBorders>${none}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="58" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0000"/></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${rows}</w:tbl><w:p><w:pPr><w:spacing w:after="0"/></w:pPr></w:p>`);
       continue;
     }
     if (b.type === "img") {
@@ -60,26 +101,24 @@ export function buildDocx(blocks: DocBlock[], page: { w: number; h: number; marg
     const text = b.runs.map((r) => r.text).join("");
     const rtl = RTL.test(text);
     const ppr = [
-      b.heading ? `<w:pStyle w:val="Heading${b.heading}"/>` : "",
+      `<w:pStyle w:val="${b.heading ? `Heading${b.heading}` : "BodyText"}"/>`,
       rtl ? "<w:bidi/>" : "",
+      b.tabRight ? `<w:tabs><w:tab w:val="right" w:pos="${Math.round(b.tabRight * 20)}"/></w:tabs>` : "",
       b.spaceAfter !== undefined ? `<w:spacing w:after="${Math.round(b.spaceAfter * 20)}"/>` : "",
-      b.indent ? `<w:ind w:${rtl ? "right" : "left"}="${Math.round(b.indent * 20)}"/>` : "",
-      b.align && b.align !== "left" ? `<w:jc w:val="${b.align}"/>` : "",
+      // indent / align are physical (page left / right); in a bidi paragraph Word's left / right mean start / end
+      b.indent || b.indentRight ? `<w:ind${(rtl ? b.indentRight : b.indent) ? ` w:left="${Math.round((rtl ? b.indentRight! : b.indent!) * 20)}"` : ""}${(rtl ? b.indent : b.indentRight) ? ` w:right="${Math.round((rtl ? b.indent! : b.indentRight!) * 20)}"` : ""}/>` : "",
+      b.align === "center" ? '<w:jc w:val="center"/>' : rtl ? (b.align === "left" ? '<w:jc w:val="right"/>' : "") : b.align === "right" ? '<w:jc w:val="right"/>' : "",
     ].join("");
-    const runs = b.runs
-      .map((r) => {
-        const rpr = [r.bold ? "<w:b/><w:bCs/>" : "", r.italic ? "<w:i/>" : "", r.size ? `<w:sz w:val="${Math.round(r.size * 2)}"/><w:szCs w:val="${Math.round(r.size * 2)}"/>` : "", rtl ? "<w:rtl/>" : ""].join("");
-        return `<w:r>${rpr ? `<w:rPr>${rpr}</w:rPr>` : ""}<w:t xml:space="preserve">${esc(r.text)}</w:t></w:r>`;
-      })
-      .join("");
-    body.push(`<w:p>${ppr ? `<w:pPr>${ppr}</w:pPr>` : ""}${runs}</w:p>`);
+    const runs = b.runs.map((r) => runXml(r, rtl)).join("");
+    body.push(`<w:p>${ppr ? `<w:pPr>${ppr}</w:pPr>` : ""}${colBreak ? '<w:r><w:br w:type="column"/></w:r>' : ""}${runs}</w:p>`);
+    colBreak = false;
   }
   const tw = (pt: number) => Math.round(pt * 20);
   const m = tw(page.margin);
   const doc = `${XML}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="${REL}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body.join("")}<w:sectPr><w:pgSz w:w="${tw(page.w)}" w:h="${tw(page.h)}"${page.w > page.h ? ' w:orient="landscape"' : ""}/><w:pgMar w:top="${m}" w:right="${m}" w:bottom="${m}" w:left="${m}" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`;
   const heading = (n: number, size: number) =>
     `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/><w:outlineLvl w:val="${n - 1}"/></w:pPr><w:rPr><w:b/><w:bCs/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/></w:rPr></w:style>`;
-  const styles = `${XML}<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Arial"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="en-US" w:bidi="ur-PK"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>${heading(1, 36)}${heading(2, 30)}${heading(3, 26)}</w:styles>`;
+  const styles = `${XML}<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${esc(baseFont)}" w:hAnsi="${esc(baseFont)}" w:eastAsia="${esc(baseFont)}" w:cs="${esc(baseFont)}"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="en-US" w:bidi="ur-PK"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="paragraph" w:styleId="BodyText"><w:name w:val="Body Text"/><w:basedOn w:val="Normal"/><w:qFormat/></w:style><w:style w:type="paragraph" w:styleId="TableParagraph"><w:name w:val="Table Paragraph"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="40"/></w:pPr></w:style>${heading(1, 36)}${heading(2, 30)}${heading(3, 26)}</w:styles>`;
   const types = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`;
   return zip({
     "[Content_Types].xml": u8(types),
@@ -157,8 +196,31 @@ const THEME = `${XML}<a:theme xmlns:a="http://schemas.openxmlformats.org/drawing
 const NS_P = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
 const EMPTY_TREE = '<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>';
 
-/** One picture slide per image (JPEG), fitted and centered. Slide size from the first image's page. */
-export function buildPptx(slides: Array<{ bytes: Uint8Array; w: number; h: number }>, size: { w: number; h: number }): Uint8Array {
+/** A text box on a slide, in PDF points from the page's top-left. */
+export type SlideText = { x: number; y: number; w: number; h: number; rtl: boolean; runs: Array<{ text: string; size: number; bold: boolean; font: string; color: string }> };
+export type SlideIn = { bytes: Uint8Array; w: number; h: number; texts?: SlideText[] };
+
+function textBox(t: SlideText, id: number, ox: number, oy: number, f: number): string {
+  const E = 12700;
+  const x = Math.round(ox + t.x * E * f);
+  const y = Math.round(oy + t.y * E * f);
+  const cx = Math.max(E, Math.round(t.w * E * f * 1.06 + 2 * E));
+  const cy = Math.max(E, Math.round(t.h * E * f));
+  const runs = t.runs
+    .filter((r) => r.text)
+    .map(
+      (r) =>
+        `<a:r><a:rPr lang="${t.rtl ? "ur-PK" : "en-US"}" sz="${Math.max(100, Math.round(r.size * f * 100))}"${r.bold ? ' b="1"' : ""} dirty="0"><a:solidFill><a:srgbClr val="${r.color}"/></a:solidFill><a:latin typeface="${esc(r.font)}"/><a:cs typeface="${t.rtl ? "Arial" : esc(r.font)}"/></a:rPr><a:t>${esc(r.text)}</a:t></a:r>`
+    )
+    .join("");
+  return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="Text ${id}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${t.rtl ? x - Math.round(t.w * E * f * 0.06 + 2 * E) : x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" rtlCol="0" anchor="t"><a:noAutofit/></a:bodyPr><a:lstStyle/><a:p><a:pPr${t.rtl ? ' rtl="1" algn="r"' : ""}/>${runs}</a:p></p:txBody></p:sp>`;
+}
+
+/**
+ * One slide per page: the picture (JPEG) fitted and centred, plus editable text boxes when given
+ * (BUG-1679). Slide size from the first page.
+ */
+export function buildPptx(slides: SlideIn[], size: { w: number; h: number }): Uint8Array {
   const E = 12700;
   // PowerPoint allows 1 in to 56 in slides: scale big pages down.
   const k = Math.min(1, (56 * 72) / Math.max(size.w, size.h));
@@ -174,7 +236,7 @@ export function buildPptx(slides: Array<{ bytes: Uint8Array; w: number; h: numbe
     const y = Math.round((cy - h) / 2);
     files[`ppt/media/image${n}.jpg`] = sl.bytes;
     files[`ppt/slides/slide${n}.xml`] = u8(
-      `${XML}<p:sld ${NS_P}><p:cSld>${EMPTY_TREE}<p:pic><p:nvPicPr><p:cNvPr id="2" name="Page ${n}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`
+      `${XML}<p:sld ${NS_P}><p:cSld>${EMPTY_TREE}<p:pic><p:nvPicPr><p:cNvPr id="2" name="Page ${n}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>${(sl.texts ?? []).map((t, k) => textBox(t, k + 3, x, y, fit)).join("")}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`
     );
     files[`ppt/slides/_rels/slide${n}.xml.rels`] = u8(rels([["rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"], ["rId2", "image", `../media/image${n}.jpg`]]));
   });

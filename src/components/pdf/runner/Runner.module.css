@@ -25,6 +25,7 @@
 .btnSmall { height: 38px; padding: 0 16px; font-size: 13px; border-radius: 10px; box-shadow: none; background: var(--panel2); color: var(--ink); border: 1px solid var(--line); }
 .dropHint { margin: 0; color: var(--ink2); font-weight: 600; }
 .dropSub { margin: 0; color: var(--mute); font-size: 12.5px; }
+.dropErr { margin: 6px 0 0; color: #b42318; font-size: 13px; font-weight: 600; }
 
 /* ---------- work area ---------- */
 .work { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; min-width: 0; }
@@ -204,3 +205,13 @@
 .pwEye { position: absolute; right: 4px; top: 4px; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--mute); cursor: pointer; }
 .pwEye:hover { color: var(--ink); }
 .inlineIco { vertical-align: -3px; margin-right: 4px; }
+
+/* BUG-1686: password prompt for protected PDFs in browser tools */
+.unlock { display: flex; flex-direction: column; gap: 12px; max-width: 420px; margin: 24px auto; padding: 20px; border: 1px solid var(--line, #e5e7eb); border-radius: 14px; background: var(--card, #fff); }
+.unlock p { margin: 0; }
+
+/* BUG-1685: batch list (same settings for several PDFs) */
+.batch { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }
+.batch ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.batch li { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.batch li small { color: var(--mute); }

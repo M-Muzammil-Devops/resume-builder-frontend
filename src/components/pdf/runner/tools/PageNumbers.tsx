@@ -28,6 +28,7 @@ export default function PageNumbersTool() {
   const [start, setStart] = useState(1);
   const [from, setFrom] = useState(1);
   const [to, setTo] = useState(0);
+  const [last, setLast] = useState(0); // page count of the previewed file ("to the last page" in a batch)
   const [size, setSize] = useState(11);
   const [margin, setMargin] = useState(28);
   const [color, setColor] = useState("#111111");
@@ -42,6 +43,7 @@ export default function PageNumbersTool() {
       onPages={(pages) => {
         setFrom(1);
         setTo(pages);
+        setLast(pages);
       }}
       main={({ doc, pages }) => {
         const end = Math.min(pages, to || pages);
@@ -115,6 +117,9 @@ export default function PageNumbersTool() {
           </div>
         </>
       )}
+      batch={async (f) =>
+        runPdfOp("pageNumbers", { name: f.name, bytes: await readFileBytes(f) }, { position, start, from, to: !to || to >= last ? 100000 : to, format, size, margin, color })
+      }
       onRun={({ file, pages, task }) =>
         void task.run([file], async () =>
           runPdfOp("pageNumbers", { name: file.name, bytes: await readFileBytes(file) }, { position, start, from, to: to || pages, format, size, margin, color })

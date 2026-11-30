@@ -21,6 +21,9 @@ import {
   Undo2,
   ZoomIn,
   ZoomOut,
+  CircleDot,
+  ListChecks,
+  Signature,
 } from "lucide-react";
 import type { EditObj, FieldObj, LineObj, PenObj, TextObj } from "@/lib/pdf/edit/types";
 import { pageSize, renderPage, type PdfDoc } from "@/lib/pdf/pdfjs";
@@ -52,6 +55,9 @@ const TOOL_INFO: Record<Exclude<EditorTool, "place">, { label: string; icon: Rea
   note: { label: "Comment", icon: <MessageSquare size={17} />, hint: "Click to add a comment (sticky note)." },
   "field-text": { label: "Text field", icon: <TextCursorInput size={17} />, hint: "Drag to add a fillable text field." },
   "field-check": { label: "Checkbox", icon: <SquareCheck size={17} />, hint: "Click to add a checkbox." },
+  "field-radio": { label: "Radio", icon: <CircleDot size={17} />, hint: "Click to add a radio option (options with the same group: pick one)." },
+  "field-dropdown": { label: "Dropdown", icon: <ListChecks size={17} />, hint: "Drag to add a dropdown list (set its choices on the right)." },
+  "field-sign": { label: "Signature field", icon: <Signature size={17} />, hint: "Drag to add a box where the signer signs." },
 };
 
 export function toolHint(t: EditorTool) {
@@ -145,8 +151,8 @@ function TextView({ o, k, store, editing }: { o: TextObj; k: number; store: Edit
     fontSize: o.size * k,
     fontWeight: o.bold ? 700 : 400,
     color: o.color,
-    // BUG-1640: "left" is the start side of each paragraph (right for Urdu / Arabic), as in the saved PDF.
-    textAlign: o.align === "left" ? "start" : o.align,
+    // BUG-1640 / 1703: "start" (Auto) follows each paragraph's direction; Left / Center / Right are physical, as in the saved PDF.
+    textAlign: o.align,
     lineHeight: 1.3,
     background: o.bg || "transparent",
     opacity: o.opacity ?? 1,
@@ -267,7 +273,18 @@ function ObjBody({ o, k, store, editing }: { o: EditObj; k: number; store: Edito
         </span>
       );
     case "field":
-      return <span className={cx(e.field, o.ftype === "checkbox" && e.fieldCheck)}>{o.ftype === "text" ? <small>{o.name}</small> : null}</span>;
+      return (
+        <span className={cx(e.field, (o.ftype === "checkbox" || o.ftype === "radio") && e.fieldCheck, o.ftype === "radio" && e.fieldRadio)}>
+          {o.ftype === "text" || o.ftype === "signature" ? (
+            <small>
+              {o.ftype === "signature" ? "Sign here" : o.name}
+              {o.required ? " *" : ""}
+            </small>
+          ) : o.ftype === "dropdown" ? (
+            <small>{(o.options?.[0] ?? o.name) + " ▾"}</small>
+          ) : null}
+        </span>
+      );
     default:
       return <ShapeSvg o={o} k={k} />;
   }
@@ -455,6 +472,12 @@ function PageView({ doc, n, width, store, extra }: { doc: PdfDoc; n: number; wid
       store.setTool("select");
       return;
     }
+    if (t === "field-radio") {
+      const k = store.objs.filter((o) => o.kind === "field" && o.ftype === "radio").length + 1;
+      store.add({ id: objId(), page: n, kind: "field", ftype: "radio", group: "choice", name: `option_${k}`, x: p.x - 7, y: p.y - 7, w: 14, h: 14 } as FieldObj);
+      store.setTool("select");
+      return;
+    }
     if (t === "place") {
       const pend = store.pending;
       if (!pend) return;
@@ -474,6 +497,8 @@ function PageView({ doc, n, width, store, extra }: { doc: PdfDoc; n: number; wid
     else if (t === "rect" || t === "ellipse") d = { ...base, kind: t, x: p.x, y: p.y, w: 0, h: 0, stroke: st.color, fill: st.fill, strokeWidth: st.strokeWidth };
     else if (t === "whiteout") d = { ...base, kind: "whiteout", x: p.x, y: p.y, w: 0, h: 0, color: "#ffffff", opacity: 1 };
     else if (t === "field-text") d = { ...base, kind: "field", ftype: "text", name: `text_${n}`, x: p.x, y: p.y, w: 0, h: 0 } as FieldObj;
+    else if (t === "field-dropdown") d = { ...base, kind: "field", ftype: "dropdown", name: `list_${n}`, options: ["Option 1", "Option 2"], x: p.x, y: p.y, w: 0, h: 0 } as FieldObj;
+    else if (t === "field-sign") d = { ...base, kind: "field", ftype: "signature", name: `signature_${n}`, x: p.x, y: p.y, w: 0, h: 0 } as FieldObj;
     else d = { ...base, kind: t as "highlight", x: p.x, y: p.y, w: 0, h: 0, color: t === "highlight" ? st.markColor : st.color === "#111827" ? "#e5484d" : st.color };
     const origin = p;
     let cur = d;
@@ -520,8 +545,8 @@ function PageView({ doc, n, width, store, extra }: { doc: PdfDoc; n: number; wid
         }
         if (r.w < SNAP_MIN || r.h < SNAP_MIN) return;
       } else if (cur.w < SNAP_MIN || cur.h < SNAP_MIN) {
-        const dw = cur.kind === "field" ? 160 : 100;
-        const dh = cur.kind === "field" ? 22 : 60;
+        const dw = cur.kind === "field" ? (cur.ftype === "signature" ? 180 : 160) : 100;
+        const dh = cur.kind === "field" ? (cur.ftype === "signature" ? 48 : 22) : 60;
         fin = { ...cur, w: dw, h: dh };
       }
       store.add(fin);

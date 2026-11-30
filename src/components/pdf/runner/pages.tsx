@@ -11,6 +11,7 @@ export function usePdfDoc(file: File | null) {
   const [pages, setPages] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [encrypted, setEncrypted] = useState(false);
   useEffect(() => {
     let alive = true;
     let opened: PdfDoc | null = null;
@@ -18,6 +19,7 @@ export function usePdfDoc(file: File | null) {
       setDoc(null);
       setPages(0);
       setError(null);
+      setEncrypted(false);
       if (!file) return;
       setLoading(true);
       try {
@@ -30,7 +32,8 @@ export function usePdfDoc(file: File | null) {
         setDoc(opened);
         setPages(opened.numPages);
       } catch (err) {
-        if (alive) setError(`${file.name}: ${err instanceof Error ? err.message : "This file could not be read."}`);
+        if (alive && (err as { code?: string })?.code === "ENCRYPTED") setEncrypted(true);
+        else if (alive) setError(`${file.name}: ${err instanceof Error ? err.message : "This file could not be read."}`);
       } finally {
         if (alive) setLoading(false);
       }
@@ -44,7 +47,7 @@ export function usePdfDoc(file: File | null) {
       }
     };
   }, [file]);
-  return { doc, pages, error, loading };
+  return { doc, pages, error, loading, encrypted };
 }
 
 /**

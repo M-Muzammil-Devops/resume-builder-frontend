@@ -8,8 +8,14 @@ import {
   BlendMode,
   LineCapStyle,
   PDFDocument,
+  PDFArray,
+  PDFDict,
   PDFHexString,
   PDFName,
+  PDFRef,
+  PDFStream,
+  TextRenderingMode,
+  setTextRenderingMode,
   PDFString,
   PDFTextField,
   PDFCheckBox,
@@ -244,7 +250,7 @@ async function drawText(page: PDFPage, o: TextObj, fonts: ReturnType<typeof font
   const runWidth = async (r: Run) => (await fonts(r.text, o.font, o.bold)).widthOfTextAtSize(r.text, size);
   // BUG-1601/1640: lines with Arabic script, and every line of a right-to-left paragraph, are shaped
   // (HarfBuzz) with the paragraph's direction (first strong character, like the editor's CSS
-  // `unicode-bidi: plaintext`), and "left" means the start side, as in the editor (text-align: start).
+  // `unicode-bidi: plaintext`); "start" (Auto) is the paragraph's start side, as in the editor (text-align: start).
   const shapedLine = (t: string, paraRtl: boolean) => shapeLine(t, (seg, rtl) => fonts.shapedFor(seg, rtl, o.font, o.bold, "noto"), paraRtl);
   const needsShaping = (t: string, para: string) => RTL_RE.test(t) || paragraphRtl(para);
   const measure = async (t: string, para: string) => {
@@ -263,7 +269,7 @@ async function drawText(page: PDFPage, o: TextObj, fonts: ReturnType<typeof font
       const paraRtl = paragraphRtl(para);
       const sh = await shapedLine(line, paraRtl);
       const total = sh.width * size;
-      const al = o.align === "left" && paraRtl ? "right" : o.align;
+      const al = o.align === "start" ? (paraRtl ? "right" : "left") : o.align;
       const x0 = al === "center" ? o.x + (o.w - total) / 2 : al === "right" ? o.x + o.w - total : o.x;
       drawShaped(page, sh, x0, H - baselineY, size, rgbOf(o.color));
       continue;
@@ -272,7 +278,7 @@ async function drawText(page: PDFPage, o: TextObj, fonts: ReturnType<typeof font
     const ordered = rtl ? [...runs].reverse() : runs;
     const widths = await Promise.all(ordered.map(runWidth));
     const total = widths.reduce((a, b) => a + b, 0);
-    const align = o.align;
+    const align = o.align === "start" ? "left" : o.align;
     let x = align === "center" ? o.x + (o.w - total) / 2 : align === "right" ? o.x + o.w - total : o.x;
     const baseline = o.y + (i * LINE_HEIGHT + BASELINE[o.font]) * size;
     for (let k = 0; k < ordered.length; k++) {
@@ -420,21 +426,84 @@ function addNote(doc: PDFDocument, page: PDFPage, o: Extract<EditObj, { kind: "n
   page.node.addAnnot(doc.context.register(annot));
 }
 
-function addField(doc: PDFDocument, page: PDFPage, o: FieldObj, used: Set<string>) {
+function addField(doc: PDFDocument, page: PDFPage, o: FieldObj, used: Set<string>, radios: Map<string, PDFRadioGroup>) {
   const form = doc.getForm();
-  let name = (o.name || (o.ftype === "checkbox" ? "checkbox" : "text")).replace(/[.\s]+/g, "_").slice(0, 60) || "field";
-  let n = 1;
-  const base = name;
-  while (used.has(name)) name = `${base}_${++n}`;
-  used.add(name);
+  const clean = (t: string) => t.replace(/[.\s]+/g, "_").slice(0, 60);
   const r = userRect(page, o);
   const rotate = degrees(geo(page).r);
-  if (o.ftype === "checkbox") form.createCheckBox(name).addToPage(page, { ...r, rotate, borderWidth: 1 });
-  else form.createTextField(name).addToPage(page, { ...r, rotate, borderWidth: 1 });
+  // BUG-1683: radio options join one group per name (one choice); `name` is the option's value
+  if (o.ftype === "radio") {
+    const g = clean(o.group || "choice") || "choice";
+    let group = radios.get(g);
+    if (!group) {
+      let name = g;
+      for (let n = 2; used.has(name); n++) name = `${g}_${n}`;
+      used.add(name);
+      group = form.createRadioGroup(name);
+      radios.set(g, group);
+    }
+    group.addOptionToPage(clean(o.name) || `option_${group.getOptions().length + 1}`, page, { ...r, rotate, borderWidth: 1 });
+    return;
+  }
+  const base = clean(o.name || o.ftype) || "field";
+  let name = base;
+  for (let n = 2; used.has(name); n++) name = `${base}_${n}`;
+  used.add(name);
+  if (o.ftype === "signature") {
+    // An empty signature field (/FT /Sig) the signer's app fills; pdf-lib has no API for it.
+    const ctx = doc.context;
+    const widget = ctx.obj({ Type: "Annot", Subtype: "Widget", FT: "Sig", T: PDFString.of(name), Rect: [r.x, r.y, r.x + r.width, r.y + r.height], F: 4, P: page.ref, Ff: o.required ? 2 : 0, MK: { BC: [0.2, 0.4, 0.8] }, Border: [0, 0, 1] });
+    const ref = ctx.register(widget);
+    const annots = page.node.Annots();
+    if (annots) annots.push(ref);
+    else page.node.set(PDFName.of("Annots"), ctx.obj([ref]));
+    form.acroForm.addField(ref);
+    page.drawRectangle({ ...r, borderColor: rgb(0.2, 0.4, 0.8), borderWidth: 0.8, borderDashArray: [3, 2] });
+    return;
+  }
+  if (o.ftype === "dropdown") {
+    const dd = form.createDropdown(name);
+    dd.setOptions(o.options?.length ? o.options : ["Option 1"]);
+    dd.addToPage(page, { ...r, rotate, borderWidth: 1 });
+    if (o.required) dd.enableRequired();
+    return;
+  }
+  if (o.ftype === "checkbox") {
+    const cb = form.createCheckBox(name);
+    cb.addToPage(page, { ...r, rotate, borderWidth: 1 });
+    if (o.required) cb.enableRequired();
+  } else {
+    const tf = form.createTextField(name);
+    tf.addToPage(page, { ...r, rotate, borderWidth: 1 });
+    if (o.required) tf.enableRequired();
+  }
+}
+
+/**
+ * Deletes objects nothing points to any more (old content streams, replaced forms), so text that was
+ * removed from a page cannot be recovered from the file bytes (BUG-1707).
+ */
+function collectGarbage(doc: PDFDocument) {
+  const ctx = doc.context;
+  const seen = new Set<string>();
+  const todo: unknown[] = [ctx.trailerInfo.Root, ctx.trailerInfo.Info, ctx.trailerInfo.Encrypt, ctx.trailerInfo.ID];
+  while (todo.length) {
+    const o = todo.pop();
+    if (!o) continue;
+    if (o instanceof PDFRef) {
+      const k = o.toString();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      todo.push(ctx.lookup(o));
+    } else if (o instanceof PDFDict) todo.push(...o.values());
+    else if (o instanceof PDFArray) todo.push(...o.asArray());
+    else if (o instanceof PDFStream) todo.push(...o.dict.values());
+  }
+  for (const [ref] of ctx.enumerateIndirectObjects()) if (!seen.has(ref.toString())) ctx.delete(ref);
 }
 
 /** Flattens editor objects into the PDF (text, images, shapes, ink, markup, whiteout), adds comments and new fields. */
-export async function applyEdits(input: { name: string; bytes: Uint8Array }, objs: EditObj[], o: { suffix: string }): Promise<OpResult> {
+export async function applyEdits(input: { name: string; bytes: Uint8Array }, objs: EditObj[], o: { suffix: string }): Promise<OpResult & { leaks: number[] }> {
   const doc = await openPdf(input.bytes, input.name);
   const pages = doc.getPages();
   const fonts = fontBook(doc);
@@ -446,8 +515,11 @@ export async function applyEdits(input: { name: string; bytes: Uint8Array }, obj
     byPage.set(ob.page, list);
   }
   const used = new Set<string>(doc.getForm().getFields().map((f) => f.getName()));
+  const radios = new Map<string, PDFRadioGroup>();
   let fieldsAdded = 0;
-  const shared = objs.some((x) => x.kind === "textedit") ? sharedContentRefs(doc) : new Set<string>();
+  const anyEdit = objs.some((x) => x.kind === "textedit");
+  const shared = anyEdit ? sharedContentRefs(doc) : new Set<string>();
+  const leaks: number[] = [];
   for (const [n, list] of byPage) {
     const page = pages[n - 1];
     const edits = list.filter((x): x is TextEditObj => x.kind === "textedit" && x.text !== x.orig);
@@ -462,6 +534,8 @@ export async function applyEdits(input: { name: string; bytes: Uint8Array }, obj
     } catch {
       removed = new Set();
     }
+    // BUG-1707: text that could not be taken out is covered now and the page is flattened by the caller.
+    if (edits.some((x) => !removed.has(x.id))) leaks.push(n);
     const drawn = list.filter((x) => x.kind !== "note" && x.kind !== "field" && x.kind !== "textedit");
     if (drawn.length || edits.length) {
       isolate(doc, page);
@@ -473,7 +547,7 @@ export async function applyEdits(input: { name: string; bytes: Uint8Array }, obj
     for (const ob of list) {
       if (ob.kind === "note") addNote(doc, page, ob);
       if (ob.kind === "field") {
-        addField(doc, page, ob, used);
+        addField(doc, page, ob, used, radios);
         fieldsAdded++;
       }
     }
@@ -483,7 +557,39 @@ export async function applyEdits(input: { name: string; bytes: Uint8Array }, obj
     doc.getForm().updateFieldAppearances(f);
   }
   await fonts.embedShaped();
-  return { file: { name: `${baseName(input.name)}-${o.suffix}.pdf`, bytes: await save(doc), type: PDF }, count: 1 };
+  if (anyEdit) collectGarbage(doc);
+  return { file: { name: `${baseName(input.name)}-${o.suffix}.pdf`, bytes: await save(doc), type: PDF }, count: 1, leaks: leaks.sort((a, b) => a - b) };
+}
+
+/**
+ * BUG-1707: replaces pages with an image of themselves (rendered by the caller from the edited file,
+ * where the old text is already covered). Every text, form and font of the old page content is
+ * dropped and the file is garbage-collected, so the old text cannot be extracted. The new text of
+ * the edits is put back as invisible text on top, so it can still be searched and copied.
+ */
+export async function flattenPages(
+  input: { name: string; bytes: Uint8Array },
+  list: Array<{ page: number; jpg: Uint8Array; texts: TextEditObj[] }>
+): Promise<OpResult> {
+  const doc = await openPdf(input.bytes, input.name);
+  const pages = doc.getPages();
+  const fonts = fontBook(doc);
+  for (const it of list) {
+    const page = pages[it.page - 1];
+    if (!page) continue;
+    const { W, H } = geo(page);
+    page.node.set(PDFName.of("Contents"), doc.context.obj([]));
+    page.node.set(PDFName.of("Resources"), doc.context.obj({}));
+    const img = await doc.embedJpg(it.jpg);
+    page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...visualMatrix(page)));
+    page.drawImage(img, { x: 0, y: 0, width: W, height: H });
+    page.pushOperators(setTextRenderingMode(TextRenderingMode.Invisible));
+    for (const t of it.texts) await drawTextEdit(page, t, fonts, true);
+    page.pushOperators(popGraphicsState());
+  }
+  await fonts.embedShaped();
+  collectGarbage(doc);
+  return { file: { name: input.name, bytes: await save(doc), type: PDF }, count: 1 };
 }
 
 // ---------------------------------------------------------------- Forms
@@ -591,7 +697,8 @@ export async function fillForm(
   }
   const pages = doc.getPages();
   const used = new Set(form.getFields().map((f) => f.getName()));
-  for (const fo of added) if (fo.page >= 1 && fo.page <= pages.length) addField(doc, pages[fo.page - 1], fo, used);
+  const radios = new Map<string, PDFRadioGroup>();
+  for (const fo of added) if (fo.page >= 1 && fo.page <= pages.length) addField(doc, pages[fo.page - 1], fo, used, radios);
   let font: PDFFont;
   if (needRtl || needUnicode) {
     doc.registerFontkit(fontkit);

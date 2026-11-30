@@ -8,6 +8,7 @@ import { Field, Seg, runnerStyles as s } from "../kit";
 
 export default function PdfToPowerPointTool() {
   const [dpi, setDpi] = useState<"110" | "160" | "220">("160");
+  const [kind, setKind] = useState<"edit" | "pic">("edit");
   return (
     <SinglePdfTool
       slug="pdf-to-powerpoint"
@@ -16,7 +17,14 @@ export default function PdfToPowerPointTool() {
       side={({ pages }) => (
         <>
           <p className={s.sideTitle}>PDF to PowerPoint</p>
-          <p className={s.muted}>Every page becomes a slide (as a picture), sized like your PDF.</p>
+          <Field label="Slides">
+            <Seg label="Slides" value={kind} options={[["edit", "Editable text"], ["pic", "Pictures only"]]} onChange={setKind} />
+          </Field>
+          <p className={s.muted}>
+            {kind === "edit"
+              ? "Every page becomes a slide sized like your PDF: the text as editable text boxes over the page's pictures and graphics."
+              : "Every page becomes a slide (as a picture), sized like your PDF."}
+          </p>
           <Field label="Quality">
             <Seg label="Quality" value={dpi} options={[["110", "Small"], ["160", "Standard"], ["220", "High"]]} onChange={setDpi} />
           </Field>
@@ -25,7 +33,7 @@ export default function PdfToPowerPointTool() {
           </p>
         </>
       )}
-      onRun={({ file, doc, task }) => void task.run([file], async (progress) => ({ file: await pdfToPowerPoint(doc!, file.name, { dpi: Number(dpi) }, progress), count: 1 }))}
+      onRun={({ file, doc, task }) => void task.run([file], async (progress) => ({ file: await pdfToPowerPoint(doc!, file.name, { dpi: Number(dpi), editable: kind === "edit" }, progress), count: 1 }))}
     />
   );
 }

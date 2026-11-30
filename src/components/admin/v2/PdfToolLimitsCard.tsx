@@ -171,7 +171,9 @@ export function PdfToolLimitsCard({ access }: { access: AdminAccess | null }) {
             onClick={() => void setEditTextProOnly(!data.settings.features?.editTextProOnly)}
           />
           <span>
-            <b>Edit Text is Pro only</b> (Edit PDF): when off, Free users can change existing PDF text under the normal Edit PDF limits.
+            <b>Edit Text is Pro only</b> (Edit PDF): when off, Free users can change existing PDF text under the normal Edit PDF limits. Edit Text runs in the
+            user&apos;s browser, so this is a soft gate: the app and the server&apos;s usage check enforce it, but a modified
+            browser could still edit text locally.
           </span>
         </div>
       )}

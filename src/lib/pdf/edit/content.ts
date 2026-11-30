@@ -1,11 +1,11 @@
 /**
  * Edit Text (BUG-1601): removes the original text of edited lines from a page's content stream.
  *
- * The stream is tokenized with byte offsets and only the text-showing operators of an edited line are
- * replaced (by a glyph-less TJ that advances the text position by the same amount, so later text on
- * that line keeps its place). Every other byte of the decoded stream is kept as it was, so untouched
- * text stays byte-identical. A line is only removed when every show operator that starts inside it
- * also ends inside it and its font widths are known; otherwise it falls back to a whiteout box.
+ * The stream is tokenized with byte offsets. Show operators that draw glyphs inside an edited line are
+ * rewritten glyph by glyph: glyphs inside the line become an equal TJ advance, the others stay, so
+ * later text keeps its place. Every other byte of the decoded stream is kept as it was. Form
+ * XObjects get a private edited copy; shared content streams are copied. When a glyph's width is
+ * unknown the line is reported as not removed and the caller flattens that page (BUG-1707).
  */
 import { Font as StdFont, FontNames, Encodings } from "@pdf-lib/standard-fonts";
 import { PDFArray, PDFDict, PDFName, PDFNumber, PDFRawStream, PDFRef, PDFStream, decodePDFRawStream, type PDFDocument, type PDFPage } from "pdf-lib";
@@ -228,7 +228,16 @@ function metricsOf(doc: PDFDocument, fontDict: PDFDict | undefined): Metrics | n
     }
     return { twoByte: true, width: (c) => map.get(c) ?? dw };
   }
-  if (sub === "/Type3") return null;
+  if (sub === "/Type3") {
+    // BUG-1707: Type3 glyph widths are /Widths in glyph space, scaled by /FontMatrix.
+    const widths = lk(fontDict, "Widths") as PDFArray | undefined;
+    const fm = lk(fontDict, "FontMatrix") as PDFArray | undefined;
+    if (!widths || !fm) return null;
+    const sx = (doc.context.lookup(fm.get(0)) as PDFNumber).asNumber() * 1000;
+    const first = (lk(fontDict, "FirstChar") as PDFNumber | undefined)?.asNumber() ?? 0;
+    const ws = widths.asArray().map((o) => (doc.context.lookup(o) as PDFNumber).asNumber() * sx);
+    return { twoByte: false, width: (c) => (c >= first && c - first < ws.length ? ws[c - first] : 0) };
+  }
   const widths = lk(fontDict, "Widths") as PDFArray | undefined;
   if (widths) {
     const first = (lk(fontDict, "FirstChar") as PDFNumber | undefined)?.asNumber() ?? 0;
@@ -262,13 +271,299 @@ function winAnsiNames(): Map<number, string> {
 
 // ---------------------------------------------------------------- removal
 
-type GState = { ctm: M; tc: number; tw: number; th: number; tl: number; font: string | null; fs: number; rise: number };
+type GState = { ctm: M; tc: number; tw: number; th: number; tl: number; font: PDFDict | null; fs: number; rise: number };
+type Edit = { s: number; e: number; repl: string };
+type Pt = { x: number; y: number };
+type Ctx = {
+  doc: PDFDocument;
+  targets: Target[];
+  /** glyph spans removed per target (for the coverage check) */
+  hits: Map<string, Array<{ a: Pt; b: Pt }>>;
+  /** targets that may still have text we could not measure */
+  unsafe: Set<string>;
+  metrics: Map<PDFDict, Metrics | null>;
+  seq: { n: number };
+};
 
-type Show = { s: number; e: number; start: { x: number; y: number }; end: { x: number; y: number }; repl: string | null; target?: Target };
+const PAD = 1.5;
+const inBox = (t: Target, p: Pt, slack: number) => p.x >= t.x0 - slack && p.x <= t.x1 + slack && p.y >= t.y0 - PAD && p.y <= t.y1 + PAD;
+const onLine = (t: Target, p: Pt) => p.y >= t.y0 - PAD && p.y <= t.y1 + PAD;
+const hex = (b: number[]) => `<${b.map((v) => v.toString(16).padStart(2, "0")).join("")}>`;
+
+function decodeStream(st: unknown): Uint8Array | null {
+  if (st instanceof PDFRawStream) return decodePDFRawStream(st).decode();
+  if (st instanceof PDFStream) return (st as unknown as { getUnencodedContents(): Uint8Array }).getUnencodedContents();
+  return null;
+}
+
+function splice(src: Uint8Array, edits: Edit[]): Uint8Array {
+  const enc = new TextEncoder();
+  const parts: Uint8Array[] = [];
+  let at = 0;
+  for (const s of [...edits].sort((x, y) => x.s - y.s)) {
+    parts.push(src.subarray(at, s.s), enc.encode(s.repl));
+    at = s.e;
+  }
+  parts.push(src.subarray(at));
+  const out = new Uint8Array(parts.reduce((x, p) => x + p.length, 0));
+  let o = 0;
+  for (const p of parts) {
+    out.set(p, o);
+    o += p.length;
+  }
+  return out;
+}
+
+const sub = (doc: PDFDocument, d: PDFDict | undefined, k: string) => (d ? (doc.context.lookup(d.get(PDFName.of(k))) as PDFDict | undefined) : undefined);
 
 /**
- * Removes the text of `targets` from the page content. Returns the ids of targets that were removed;
- * the rest need a whiteout. The page content is only rewritten when at least one target is removed.
+ * Scans one content stream (page or Form XObject) and returns the byte edits that take the glyphs
+ * inside the targets out. Text inside Form XObjects is handled by drawing a private, edited copy of
+ * the form (new resource name), so other pages / other uses of the same form are untouched.
+ * `res` is the resources dictionary; `addXObject` registers a new form for this stream.
+ */
+type Names = { replaced: Set<string>; plain: Map<string, number> };
+const names = (): Names => ({ replaced: new Set(), plain: new Map() });
+/** Drops XObject names whose every use was replaced by an edited copy (so the old form is unreachable). */
+function dropReplaced(doc: PDFDocument, res: PDFDict | null, n: Names) {
+  const xo = res ? sub(doc, res, "XObject") : undefined;
+  if (!xo) return;
+  for (const k of n.replaced) if (!n.plain.get(k)) xo.delete(PDFName.of(k));
+}
+
+function scan(c: Ctx, bytes: Uint8Array, res: PDFDict | undefined, state: { gs: GState }, addXObject: (st: PDFRawStream) => string, depth: number, used: Names): Edit[] {
+  const { doc, targets } = c;
+  const edits: Edit[] = [];
+  const fonts = sub(doc, res, "Font");
+  const xobjs = sub(doc, res, "XObject");
+  const stack: GState[] = [];
+  let tm: M = I;
+  let tlm: M = I;
+  let lost = false; // text position unknown (after a show op with unknown widths)
+  // marked content: /ActualText of a span whose glyphs were removed is removed too (BUG-1707)
+  const marks: Array<{ dict: Tok | null; hit: boolean }> = [];
+  const lx = new Lexer(bytes);
+  let ops: Tok[] = [];
+  const metricOf = (f: PDFDict | null) => {
+    if (!f) return null;
+    if (!c.metrics.has(f)) {
+      let m: Metrics | null = null;
+      try {
+        m = metricsOf(doc, f);
+      } catch {
+        m = null;
+      }
+      c.metrics.set(f, m);
+    }
+    return c.metrics.get(f)!;
+  };
+  for (let t = lx.next(); t; t = lx.next()) {
+    if (t.t !== "op") {
+      ops.push(t);
+      continue;
+    }
+    const a = ops;
+    ops = [];
+    const gs = state.gs;
+    const num = (k: number) => (a[k] && a[k].t === "num" ? (a[k] as { v: number }).v : 0);
+    const op = t.v;
+    switch (op) {
+      case "q":
+        stack.push({ ...gs });
+        break;
+      case "Q":
+        state.gs = stack.pop() ?? gs;
+        break;
+      case "cm":
+        gs.ctm = mul([num(0), num(1), num(2), num(3), num(4), num(5)], gs.ctm);
+        break;
+      case "BT":
+        tm = tlm = I;
+        lost = false;
+        break;
+      case "Tc":
+        gs.tc = num(0);
+        break;
+      case "Tw":
+        gs.tw = num(0);
+        break;
+      case "Tz":
+        gs.th = num(0) / 100;
+        break;
+      case "TL":
+        gs.tl = num(0);
+        break;
+      case "Ts":
+        gs.rise = num(0);
+        break;
+      case "Tf": {
+        const nm = a[0]?.t === "name" ? a[0].v : null;
+        gs.font = nm && fonts ? ((doc.context.lookup(fonts.get(PDFName.of(nm))) as PDFDict | undefined) ?? null) : null;
+        gs.fs = num(1);
+        break;
+      }
+      case "Td":
+      case "TD":
+        if (op === "TD") gs.tl = -num(1);
+        tlm = mul([1, 0, 0, 1, num(0), num(1)], tlm);
+        tm = tlm;
+        lost = false;
+        break;
+      case "Tm":
+        tlm = tm = [num(0), num(1), num(2), num(3), num(4), num(5)];
+        lost = false;
+        break;
+      case "T*":
+        tlm = mul([1, 0, 0, 1, 0, -gs.tl], tlm);
+        tm = tlm;
+        lost = false;
+        break;
+      case "BMC":
+        marks.push({ dict: null, hit: false });
+        break;
+      case "BDC": {
+        const d = a[1] && a[1].t === "other" && /\/ActualText\b/.test(latin(bytes.subarray(a[1].s, a[1].e))) ? a[1] : null;
+        marks.push({ dict: d, hit: false });
+        break;
+      }
+      case "EMC": {
+        const mk = marks.pop();
+        if (mk?.dict && mk.hit) edits.push({ s: mk.dict.s, e: mk.dict.e, repl: "<<>>" });
+        break;
+      }
+      case "Do": {
+        const nm = a[0]?.t === "name" ? a[0].v : null;
+        if (!nm || !xobjs || depth > 8) break;
+        used.plain.set(nm, (used.plain.get(nm) ?? 0) + 1);
+        const ref = xobjs.get(PDFName.of(nm));
+        const st = doc.context.lookup(ref);
+        if (!(st instanceof PDFRawStream) || (st.dict.get(PDFName.of("Subtype")) as PDFName | undefined)?.asString() !== "/Form") break;
+        const mx = st.dict.lookup(PDFName.of("Matrix"));
+        const fm: M = mx instanceof PDFArray && mx.size() === 6 ? (mx.asArray().map((v) => (doc.context.lookup(v) as PDFNumber).asNumber()) as M) : I;
+        const inner = { gs: { ...gs, ctm: mul(fm, gs.ctm) } };
+        const fres = (st.dict.lookup(PDFName.of("Resources")) as PDFDict | undefined) ?? res;
+        const fbytes = decodeStream(st);
+        if (!fbytes) break;
+        // a private resources copy for the edited form, filled only if something nested changes
+        let fresCopy: PDFDict | null = null;
+        const addInner = (x: PDFRawStream) => {
+          fresCopy ??= fres ? fres.clone(doc.context) : doc.context.obj({});
+          const xo0 = sub(doc, fresCopy, "XObject");
+          const xo = xo0 ? xo0.clone(doc.context) : doc.context.obj({});
+          const name = `RbE${++c.seq.n}`;
+          xo.set(PDFName.of(name), doc.context.register(x));
+          fresCopy.set(PDFName.of("XObject"), xo);
+          return name;
+        };
+        const innerNames = names();
+        const fed = scan(c, fbytes, fres, inner, addInner, depth + 1, innerNames);
+        if (!fed.length) break;
+        if (fresCopy) dropReplaced(doc, fresCopy, innerNames);
+        used.plain.set(nm, (used.plain.get(nm) ?? 1) - 1);
+        used.replaced.add(nm);
+        const out = doc.context.flateStream(splice(fbytes, fed));
+        for (const [k, v] of st.dict.entries()) {
+          const key = k.asString();
+          if (key === "/Length" || key === "/Filter" || key === "/DecodeParms") continue;
+          out.dict.set(k, v);
+        }
+        if (fresCopy) out.dict.set(PDFName.of("Resources"), fresCopy);
+        const name = addXObject(out);
+        edits.push({ s: a[0].s, e: t.e, repl: `/${name} Do` });
+        break;
+      }
+      case "Tj":
+      case "TJ":
+      case "'":
+      case '"': {
+        let prefix = "";
+        if (op === '"') {
+          gs.tw = num(0);
+          gs.tc = num(1);
+          prefix = `${fmt(gs.tw)} Tw ${fmt(gs.tc)} Tc `;
+        }
+        if (op === "'" || op === '"') {
+          tlm = mul([1, 0, 0, 1, 0, -gs.tl], tlm);
+          tm = tlm;
+          lost = false;
+          prefix += "T* ";
+        }
+        const m = metricOf(gs.font);
+        const trm = mul(tm, gs.ctm);
+        const start = apply(trm, 0, gs.rise);
+        const items: Tok[] = op === "TJ" ? (a[0]?.t === "arr" ? a[0].v : []) : a.filter((x) => x.t === "str");
+        if (!m || !gs.fs || lost) {
+          // Unknown widths: we cannot tell which glyphs are where. Any target on this baseline that the
+          // text could reach is unsafe (handled by the caller: flatten).
+          for (const tg of targets) if (onLine(tg, start) && start.x <= tg.x1 + PAD) c.unsafe.add(tg.id);
+          if (!m || !gs.fs) lost = true;
+          break;
+        }
+        type P = { num: number } | { bytes: number[]; adv: number; hit: Target | null };
+        const pieces: P[] = [];
+        let pos = 0;
+        let any = false;
+        for (const it of items) {
+          if (it.t === "num") {
+            pieces.push({ num: it.v });
+            pos -= (it.v / 1000) * gs.fs;
+          } else if (it.t === "str") {
+            const s = it.v;
+            const step = m.twoByte ? 2 : 1;
+            for (let k = 0; k + step - 1 < s.length; k += step) {
+              const code = m.twoByte ? (s[k] << 8) | s[k + 1] : s[k];
+              const w = (m.width(code) / 1000) * gs.fs;
+              const adv = w + gs.tc + (!m.twoByte && code === 32 ? gs.tw : 0);
+              const mid = apply(trm, (pos + w / 2) * gs.th, gs.rise);
+              let hit: Target | null = null;
+              if (code !== 32 || w > 0) for (const tg of targets) if (inBox(tg, mid, 0.3)) hit = tg;
+              if (hit) {
+                any = true;
+                for (const mk of marks) mk.hit = true;
+                const list = c.hits.get(hit.id) ?? [];
+                list.push({ a: apply(trm, pos * gs.th, gs.rise), b: apply(trm, (pos + w) * gs.th, gs.rise) });
+                c.hits.set(hit.id, list);
+              }
+              pieces.push({ bytes: Array.from(s.subarray(k, k + step)), adv, hit });
+              pos += adv;
+            }
+          }
+        }
+        tm = mul([1, 0, 0, 1, pos * gs.th, 0], tm);
+        if (!any) break;
+        const out: string[] = [];
+        let buf: number[] = [];
+        const flush = () => {
+          if (buf.length) out.push(hex(buf));
+          buf = [];
+        };
+        for (const p of pieces) {
+          if ("num" in p) {
+            flush();
+            out.push(fmt(p.num));
+          } else if (p.hit) {
+            flush();
+            out.push(fmt(-(p.adv / gs.fs) * 1000));
+          } else buf.push(...p.bytes);
+        }
+        flush();
+        const s0 = a.find((x) => x.t === "arr" || x.t === "str" || x.t === "num")?.s ?? t.s;
+        edits.push({ s: s0, e: t.e, repl: `${prefix}[${out.join(" ")}] TJ` });
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  return edits;
+}
+
+/**
+ * Removes the text of `targets` from the page: every glyph whose centre lies inside a target box is
+ * taken out of its show operator (replaced by an equal advance, so the rest of the line keeps its
+ * place), including text in Form XObjects, Type3 fonts and operators that run past the edited line.
+ * Content streams shared with other pages are copied first. Returns the ids of the targets that are
+ * fully gone; for any other target the caller must flatten (BUG-1707), never just cover it.
  */
 export function removeText(doc: PDFDocument, page: PDFPage, targets: Target[], sharedRefs: Set<string>): Set<string> {
   const done = new Set<string>();
@@ -276,186 +571,60 @@ export function removeText(doc: PDFDocument, page: PDFPage, targets: Target[], s
   const node = page.node;
   const raw = node.get(PDFName.of("Contents"));
   const refs: PDFRef[] = raw instanceof PDFRef && doc.context.lookup(raw) instanceof PDFStream ? [raw] : raw instanceof PDFRef ? ((doc.context.lookup(raw) as PDFArray)?.asArray?.() as PDFRef[]) ?? [] : raw instanceof PDFArray ? (raw.asArray() as PDFRef[]) : [];
-  if (!refs.length || refs.some((r) => !(r instanceof PDFRef) || sharedRefs.has(r.toString()))) return done;
+  if (!refs.length || refs.some((r) => !(r instanceof PDFRef))) return done;
+  const c: Ctx = { doc, targets, hits: new Map(), unsafe: new Set(), metrics: new Map(), seq: { n: Date.now() % 100000 } };
   const res = node.Resources();
-  const fontsDict = res ? (doc.context.lookup(res.get(PDFName.of("Font"))) as PDFDict | undefined) : undefined;
-  const metrics = new Map<string, Metrics | null>();
-  const metricOf = (name: string) => {
-    if (!metrics.has(name)) {
-      let m: Metrics | null = null;
-      try {
-        m = metricsOf(doc, fontsDict ? (doc.context.lookup(fontsDict.get(PDFName.of(name))) as PDFDict | undefined) : undefined);
-      } catch {
-        m = null;
-      }
-      metrics.set(name, m);
-    }
-    return metrics.get(name)!;
+  let resCopy: PDFDict | null = null;
+  const addXObject = (x: PDFRawStream) => {
+    resCopy ??= res ? res.clone(doc.context) : doc.context.obj({});
+    const xo0 = sub(doc, resCopy, "XObject");
+    const xo = xo0 ? xo0.clone(doc.context) : doc.context.obj({});
+    const name = `RbE${++c.seq.n}`;
+    xo.set(PDFName.of(name), doc.context.register(x));
+    resCopy.set(PDFName.of("XObject"), xo);
+    return name;
   };
-
-  const decoded: Uint8Array[] = [];
-  const shows: Array<Show[]> = [];
-  const bad = new Set<string>();
-  let gs: GState = { ctm: I, tc: 0, tw: 0, th: 1, tl: 0, font: null, fs: 0, rise: 0 };
-  const stack: GState[] = [];
-  let tm: M = I;
-  let tlm: M = I;
-  const pad = 1.5;
-  const inBox = (t: Target, p: { x: number; y: number }, slack: number) => p.x >= t.x0 - slack && p.x <= t.x1 + slack && p.y >= t.y0 - pad && p.y <= t.y1 + pad;
+  const state = { gs: { ctm: I, tc: 0, tw: 0, th: 1, tl: 0, font: null, fs: 0, rise: 0 } as GState };
+  const newRefs: PDFRef[] = [];
+  const used = names();
+  let changed = false;
   try {
     for (const ref of refs) {
-      const st = doc.context.lookup(ref);
-      if (!(st instanceof PDFRawStream)) return done;
-      const bytes = decodePDFRawStream(st).decode();
-      decoded.push(bytes);
-      const list: Show[] = [];
-      shows.push(list);
-      const lx = new Lexer(bytes);
-      let ops: Tok[] = [];
-      for (let t = lx.next(); t; t = lx.next()) {
-        if (t.t !== "op") {
-          ops.push(t);
-          continue;
-        }
-        const a = ops;
-        ops = [];
-        const num = (k: number) => (a[k] && a[k].t === "num" ? (a[k] as { v: number }).v : 0);
-        const op = t.v;
-        switch (op) {
-          case "q":
-            stack.push({ ...gs });
-            break;
-          case "Q":
-            gs = stack.pop() ?? gs;
-            break;
-          case "cm":
-            gs.ctm = mul([num(0), num(1), num(2), num(3), num(4), num(5)], gs.ctm);
-            break;
-          case "BT":
-            tm = tlm = I;
-            break;
-          case "Tc":
-            gs.tc = num(0);
-            break;
-          case "Tw":
-            gs.tw = num(0);
-            break;
-          case "Tz":
-            gs.th = num(0) / 100;
-            break;
-          case "TL":
-            gs.tl = num(0);
-            break;
-          case "Ts":
-            gs.rise = num(0);
-            break;
-          case "Tf":
-            gs.font = a[0]?.t === "name" ? a[0].v : null;
-            gs.fs = num(1);
-            break;
-          case "Td":
-          case "TD":
-            if (op === "TD") gs.tl = -num(1);
-            tlm = mul([1, 0, 0, 1, num(0), num(1)], tlm);
-            tm = tlm;
-            break;
-          case "Tm":
-            tlm = tm = [num(0), num(1), num(2), num(3), num(4), num(5)];
-            break;
-          case "T*":
-            tlm = mul([1, 0, 0, 1, 0, -gs.tl], tlm);
-            tm = tlm;
-            break;
-          case "Tj":
-          case "TJ":
-          case "'":
-          case '"': {
-            let prefix = "";
-            if (op === '"') {
-              gs.tw = num(0);
-              gs.tc = num(1);
-              prefix = `${fmt(gs.tw)} Tw ${fmt(gs.tc)} Tc `;
-            }
-            if (op === "'" || op === '"') {
-              tlm = mul([1, 0, 0, 1, 0, -gs.tl], tlm);
-              tm = tlm;
-              prefix += "T* ";
-            }
-            const m = gs.font ? metricOf(gs.font) : null;
-            const start = apply(mul(tm, gs.ctm), 0, gs.rise);
-            const items: Tok[] = op === "TJ" ? (a[0]?.t === "arr" ? a[0].v : []) : a.filter((x) => x.t === "str");
-            // advance in text space units (before Th), and the same advance as a TJ number
-            let adv = 0;
-            let known = Boolean(m) && gs.fs !== 0;
-            for (const it of items) {
-              if (it.t === "num") adv -= (it.v / 1000) * gs.fs;
-              else if (it.t === "str" && m) {
-                const s = it.v;
-                if (m.twoByte) {
-                  for (let k = 0; k + 1 < s.length; k += 2) adv += (m.width((s[k] << 8) | s[k + 1]) / 1000) * gs.fs + gs.tc;
-                } else for (let k = 0; k < s.length; k++) adv += (m.width(s[k]) / 1000) * gs.fs + gs.tc + (s[k] === 32 ? gs.tw : 0);
-              }
-            }
-            if (!m) known = false;
-            tm = mul([1, 0, 0, 1, adv * gs.th, 0], tm);
-            const end = apply(mul(tm, gs.ctm), 0, gs.rise);
-            const s0 = op === "TJ" || op === "Tj" ? (a[0]?.s ?? t.s) : (a[0]?.s ?? t.s);
-            const show: Show = { s: s0, e: t.e, start, end, repl: null };
-            const tj = gs.fs ? -(adv / gs.fs) * 1000 : 0;
-            show.repl = known ? `${prefix}[${fmt(tj)}] TJ` : null;
-            for (const tg of targets) {
-              const sIn = inBox(tg, start, 1.2);
-              const eIn = inBox(tg, end, 1.2 + Math.abs(gs.fs) * 0.4);
-              const hit = sIn || tg.starts.some((p) => Math.abs(p.x - start.x) < 1.2 && Math.abs(p.y - start.y) < 1.2);
-              if (hit && (!eIn || !known)) bad.add(tg.id);
-              else if (hit) show.target = tg;
-              else if (!sIn && eIn && Math.hypot(end.x - start.x, end.y - start.y) > 0.5 && !inBox(tg, start, 1e9)) {
-                /* other line ending here: different baseline, ignore */
-              } else if (!sIn && eIn && start.x < tg.x0 - 1.2 && Math.abs(start.y - (tg.y0 + tg.y1) / 2) < (tg.y1 - tg.y0) / 2 + pad) bad.add(tg.id);
-            }
-            list.push(show);
-            break;
-          }
-          default:
-            break;
-        }
+      const bytes = decodeStream(doc.context.lookup(ref));
+      if (!bytes) return done;
+      const ed = scan(c, bytes, res, state, addXObject, 0, used);
+      if (!ed.length) {
+        newRefs.push(ref);
+        continue;
+      }
+      changed = true;
+      const st = doc.context.flateStream(splice(bytes, ed));
+      if (sharedRefs.has(ref.toString())) newRefs.push(doc.context.register(st));
+      else {
+        doc.context.assign(ref, st);
+        newRefs.push(ref);
       }
     }
   } catch {
     return done;
   }
-
-  // A target is removed only when every pdf.js run start of it is covered by one of its show ops.
+  if (changed) {
+    if (newRefs.some((r, k) => r !== refs[k])) node.set(PDFName.of("Contents"), doc.context.obj(newRefs));
+    if (resCopy) {
+      dropReplaced(doc, resCopy, used);
+      node.set(PDFName.of("Resources"), resCopy);
+    }
+  }
+  // A target is gone when nothing unmeasured could reach it and every pdf.js run start is covered.
   for (const tg of targets) {
-    if (bad.has(tg.id)) continue;
-    const mine = shows.flat().filter((s) => s.target === tg);
+    if (c.unsafe.has(tg.id)) continue;
+    const mine = c.hits.get(tg.id) ?? [];
     if (!mine.length) continue;
-    const covered = tg.starts.every((p) => mine.some((s) => p.x >= Math.min(s.start.x, s.end.x) - 1.2 && p.x <= Math.max(s.start.x, s.end.x) + 1.2 && Math.abs(p.y - s.start.y) < 1.5));
+    const covered = tg.starts.every((p) =>
+      mine.some((s) => p.x >= Math.min(s.a.x, s.b.x) - 1.5 && p.x <= Math.max(s.a.x, s.b.x) + 1.5 && Math.abs(p.y - s.a.y) < 2)
+    );
     if (covered) done.add(tg.id);
   }
-  if (!done.size) return done;
-
-  refs.forEach((ref, k) => {
-    const edits = shows[k].filter((s) => s.target && done.has(s.target.id) && s.repl);
-    if (!edits.length) return;
-    const src = decoded[k];
-    const enc = new TextEncoder();
-    const parts: Uint8Array[] = [];
-    let at = 0;
-    for (const s of edits.sort((x, y) => x.s - y.s)) {
-      parts.push(src.subarray(at, s.s), enc.encode(s.repl!));
-      at = s.e;
-    }
-    parts.push(src.subarray(at));
-    const total = parts.reduce((x, p) => x + p.length, 0);
-    const out = new Uint8Array(total);
-    let o = 0;
-    for (const p of parts) {
-      out.set(p, o);
-      o += p.length;
-    }
-    doc.context.assign(ref, doc.context.flateStream(out));
-  });
   return done;
 }
 

@@ -25,6 +25,7 @@ export default function WatermarkTool() {
   const [position, setPosition] = useState<WmPos>("center");
   const [from, setFrom] = useState(1);
   const [to, setTo] = useState(0);
+  const [last, setLast] = useState(0); // page count of the previewed file ("to the last page" in a batch)
 
   useEffect(() => {
     if (!image) return;
@@ -79,6 +80,7 @@ export default function WatermarkTool() {
       onPages={(pages) => {
         setFrom(1);
         setTo(pages);
+        setLast(pages);
       }}
       canRun={() => (mode === "text" ? text.trim().length > 0 : Boolean(image))}
       main={({ doc, pages }) => (
@@ -147,6 +149,14 @@ export default function WatermarkTool() {
           </div>
         </>
       )}
+      batch={async (f) => {
+        const img = mode === "image" && image ? await prepareImage(image) : undefined;
+        return runPdfOp(
+          "watermark",
+          { name: f.name, bytes: await readFileBytes(f) },
+          { mode, text, size, color, bold, image: img, scale: scale / 100, opacity: opacity / 100, angle: Number(angle), position, from, to: !to || to >= last ? 100000 : to }
+        );
+      }}
       onRun={({ file, pages, task }) =>
         void task.run([file], async () => {
           const img = mode === "image" && image ? await prepareImage(image) : undefined;

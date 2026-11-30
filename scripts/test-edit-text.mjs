@@ -19,8 +19,8 @@ const pdfjs = await import(FE + "/node_modules/pdfjs-dist/legacy/build/pdf.mjs")
 const OUT = process.env.OUT || path.join(os.tmpdir(), "rb-edit-text");
 mkdirSync(OUT, { recursive: true });
 const res = [];
-// Type3 fonts have no usable widths: the original text is covered (whiteout), not removed (known limit).
-const EXPECTED = [/type3: "(Payslip for December 2026|Muhammad Muzammil)" in output/, /type3: old text gone/, /type3: heading colour/, /lo: table header background/];
+// Colour sampling on these fixtures is informative only. Type3 removal is real since BUG-1707.
+const EXPECTED = [/type3: heading colour/, /lo: table header background/];
 const ok = (n, c, d = "") => { if (!c && EXPECTED.some((r) => r.test(n))) { console.log(`INFO ${n} ${d} (expected)`); return; } res.push(!!c); console.log(`${c ? "PASS" : "FAIL"} ${n} ${d}`); };
 
 function ppm(file, page, dpi) {
@@ -110,7 +110,8 @@ async function run(file, label) {
   };
   const o1 = (await dec(input)).split(/\n/), o2 = new Set((await dec(r.file.bytes)).split(/\n/));
   const lost = o1.filter((l) => !o2.has(l));
-  const nonText = lost.filter((l) => !/(Tj|TJ)\s*$/.test(l));
+  // removed glyphs and the /ActualText of their marked-content spans (BUG-1707) are the only changes
+  const nonText = lost.filter((l) => !/(Tj|TJ)\s*$/.test(l) && !/\/ActualText\b.*BDC\s*$/.test(l));
   ok(`${label}: untouched content bytes identical (only edited show ops replaced)`, nonText.length === 0 && lost.length < o1.length / 4, `changed show-op lines ${lost.length} of ${o1.length}, other changes ${nonText.length}`);
   const grow = r.file.bytes.length - input.length;
   ok(`${label}: no bloat`, grow < 60000, `in=${input.length} out=${r.file.bytes.length} (+${grow} B)`);
@@ -134,6 +135,101 @@ async function run(file, label) {
   ok("add text Urdu: no ییسٹ", !t.includes("ییسٹ"));
   ok("add text Urdu with digits", /قیمت/.test(t) && /1,250/.test(t), (t.match(/.*قیمت.*/) || [""])[0].trim());
   execFileSync("pdftoppm", ["-r", "110", "-png", `${OUT}/urdu-add.pdf`, `${OUT}/urdu-add`]);
+}
+
+// BUG-1701 / 1702: an Urdu line written by LibreOffice with two fonts, out of visual order, is ONE box,
+// and editing it leaves no fragments of the old glyphs.
+{
+  const f = path.join(FE, "tests/fixtures/edit-text/urdu-lo.pdf");
+  const blocks = await blocksOf(f);
+  const ur = blocks.filter((b) => b.rtl);
+  ok("urdu-lo: one box for the Urdu line (BUG-1702)", ur.length === 1 && ur[0].orig === "یہ اردو کا ٹیسٹ ہے", JSON.stringify(ur.map((b) => b.orig)));
+  if (ur.length === 1) {
+    const NEW = "یہ اردو کا نیا ٹیسٹ ہے";
+    const en = blocks.find((b) => b.orig.startsWith("QA test paragraph"));
+    const edits = [{ ...ur[0], id: "u", kind: "textedit", text: NEW }, ...(en ? [{ ...en, id: "e", kind: "textedit", text: "Edited English paragraph." }] : [])];
+    const r = await ops.applyEdits({ name: "u.pdf", bytes: new Uint8Array(readFileSync(f)) }, edits, { suffix: "u" });
+    const out = `${OUT}/urdu-lo-edited.pdf`;
+    writeFileSync(out, r.file.bytes);
+    const t = txt(out).replace(/[\u202a-\u202e]/g, "");
+    const line = (t.split("\n").find((l) => /[\u0600-\u06ff]/.test(l)) || "").trim();
+    const rtlLines = t.split("\n").filter((l) => /[\u0600-\u06ff]/.test(l));
+    ok("urdu-lo: edited Urdu extracts exactly, no old fragments (BUG-1701)", line.replace(/\s+/g, " ") === NEW && rtlLines.length === 1, JSON.stringify(rtlLines.map((l) => l.trim())));
+    ok("urdu-lo: edited English extracts (BUG-1704)", t.includes("Edited English paragraph.") && !t.includes("Hello world"), "");
+    execFileSync("pdftoppm", ["-r", "110", "-png", "-f", "1", "-l", "1", out, `${OUT}/urdu-lo-after`]);
+  }
+}
+
+// BUG-1703 / 1704: explicit Left on Urdu is physical left; added English text extracts with pdftotext.
+{
+  const { PDFDocument } = await jiti.import(FE + "/node_modules/pdf-lib/cjs/index.js");
+  const d = await PDFDocument.create();
+  d.addPage([400, 200]);
+  const objs = [
+    { id: "l", kind: "text", page: 1, x: 20, y: 20, w: 360, h: 30, text: "ٹیسٹ", font: "sans", size: 18, color: "#000000", bold: false, align: "left" },
+    { id: "a", kind: "text", page: 1, x: 20, y: 70, w: 360, h: 30, text: "ٹیسٹ", font: "sans", size: 18, color: "#000000", bold: false, align: "start" },
+    { id: "e", kind: "text", page: 1, x: 20, y: 120, w: 360, h: 30, text: "English QA text", font: "sans", size: 18, color: "#000000", bold: false, align: "start" },
+    { id: "s", kind: "text", page: 1, x: 20, y: 160, w: 360, h: 30, text: "Serif QA text", font: "serif", size: 14, color: "#000000", bold: true, align: "left" },
+  ];
+  const r = await ops.applyEdits({ name: "a.pdf", bytes: await d.save() }, objs, { suffix: "a" });
+  const out = `${OUT}/align.pdf`;
+  writeFileSync(out, r.file.bytes);
+  const bb = execFileSync("pdftotext", ["-bbox", out, "-"]).toString();
+  const words = [...bb.matchAll(/xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)"[^>]*>([^<]*)</g)].map((m) => ({ x0: +m[1], y: +m[2], x1: +m[3], t: m[4] }));
+  const byLine = new Map();
+  for (const w of words.filter((w) => /[\u0600-\u06ff]/.test(w.t))) {
+    const k = Math.round(w.y);
+    const l = byLine.get(k) || { y: w.y, x0: 1e9, x1: 0 };
+    l.x0 = Math.min(l.x0, w.x0);
+    l.x1 = Math.max(l.x1, w.x1);
+    byLine.set(k, l);
+  }
+  const urdu = [...byLine.values()].sort((a, b) => a.y - b.y);
+  ok("Urdu + Left = left edge (BUG-1703)", urdu[0] && urdu[0].x0 < 40, urdu[0] && `x=${urdu[0].x0}`);
+  ok("Urdu + Auto = right edge", urdu[1] && urdu[1].x1 > 360, urdu[1] && `x1=${urdu[1].x1}`);
+  const t = txt(out);
+  ok("added English text extracts (BUG-1704)", t.includes("English QA text") && t.includes("Serif QA text"), JSON.stringify(t.trim().slice(0, 80)));
+}
+
+// BUG-1707: text in Form XObjects, shared content streams, /ActualText and unknown-width fonts.
+{
+  const { PDFDocument, PDFName, StandardFonts } = await jiti.import(FE + "/node_modules/pdf-lib/cjs/index.js");
+  const d = await PDFDocument.create();
+  const hv = await d.embedFont(StandardFonts.Helvetica);
+  const p1 = d.addPage([400, 300]), p2 = d.addPage([400, 300]), p3 = d.addPage([400, 300]);
+  const ctx = d.context;
+  const fontRes = () => ctx.obj({ F1: hv.ref });
+  const form = (txt) => ctx.register(ctx.flateStream(`BT /F1 12 Tf 40 200 Td (${txt}) Tj ET`, { Type: "XObject", Subtype: "Form", BBox: [0, 0, 400, 300], Resources: { Font: fontRes() } }));
+  const shared = form("Shared Form Secret");
+  const only = form("Private Form Secret");
+  const sharedContent = ctx.register(ctx.flateStream("BT /F1 12 Tf 40 100 Td (Shared Stream Secret) Tj ET"));
+  const page = (p, body, xo) => {
+    p.node.set(PDFName.of("Resources"), ctx.obj({ Font: fontRes(), XObject: ctx.obj(xo) }));
+    p.node.set(PDFName.of("Contents"), ctx.obj([ctx.register(ctx.flateStream(body)), sharedContent]));
+  };
+  page(p1, "q /Fs Do Q q 1 0 0 1 0 -40 cm /Fp Do Q BT /F1 12 Tf 40 250 Td (Keep me) Tj ET /Span <</ActualText (Actual Secret)>> BDC BT /F1 12 Tf 40 60 Td (Marked Secret) Tj ET EMC", { Fs: shared, Fp: only });
+  page(p2, "q /Fs Do Q", { Fs: shared });
+  // unknown widths: a simple font without /Widths that is not a standard 14 font
+  const odd = ctx.register(ctx.obj({ Type: "Font", Subtype: "TrueType", BaseFont: "OddSans", Encoding: "WinAnsiEncoding" }));
+  p3.node.set(PDFName.of("Resources"), ctx.obj({ Font: ctx.obj({ F9: odd }) }));
+  p3.node.set(PDFName.of("Contents"), ctx.register(ctx.flateStream("BT /F9 12 Tf 40 200 Td (Odd Font Secret) Tj ET")));
+  const src = `${OUT}/forms-src.pdf`;
+  writeFileSync(src, await d.save({ useObjectStreams: false }));
+  const edits = [];
+  for (const n of [1, 3]) {
+    const bl = await blocksOf(src, n);
+    for (const b of bl) if (/Secret/.test(b.orig)) edits.push({ ...b, id: `${n}-${b.key}`, text: "Changed" });
+  }
+  ok("1707 fixture: secrets detected", edits.length === 5, edits.map((e) => e.orig).join(" | "));
+  const r = await ops.applyEdits({ name: "f.pdf", bytes: new Uint8Array(readFileSync(src)) }, edits, { suffix: "e" });
+  const out = `${OUT}/forms-edited.pdf`;
+  writeFileSync(out, r.file.bytes);
+  const pg = (n) => execFileSync("pdftotext", ["-f", String(n), "-l", String(n), out, "-"]).toString();
+  ok("1707 page 1: form / shared stream / marked text removed", !/Secret/.test(pg(1)) && /Keep me/.test(pg(1)), JSON.stringify(pg(1).trim()));
+  ok("1707 page 2 keeps the shared form and stream", /Shared Form Secret/.test(pg(2)) && /Shared Stream Secret/.test(pg(2)), JSON.stringify(pg(2).trim()));
+  ok("1707 unknown widths reported for flattening", JSON.stringify(r.leaks) === "[3]", JSON.stringify(r.leaks));
+  const qdf = execFileSync("qpdf", ["--qdf", "--object-streams=disable", out, "-"], { maxBuffer: 1 << 26 }).toString("latin1");
+  ok("1707 removed strings are gone from the file bytes", !/Private Form Secret|Actual Secret|Marked Secret/.test(qdf), (qdf.match(/[A-Za-z ]*Secret/g) || []).join(","));
 }
 
 // BUG-1640: visual run order must match the browser (UAX #9, unicode-bidi: plaintext).

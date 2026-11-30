@@ -19,6 +19,9 @@ export type EditorTool =
   | "note"
   | "field-text"
   | "field-check"
+  | "field-radio"
+  | "field-dropdown"
+  | "field-sign"
   | "place";
 
 export type Style = {
@@ -33,7 +36,7 @@ export type Style = {
   opacity: number;
 };
 
-export const DEFAULT_STYLE: Style = { color: "#111827", fill: null, strokeWidth: 2, font: "sans", size: 14, bold: false, align: "left", markColor: "#facc15", opacity: 1 };
+export const DEFAULT_STYLE: Style = { color: "#111827", fill: null, strokeWidth: 2, font: "sans", size: 14, bold: false, align: "start", markColor: "#facc15", opacity: 1 };
 
 let uid = 0;
 export const objId = () => `o${++uid}${Date.now().toString(36)}`;

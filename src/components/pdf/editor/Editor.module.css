@@ -144,3 +144,4 @@ textarea.fInput { resize: none; padding: 2px 3px; line-height: 1.2; }
   .scroller { max-height: none; padding: 8px; }
   .sigFonts { grid-template-columns: minmax(0, 1fr); }
 }
+.fieldRadio { border-radius: 50%; }

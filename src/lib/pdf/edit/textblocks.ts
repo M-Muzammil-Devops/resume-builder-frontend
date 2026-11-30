@@ -54,7 +54,10 @@ export function groupRuns(runs: Run[], page: number): Block[] {
     for (const l of open) {
       if (Math.abs(l.base - r.base) > Math.max(0.6, 0.22 * Math.min(l.size, r.size))) continue;
       if (Math.abs(l.size - r.size) > 0.2 * Math.max(l.size, r.size)) continue;
-      if (l.style !== style) continue;
+      // BUG-1702: Urdu / Arabic lines are often written with several fonts (e.g. LibreOffice: DejaVu
+      // for letters, FreeSerif for ہ / ے) and out of visual order: such runs on one baseline are one line.
+      const rtlJoin = RTL_RE.test(l.text) || RTL_RE.test(r.str);
+      if (l.style !== style && !rtlJoin) continue;
       const gap = r.x - l.x1;
       if (gap > 0.9 * Math.max(l.size, r.size) || gap < -0.6 * r.size) continue;
       into = l;
@@ -75,6 +78,27 @@ export function groupRuns(runs: Run[], page: number): Block[] {
       // lines far above can't take new runs any more
       while (open.length > 40) open.shift();
     }
+  }
+  // Right-to-left lines: runs in visual right-to-left order (logical order for Urdu / Arabic), the
+  // style of the longest run.
+  for (const l of lines) {
+    if (!RTL_RE.test(l.text)) continue;
+    const rtlChars = (l.text.match(new RegExp(RTL_RE.source, "g")) || []).length;
+    const latin = (l.text.match(/[A-Za-z]/g) || []).length;
+    const sorted = rtlChars >= latin ? [...l.runs].sort((a, b) => b.x + b.w - (a.x + a.w)) : [...l.runs].sort((a, b) => a.x - b.x);
+    let text = "";
+    let prev: Run | null = null;
+    for (const r of sorted) {
+      if (prev) {
+        const gap = rtlChars >= latin ? prev.x - (r.x + r.w) : r.x - (prev.x + prev.w);
+        if (gap > 0.18 * r.size && !/\s$/.test(text) && !/^\s/.test(r.str)) text += " ";
+      }
+      text += r.str;
+      prev = r;
+    }
+    l.text = text;
+    const longest = [...l.runs].sort((a, b) => b.str.length - a.str.length)[0];
+    l.style = `${longest.font}|${longest.bold}|${longest.italic}`;
   }
   const real = lines.filter((l) => l.text.trim());
   // Paragraphs: same style + size, same left edge, regular line step of 1.0-1.75 em.

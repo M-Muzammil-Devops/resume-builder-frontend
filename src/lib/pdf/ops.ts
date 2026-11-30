@@ -226,6 +226,24 @@ export async function pageNumbers(
 
 export type WmPos = "center" | "tl" | "tc" | "tr" | "ml" | "mr" | "bl" | "bc" | "br" | "tile";
 
+/** Shaped Unicode watermark text (lazy: HarfBuzz + fontkit load only for non-Latin text). */
+async function unicodeStamp(doc: PDFDocument, text: string, bold: boolean) {
+  const sh = await import("./edit/shape");
+  const fonts = sh.shapedFonts(doc, async (file) => {
+    const r = await fetch(`/fonts/pdf/${file}`);
+    if (!r.ok) throw new PdfOpError("FONT", "The watermark font could not be loaded. Check your connection and try again.");
+    return new Uint8Array(await r.arrayBuffer());
+  });
+  const naskh = bold ? "NotoNaskhArabic-Bold.ttf" : "NotoNaskhArabic-Regular.ttf";
+  const sans = bold ? "NotoSans-Bold.ttf" : "NotoSans-Regular.ttf";
+  const line = await sh.shapeLine(text.replace(/\s+/g, " "), (seg, rtl) => fonts.get(rtl || /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(seg) ? naskh : sans));
+  return {
+    width: line.width,
+    draw: (page: PDFPage, o: { x: number; y: number; size: number; rgb: [number, number, number]; angle: number; opacity: number }) => sh.drawShapedRotated(page, line, o),
+    embed: () => fonts.embedAll(),
+  };
+}
+
 export async function watermark(
   input: { name: string; bytes: Uint8Array },
   o: {
@@ -250,7 +268,12 @@ export async function watermark(
   const to = Math.max(from, Math.min(total, o.to || total));
   const opacity = Math.max(0.05, Math.min(1, o.opacity));
   const angle = Math.max(-180, Math.min(180, o.angle || 0));
-  const font = o.mode === "text" ? await doc.embedFont(o.bold ? StandardFonts.HelveticaBold : StandardFonts.Helvetica) : null;
+  // BUG-1673: text Helvetica cannot encode (Urdu, Arabic, Hindi, emoji-free Unicode) is shaped with
+  // HarfBuzz and drawn with an embedded Noto font; plain Latin text keeps Helvetica (unchanged output).
+  const rawText = (o.text || "").trim().slice(0, 120);
+  const unicode = o.mode === "text" && /[^\u0000-\u00ff\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u2026\u20ac]/.test(rawText);
+  const font = o.mode === "text" && !unicode ? await doc.embedFont(o.bold ? StandardFonts.HelveticaBold : StandardFonts.Helvetica) : null;
+  const uni = unicode ? await unicodeStamp(doc, rawText, !!o.bold) : null;
   const img = o.mode === "image" && o.image ? (o.image.type === "png" ? await doc.embedPng(o.image.bytes) : await doc.embedJpg(o.image.bytes)) : null;
   if (o.mode === "text" && !(o.text || "").trim()) throw new PdfOpError("NOTHING", "Type the watermark text.");
   if (o.mode === "image" && !img) throw new PdfOpError("NOTHING", "Choose a watermark image.");
@@ -263,9 +286,9 @@ export async function watermark(
     let w: number;
     let h: number;
     let size = 0;
-    if (font) {
+    if (font || uni) {
       size = Math.max(8, Math.min(200, o.size || 48));
-      w = font.widthOfTextAtSize(text, size);
+      w = font ? font.widthOfTextAtSize(text, size) : uni!.width * size;
       h = size * 0.72;
     } else {
       const s = Math.max(0.05, Math.min(1, o.scale ?? 0.4));
@@ -292,12 +315,17 @@ export async function watermark(
       const vy = sy - (w / 2) * Math.sin(rad) - (h / 2) * Math.cos(rad);
       if (font) {
         drawVisualText(page, text, vx, vy, { font, size, color: o.color || "#e5484d", opacity, angle });
+      } else if (uni) {
+        const p = toUser(page, vx, vy);
+        const c = hexColor(o.color || "#e5484d");
+        uni.draw(page, { x: p.x, y: p.y, size, rgb: [c.red, c.green, c.blue], angle: box(page).r + angle, opacity });
       } else {
         const p = toUser(page, vx, vy);
         page.drawImage(img!, { x: p.x, y: p.y, width: w, height: h, opacity, rotate: degrees(box(page).r + angle) });
       }
     }
   }
+  if (uni) await uni.embed();
   return { file: pdfOut(`${baseName(input.name)}-watermarked.pdf`, await save(doc)), count: 1 };
 }
 

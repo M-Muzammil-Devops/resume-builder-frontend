@@ -24,6 +24,13 @@ export default function RotateTool() {
       actionLabel="Rotate PDF"
       onFile={() => setRot({})}
       canRun={() => turned > 0}
+      batch={async (f) => {
+        // BUG-1685: same turn for every file: one angle for all pages, or page by page
+        const vals = Object.values(rot).map(norm);
+        const uniform = vals.length && vals.every((v) => v === vals[0]) ? vals[0] : 0;
+        const per: Record<number, number> = uniform ? Object.fromEntries(Array.from({ length: 5000 }, (_, i) => [i + 1, uniform])) : rot;
+        return runPdfOp("rotate", { name: f.name, bytes: await readFileBytes(f) }, per);
+      }}
       main={({ doc, pages }) => (
         <PageGrid count={pages} label="Click a page to rotate it 90°">
           {(p) => (

@@ -1,17 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, Download, FileText, X } from "lucide-react";
 import { downloadBytes, readFileBytes, runEditOp } from "@/lib/pdf/client";
 import { diffTokens } from "@/lib/pdf/diff";
 import type { DiffBox } from "@/lib/pdf/edit/types";
 import { formatBytes } from "@/lib/pdf/limits";
-import type { PdfDoc } from "@/lib/pdf/pdfjs";
+import { renderPage, type PdfDoc } from "@/lib/pdf/pdfjs";
 import type { OutFile } from "@/lib/pdf/zip";
 import { pageText, words } from "@/lib/pdf/text";
 import { findPdfTool } from "@/components/nav/tools";
 import e from "../../editor/Editor.module.css";
-import { ActionButton, Dropzone, ErrorNote, LimitLine, UpgradeDialog, Working, cx, useTask, useToolLimits, runnerStyles as s } from "../kit";
+import { ActionButton, Dropzone, ErrorNote, LimitLine, Seg, UpgradeDialog, Working, cx, useTask, useToolLimits, runnerStyles as s } from "../kit";
 import { PagePreview, usePdfDoc } from "../pages";
 
 type Tok = { text: string; page: number; x: number; y: number; w: number; h: number };
@@ -108,6 +108,79 @@ function Marks({ boxes, n, k, cls }: { boxes: DiffBox[]; n: number; k: number; c
   );
 }
 
+/**
+ * BUG-1682: Content overlay. Both pages are drawn on top of each other: ink only in the original is
+ * red, ink only in the changed file is blue, ink in both stays dark. Works for scans and images too.
+ */
+function OverlayPage({ da, db, n, width, onDiff }: { da: PdfDoc; db: PdfDoc; n: number; width: number; onDiff: (n: number, share: number) => void }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [busy, setBusy] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const draw = async (d: PdfDoc) => {
+        if (n > d.numPages) return null;
+        const pg = await d.getPage(n);
+        const base = pg.getViewport({ scale: 1 });
+        return renderPage(d, n, (width * dpr) / base.width);
+      };
+      const [ca, cb] = await Promise.all([draw(da), draw(db)]);
+      if (!alive || !ref.current) return;
+      const W = Math.round(width * dpr);
+      const H = Math.max(ca?.height ?? 0, cb?.height ?? 0) || Math.round(W * 1.3);
+      const out = ref.current;
+      out.width = W;
+      out.height = H;
+      const ctx = out.getContext("2d")!;
+      const read = (c: HTMLCanvasElement | null) => {
+        const t = document.createElement("canvas");
+        t.width = W;
+        t.height = H;
+        const x = t.getContext("2d")!;
+        x.fillStyle = "#fff";
+        x.fillRect(0, 0, W, H);
+        if (c) x.drawImage(c, 0, 0, W, (c.height * W) / c.width);
+        const data = x.getImageData(0, 0, W, H).data;
+        t.width = t.height = 0;
+        return data;
+      };
+      const A = read(ca);
+      const B = read(cb);
+      if (ca) ca.width = ca.height = 0;
+      if (cb) cb.width = cb.height = 0;
+      const img = ctx.createImageData(W, H);
+      const o = img.data;
+      let diff = 0;
+      let ink = 0;
+      for (let i = 0; i < o.length; i += 4) {
+        const a = 1 - (A[i] * 0.299 + A[i + 1] * 0.587 + A[i + 2] * 0.114) / 255;
+        const b = 1 - (B[i] * 0.299 + B[i + 1] * 0.587 + B[i + 2] * 0.114) / 255;
+        const w0 = (1 - a) * (1 - b), wa = a * (1 - b), wb = b * (1 - a), ab = a * b;
+        o[i] = 255 * w0 + 220 * wa + 37 * wb + 30 * ab;
+        o[i + 1] = 255 * w0 + 38 * wa + 99 * wb + 30 * ab;
+        o[i + 2] = 255 * w0 + 38 * wa + 235 * wb + 30 * ab;
+        o[i + 3] = 255;
+        if (a > 0.25 || b > 0.25) {
+          ink++;
+          if (Math.abs(a - b) > 0.35) diff++;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      onDiff(n, ink ? diff / ink : 0);
+      setBusy(false);
+    })().catch(() => setBusy(false));
+    return () => {
+      alive = false;
+    };
+  }, [da, db, n, width, onDiff]);
+  return (
+    <div className={s.previewWrap} data-testid="cmp-overlay">
+      <canvas ref={ref} style={{ width, maxWidth: "100%", height: "auto", background: "#fff", boxShadow: "0 1px 4px rgba(0,0,0,.15)", opacity: busy ? 0.4 : 1 }} aria-label={`Overlay of page ${n}`} role="img" />
+    </div>
+  );
+}
+
 const short = (t: string) => (t.length > 140 ? `${t.slice(0, 140)}…` : t);
 
 export default function Compare() {
@@ -117,6 +190,9 @@ export default function Compare() {
   const task = useTask(slug, limits.limits, limits.reload);
   const [files, setFiles] = useState<File[]>([]);
   const [res, setRes] = useState<Result | null>(null);
+  const [mode, setMode] = useState<"text" | "overlay">("text");
+  const [pageDiff, setPageDiff] = useState<Record<number, number>>({});
+  const onDiff = useMemo(() => (n: number, share: number) => setPageDiff((d) => (d[n] === share ? d : { ...d, [n]: share })), []);
   const a = usePdfDoc(files[0] ?? null);
   const b = usePdfDoc(files[1] ?? null);
   const ready = Boolean(a.doc && b.doc);
@@ -184,7 +260,20 @@ export default function Compare() {
               </button>
             </div>
             {(a.error || b.error) && <ErrorNote message={(a.error || b.error)!} />}
-            {ready && (
+            {ready && mode === "overlay" && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 16, alignItems: "center" }}>
+                {rows.map((n) => (
+                  <div key={n} id={`cmp-row-${n}`} style={{ display: "grid", gap: 4, justifyItems: "center" }}>
+                    <OverlayPage da={a.doc!} db={b.doc!} n={n} width={620} onDiff={onDiff} />
+                    <small className={s.muted}>
+                      Page {n}
+                      {pageDiff[n] !== undefined ? (pageDiff[n] > 0.004 ? " · differences found" : " · looks the same") : ""}
+                    </small>
+                  </div>
+                ))}
+              </div>
+            )}
+            {ready && mode === "text" && (
               <div className="cmpRows" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
                 {rows.map((n) => (
                   <div key={n} id={`cmp-row-${n}`} className={s.two} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 12, alignItems: "start" }}>
@@ -209,9 +298,23 @@ export default function Compare() {
           </div>
           <aside className={s.side} aria-label="Options">
             <p className={s.sideTitle}>Compare</p>
-            {!res && <p className={s.muted}>Finds words that were removed (red, left) or added (green, right). Works on PDFs with real text, not scans.</p>}
-            {res?.same && <p className={s.count}>No text differences found. ✅</p>}
-            {res && !res.same && (
+            <Seg
+              label="Compare mode"
+              value={mode}
+              onChange={setMode}
+              options={[
+                ["text", "Text changes"],
+                ["overlay", "Content overlay"],
+              ]}
+            />
+            {mode === "overlay" && (
+              <p className={s.muted} data-testid="cmp-legend">
+                Both files on top of each other: <b style={{ color: "#dc2626" }}>red</b> = only in the original, <b style={{ color: "#2563eb" }}>blue</b> = only in the changed file, dark = the same. Works for scans and images too.
+              </p>
+            )}
+            {mode === "text" && !res && <p className={s.muted}>Finds words that were removed (red, left) or added (green, right). Works on PDFs with real text, not scans.</p>}
+            {mode === "text" && res?.same && <p className={s.count}>No text differences found. ✅</p>}
+            {mode === "text" && res && !res.same && (
               <>
                 <p className={s.count}>
                   {res.hunks.length} change{res.hunks.length === 1 ? "" : "s"}
@@ -239,9 +342,16 @@ export default function Compare() {
                 )}
               </>
             )}
-            <ActionButton disabled={!ready || st.phase === "working"} onClick={run}>
+            {mode === "overlay" && (
+              <p className={s.count} data-testid="cmp-overlay-summary">
+                {Object.keys(pageDiff).length < pages
+                  ? "Drawing pages…"
+                  : `${Object.values(pageDiff).filter((v) => v > 0.004).length} of ${pages} page${pages === 1 ? "" : "s"} with differences`}
+              </p>
+            )}
+            {mode === "text" && <ActionButton disabled={!ready || st.phase === "working"} onClick={run}>
               {res ? "Compare again" : "Compare PDF"}
-            </ActionButton>
+            </ActionButton>}
           </aside>
         </div>
       )}

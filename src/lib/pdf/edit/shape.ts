@@ -32,7 +32,8 @@ export const HB_VERSION = "1.6.4";
 let hbLoad: Promise<HbMod | null> | null = null;
 /**
  * HarfBuzz, loaded once per worker from /hb/<version>/ (browser) or the package (Node tests).
- * Resolves null if the wasm cannot load; fontkit shaping is used then.
+ * Resolves null if the wasm cannot load (logged; the next save tries again). Latin text is then laid
+ * out with fontkit; Arabic-script text is refused with a clear error instead (BUG-1709).
  */
 export function loadHarfBuzz(): Promise<HbMod | null> {
   hbLoad ??= (async () => {
@@ -40,11 +41,21 @@ export function loadHarfBuzz(): Promise<HbMod | null> {
       const browser = typeof self !== "undefined" && typeof (self as { location?: Location }).location?.origin === "string" && !(globalThis as { process?: { versions?: { node?: string } } }).process?.versions?.node;
       const spec = browser ? new URL(`/hb/${HB_VERSION}/index.mjs`, self.location.origin).href : "harfbuzzjs";
       return (await import(/* turbopackIgnore: true */ /* webpackIgnore: true */ spec)) as HbMod;
-    } catch {
+    } catch (err) {
+      console.warn("[pdf] HarfBuzz could not load; Urdu/Arabic text cannot be shaped.", err);
+      hbLoad = null;
       return null;
     }
   })();
   return hbLoad;
+}
+
+/** Thrown when Arabic-script text would be saved without HarfBuzz (wrong joining / order otherwise). */
+export class ShapingUnavailableError extends Error {
+  code = "SHAPING_UNAVAILABLE";
+  constructor() {
+    super("Urdu / Arabic text could not be prepared because the text shaper did not load. Check your connection, reload the page and save again. Nothing was saved.");
+  }
 }
 
 export type ShapedGlyph = { gid: number; cluster: number; ax: number; dx: number; dy: number; cid?: number };
@@ -349,6 +360,7 @@ export type FontPick = (text: string, rtl: boolean) => Promise<ShapedFont>;
 /** Shapes a whole line into visually ordered runs (left to right). */
 export async function shapeLine(line: string, pick: FontPick, paraRtl?: boolean): Promise<{ runs: ShapedRun[]; width: number; rtl: boolean }> {
   const hb = await loadHarfBuzz();
+  if (!hb && RTL_CH.test(line)) throw new ShapingUnavailableError();
   const { segs, rtl } = bidiSegments(line, paraRtl);
   const runs: ShapedRun[] = [];
   for (const s of segs) {
@@ -414,6 +426,41 @@ export function drawShaped(
     }
   }
   ops.push(PDFOperator.of(Op.EndText));
+  page.pushOperators(...ops);
+}
+
+/**
+ * Shaped text with a rotation (degrees, counter-clockwise) around its baseline-left corner (x, y)
+ * and an opacity: used by Watermark (BUG-1673) for Urdu / Arabic and other non-Latin text.
+ */
+export function drawShapedRotated(
+  page: PDFPage,
+  shaped: { runs: ShapedRun[] },
+  o: { x: number; y: number; size: number; rgb: [number, number, number]; angle: number; opacity: number }
+) {
+  const rad = (o.angle * Math.PI) / 180;
+  const c = Math.cos(rad);
+  const sn = Math.sin(rad);
+  const ops: PDFOperator[] = [PDFOperator.of(Op.PushGraphicsState)];
+  if (o.opacity < 1) {
+    const gs = page.doc.context.obj({ Type: "ExtGState", ca: o.opacity, CA: o.opacity });
+    const name = page.node.newExtGState("RbWm", page.doc.context.register(gs));
+    ops.push(PDFOperator.of(Op.SetGraphicsStateParams, [name]));
+  }
+  ops.push(PDFOperator.of(Op.ConcatTransformationMatrix, [n(c), n(sn), n(-sn), n(c), n(o.x), n(o.y)]));
+  ops.push(PDFOperator.of(Op.BeginText));
+  ops.push(PDFOperator.of(Op.NonStrokingColorRgb, o.rgb.map((v) => n(v))));
+  let pen = 0;
+  for (const r of shaped.runs) {
+    const k = o.size / r.font.upem;
+    ops.push(PDFOperator.of(Op.SetFontAndSize, [r.font.key(page), n(o.size)]));
+    for (const g of r.glyphs) {
+      ops.push(PDFOperator.of(Op.SetTextMatrix, [n(1), n(0), n(0), n(1), n(pen + g.dx * k), n(g.dy * k)]));
+      ops.push(PDFOperator.of(Op.ShowText, [PDFHexString.of(hex4(g.cid ?? r.font.cid(g.gid, "")))]));
+      pen += g.ax * k;
+    }
+  }
+  ops.push(PDFOperator.of(Op.EndText), PDFOperator.of(Op.PopGraphicsState));
   page.pushOperators(...ops);
 }
 

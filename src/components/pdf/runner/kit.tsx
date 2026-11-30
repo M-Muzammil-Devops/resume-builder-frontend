@@ -9,6 +9,7 @@ import { findPdfTool, pdfToolHref, PDF_TOOLS } from "@/components/nav/tools";
 import { downloadBytes, PdfToolError } from "@/lib/pdf/client";
 import { fetchPdfLimits, formatBytes, planName, limitHitFrom, precheck, startTask, type LimitHit, type PdfLimits, type ToolLimit } from "@/lib/pdf/limits";
 import type { OutFile } from "@/lib/pdf/zip";
+import { handOff, outputLabel, takeHandOff } from "@/lib/pdf/handoff";
 import { ToolIcon } from "../ToolIcon";
 import s from "./Runner.module.css";
 
@@ -67,13 +68,29 @@ export function Dropzone({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
+  const [rejected, setRejected] = useState<string | null>(null);
   const exts = accept.split(",").map((x) => x.trim().toLowerCase());
   const ok = (f: File) => exts.some((e) => (e.startsWith(".") ? f.name.toLowerCase().endsWith(e) : e.endsWith("/*") ? f.type.startsWith(e.slice(0, -1)) : f.type === e));
-  const take = (list: FileList | null) => {
+  const take = (list: FileList | File[] | null) => {
     if (!list?.length) return;
-    const files = [...list].filter(ok);
+    const all = [...list];
+    const files = all.filter(ok);
+    // BUG-1645: say why a picked file was ignored (same copy as the API's 415).
+    const bad = all.filter((f) => !ok(f));
+    const shown = exts.filter((e) => e.startsWith(".")).slice(0, 4);
+    setRejected(bad.length ? `"${bad[0].name}" can't be used here. Choose a ${shown.length ? shown.join(", ") : "supported"} file.` : null);
     if (files.length) onFiles(multiple ? files : files.slice(0, 1));
   };
+  // BUG-1690: a file handed over by "Continue with" on the previous tool.
+  const onFilesRef = useRef(onFiles);
+  useEffect(() => {
+    onFilesRef.current = onFiles;
+  });
+  useEffect(() => {
+    if (compact) return;
+    const f = takeHandOff(accept);
+    if (f) onFilesRef.current([f]);
+  }, [accept, compact]);
   return (
     <div
       className={cx(s.drop, over && s.dropOver, compact && s.dropCompact)}
@@ -93,6 +110,11 @@ export function Dropzone({
       </button>
       {!compact && <p className={s.dropHint}>or drop {multiple ? "files" : "a file"} here</p>}
       {hint && !compact && <p className={s.dropSub}>{hint}</p>}
+      {rejected && (
+        <p className={s.dropErr} role="alert" data-testid="pdf-rejected">
+          {rejected}
+        </p>
+      )}
       <input
         ref={input}
         type="file"
@@ -252,6 +274,7 @@ export function ResultCard({ slug, file, count, note, onReset }: { slug: string;
     downloadBytes(file.bytes, file.name, file.type);
   }, [file]);
   const tool = findPdfTool(slug);
+  const isPdf = outputLabel(file) === "PDF";
   const next = PDF_TOOLS.filter((t) => t.live && t.slug !== slug && (t.groupId === tool?.groupId || ["merge", "split", "rotate", "watermark"].includes(t.slug))).slice(0, 4);
   return (
     <div className={s.done} data-testid="pdf-done">
@@ -261,10 +284,16 @@ export function ResultCard({ slug, file, count, note, onReset }: { slug: string;
         <b>{file.name}</b> · {formatBytes(file.bytes.byteLength)}
         {count > 1 ? ` · ${count} files in one ZIP` : ""}
       </p>
-      {note && <p className={s.doneNote}>{note}</p>}
+      {note && (
+        <p className={s.doneNote} role="status" data-testid="pdf-note">
+          {note}
+        </p>
+      )}
+      {/* BUG-1705: the file downloads once by itself; the button is only for another copy. */}
+      <p className={s.doneMeta}>Your download started automatically.</p>
       <div className={s.doneActs}>
         <button type="button" className={s.action} onClick={() => downloadBytes(file.bytes, file.name, file.type)} data-testid="pdf-download">
-          <Download size={18} aria-hidden="true" /> Download {file.type === "application/zip" ? "ZIP" : file.type === "image/jpeg" ? "JPG" : "PDF"}
+          <Download size={18} aria-hidden="true" /> Download {outputLabel(file)} again
         </button>
         <button type="button" className={s.ghostBtn} onClick={onReset}>
           <RotateCcw size={16} aria-hidden="true" /> Start over
@@ -276,7 +305,13 @@ export function ResultCard({ slug, file, count, note, onReset }: { slug: string;
           <ul role="list">
             {next.map((t) => (
               <li key={t.slug}>
-                <Link href={pdfToolHref(t.slug)} className={s.nextItem}>
+                <Link
+                  href={pdfToolHref(t.slug)}
+                  className={s.nextItem}
+                  onClick={isPdf ? () => handOff(file, t.slug) : undefined}
+                  title={isPdf ? `Open ${file.name} in ${t.title}` : undefined}
+                  data-carry={isPdf ? "1" : undefined}
+                >
                   <ToolIcon tool={t} size={24} /> {t.title}
                 </Link>
               </li>
