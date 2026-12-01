@@ -81,6 +81,70 @@ export function shownStrings(ol: { fnArray: number[]; argsArray: unknown[][] }, 
   return out;
 }
 
+/**
+ * BUG-1761: the page's glyphs in drawing order, with a space wherever a word gap is: a space glyph, a TJ gap,
+ * or a glyph-to-glyph gap (from the x positions: moveText / TJ step minus the glyph advance) much wider than the
+ * typical letter gap of that text object. Chrome / Skia draws every glyph on its own, so this is the only
+ * place where "K E Y AC H I E V E M E N T S" still shows the gap between KEY and ACHIEVEMENTS.
+ */
+export function glyphStream(
+  ol: { fnArray: number[]; argsArray: unknown[][] },
+  ops: { showText: number; showSpacedText: number; moveText: number; setFont: number; setTextMatrix: number; beginText: number; endText: number; setCharSpacing: number },
+  /** glyph-space to text-space factor of a font (fontMatrix[0]; 0.001 except Type3 fonts) */
+  fontScale: (id: string) => number = () => 0.001,
+): string {
+  let out = "";
+  let size = 10, tc = 0, fm = 0.001;
+  type G = { c: string; gap: number };
+  let obj: G[] = [];
+  let pending = 0; // advance of the glyphs since the last position change
+  const flush = () => {
+    if (!obj.length) return;
+    const gaps = obj.map((g) => g.gap).filter((g) => Number.isFinite(g) && g > -size).sort((a, b) => a - b);
+    const typical = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0;
+    const wide = Math.max(typical + size * 0.2, typical * 2.5);
+    let t = "";
+    for (const g of obj) {
+      t += g.c;
+      if (/\s$/.test(t)) continue;
+      if (Number.isFinite(g.gap) && g.gap > wide) t += " ";
+    }
+    out += (out && !/\s$/.test(out) ? " " : "") + t.replace(/\s+/g, " ").trim() + " ";
+    obj = [];
+  };
+  for (let i = 0; i < ol.fnArray.length; i++) {
+    const f = ol.fnArray[i], a = ol.argsArray[i] ?? [];
+    if (f === ops.beginText || f === ops.endText || f === ops.setTextMatrix) { flush(); pending = 0; continue; }
+    if (f === ops.setFont) { size = Math.abs(Number(a[1]) || size); fm = fontScale(String(a[0])) || 0.001; continue; }
+    if (f === ops.setCharSpacing) { tc = Number(a[0]) || 0; continue; }
+    if (f === ops.moveText) {
+      const dx = Number(a[0]) || 0, dy = Number(a[1]) || 0;
+      if (Math.abs(dy) > size * 0.5) { flush(); pending = 0; continue; }
+      if (obj.length) obj[obj.length - 1].gap = dx - pending;
+      pending = 0;
+      continue;
+    }
+    if (f !== ops.showText && f !== ops.showSpacedText) continue;
+    const glyphs = (a[0] ?? []) as Array<number | { unicode?: string; isSpace?: boolean; width?: number } | null>;
+    for (const g of glyphs) {
+      if (typeof g === "number") {
+        const k = (-g / 1000) * size;
+        if (obj.length) obj[obj.length - 1].gap = (Number.isFinite(obj[obj.length - 1].gap) ? obj[obj.length - 1].gap : 0) + k;
+        pending += k;
+        continue;
+      }
+      if (!g) continue;
+      const adv = (g.width ?? 0) * fm * size + tc;
+      // the glyph's own text wins: in some Type3 fonts a letter sits on code 32 and pdf.js flags it isSpace
+      obj.push({ c: g.unicode ? g.unicode : g.isSpace ? " " : "", gap: NaN });
+      pending += adv;
+      if (obj.length > 1 && !Number.isFinite(obj[obj.length - 2].gap)) obj[obj.length - 2].gap = 0;
+    }
+  }
+  flush();
+  return out;
+}
+
 const NUMERIC = /^[\s\d.,:;()+\-−%$€£¥₹#/*]*(pkr|rs\.?|usd|eur)?[\s\d.,:;()+\-−%$€£¥₹#/*]*$/i;
 
 /** Groups runs into lines (same baseline, small gaps, same style) and lines into blocks (paragraphs). */

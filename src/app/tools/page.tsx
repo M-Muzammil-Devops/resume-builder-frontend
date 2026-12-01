@@ -4,6 +4,7 @@ import { ArrowRight, AudioLines, Crown, Download, MonitorSmartphone, SlidersHori
 import { SiteShell } from "@/components/site/SiteShell";
 import { PdfNavBar } from "@/components/pdf/PdfNavBar";
 import { PdfToolGrid } from "@/components/pdf/PdfToolGrid";
+import { LiveToolCount } from "@/components/pdf/OpenToolLink";
 import { PDF_TOOLS } from "@/components/nav/tools";
 import p from "@/components/site/pages.module.css";
 import t from "./tools.module.css";
@@ -27,7 +28,7 @@ export const metadata: Metadata = {
 const cx = (...names: Array<string | false | null | undefined>) => names.filter(Boolean).join(" ");
 
 export default function ToolsPage() {
-  const live = PDF_TOOLS.filter((x) => x.live).length;
+  const liveSlugs = PDF_TOOLS.filter((x) => x.live).map((x) => x.slug);
   return (
     <SiteShell>
       <section className={cx(p.hero, t.hero)} aria-labelledby="tools-title">
@@ -37,7 +38,7 @@ export default function ToolsPage() {
             Every tool you need to work with PDFs, <span className={p.grad}>in one place</span>
           </h1>
           <p className={p.lead}>
-            Merge, split, organize, convert, edit and sign PDFs in a few clicks. All {live} tools are live. Most run right in your browser, so
+            Merge, split, organize, convert, edit and sign PDFs in a few clicks. <LiveToolCount slugs={liveSlugs} /> Most run right in your browser, so
             your files never leave your device.
           </p>
         </div>

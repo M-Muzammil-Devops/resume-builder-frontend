@@ -303,6 +303,14 @@ The **Edit Text** toggle in the editor toolbar finds the PDF's existing text and
 - **1763**: "Unlock and continue" is AA in both states: #fff on #c0262d (5.9:1); disabled #334155 on #e2e8f0 (8.4:1) with no opacity fade.
 - Not in R19: 1760, 1762. Test: `e2e/r19c.mjs`.
 
+## Fix batch R20 (QA run 22)
+- **1761** (reopened): pdf.js can give a heading as "K E Y AC H I E V E M E N T S" (kerned pair). `glyphStream` (edit/textblocks.ts) rebuilds the page text from the glyph x positions (moveText / TJ step minus the glyph advance, Type3 fontMatrix aware): a gap much wider than the typical letter gap of that text object, or a real space glyph, is a word break. The glyph's own unicode wins over pdf.js `isSpace` (some Type3 fonts put a letter on code 32).
+- **1754** (reopened): the admin PDF limits card keeps the newest save response outside the component; a load whose GET started before the latest save (slow request or re-mount) uses the saved state instead. Switches / inputs are locked while saving.
+- **1772**: the admin tool switch has a static accessible name (the tool title) plus `aria-checked`.
+- **1771**: the /tools hero counts only tools that are on ("23 of 24 tools are live right now.").
+- Backend **1770**: `/pdf-tools/sign/digital` refuses a switched-off Sign for admins too (403 `PDF_TOOL_UNAVAILABLE`, same as `/usage` and `/run/:tool`).
+- Test: `e2e/r20.mjs`.
+
 ## Fix batch R18 (QA runs 18 and 19)
 
 - **Protect password length (BUG-1733):** at most 127 UTF-8 bytes (AES-256 R6), checked in the UI and on the server; Urdu letters take 2 bytes ("about 60 Urdu letters").

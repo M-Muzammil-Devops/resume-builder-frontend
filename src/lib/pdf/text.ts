@@ -1,7 +1,7 @@
 "use client";
 
 import { loadPdfJs, type PdfDoc } from "./pdfjs";
-import { letterSpaced, respace, shownStrings } from "./edit/textblocks";
+import { glyphStream, letterSpaced, respace, shownStrings } from "./edit/textblocks";
 
 /** One text run from pdf.js, in points on the page as the reader sees it (origin top-left). */
 export type TextItem = { str: string; x: number; y: number; w: number; h: number; size: number; bold: boolean; font: string; eol: boolean; lossy?: boolean };
@@ -36,10 +36,17 @@ export function pageText(doc: PdfDoc, n: number, withFonts = false): Promise<Tex
       if (!shown) {
         ol ??= await page.getOperatorList();
         const { OPS } = await loadPdfJs();
-        const ops = shownStrings(ol, OPS);
-        // Chrome draws every glyph as its own operator and the word gap as a " " operator, so the whole
-        // stream joined is the only place where "KEY ACHIEVEMENTS" still has its space (BUG-1761).
-        shown = [...ops, ops.join("")];
+        // Chrome draws every glyph as its own operator, so the word gaps only show in the glyph positions:
+        // the glyph stream puts a space at every gap much wider than the letter gap (BUG-1761).
+        const fontScale = (id: string) => {
+          try {
+            const m = (page.commonObjs.get(id) as { fontMatrix?: number[] } | undefined)?.fontMatrix;
+            return m && Number.isFinite(m[0]) && m[0] > 0 ? m[0] : 0.001;
+          } catch {
+            return 0.001;
+          }
+        };
+        shown = [...shownStrings(ol, OPS), glyphStream(ol, OPS, fontScale)];
       }
       const r = respace(str, shown);
       // no operator match: wider gaps (2+ spaces) are word breaks, single spaces are letter spacing

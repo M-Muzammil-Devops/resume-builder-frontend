@@ -22,6 +22,9 @@ const PRO_MAX_FILES = 20;
  * Admin Settings > PDF Tools: per tool on/off and Free / Pro limits (MB per file, files per task,
  * tasks per hour; 0 = unlimited). Enforced by POST /pdf-tools/usage before every task.
  */
+/** BUG-1754: the newest save response in this tab (kept outside the card so a re-mount sees it too). */
+let lastSave: { at: number; resp: Resp } | null = null;
+
 export function PdfToolLimitsCard({ access }: { access: AdminAccess | null }) {
   const [data, setData] = useState<Resp | null>(null);
   const [form, setForm] = useState<Record<string, ToolSet> | null>(null);
@@ -32,8 +35,11 @@ export function PdfToolLimitsCard({ access }: { access: AdminAccess | null }) {
 
   const load = useCallback(async () => {
     try {
-      // BUG-1754: always the saved state (never a cached GET)
-      const r = await apiFetch<Resp>("/admin/settings/pdf-tools", { cache: "no-store" });
+      // BUG-1754: always the saved state (never a cached GET). A GET that started before the latest save
+      // (a slow request, or the card mounted again right after a save) must not bring back the old state.
+      const started = Date.now();
+      const got = await apiFetch<Resp>("/admin/settings/pdf-tools", { cache: "no-store" });
+      const r = lastSave && lastSave.at >= started ? lastSave.resp : got;
       setData(r);
       setForm(r.settings.tools);
       setError(null);
@@ -72,6 +78,7 @@ export function PdfToolLimitsCard({ access }: { access: AdminAccess | null }) {
     setMsg(null);
     try {
       const r = await apiFetch<Resp>("/admin/settings/pdf-tools", { method: "PUT", body: JSON.stringify({ features: { editTextProOnly: on } }) });
+      lastSave = { at: Date.now(), resp: r };
       // BUG-1754: the save response is the saved state; unsaved edits in the table stay as they are
       setData(r);
       setForm((f) => (f && data && JSON.stringify(f) !== JSON.stringify(data.settings.tools) ? f : r.settings.tools));
@@ -96,6 +103,7 @@ export function PdfToolLimitsCard({ access }: { access: AdminAccess | null }) {
     setMsg(null);
     try {
       const r = await apiFetch<Resp>("/admin/settings/pdf-tools", { method: "PUT", body: JSON.stringify({ tools: form }) });
+      lastSave = { at: Date.now(), resp: r };
       // BUG-1754: show what the server saved (from its response), and drop every cached copy
       setData(r);
       setForm(r.settings.tools);
@@ -152,7 +160,7 @@ export function PdfToolLimitsCard({ access }: { access: AdminAccess | null }) {
             </thead>
             <tbody>
               {data.catalog.map((d) => {
-                const off = !canEdit;
+                const off = !canEdit || busy;
                 return (
                   <tr key={d.id}>
                     <td>
@@ -160,7 +168,7 @@ export function PdfToolLimitsCard({ access }: { access: AdminAccess | null }) {
                       <span className={cx(s.pill, d.live ? s.pG : s.pN)}>{d.live ? "Live" : "Soon"}</span>{d.kind === "server" && <span className={cx(s.pill, s.pN)} title="Runs on the server (qpdf / LibreOffice)">Server</span>}
                     </td>
                     <td>
-                      <button type="button" role="switch" aria-checked={form[d.id].enabled} aria-label={`${d.title} on`} disabled={off} className={cx(s.switch, form[d.id].enabled && s.switchOn)} onClick={() => toggle(d.id)} />
+                      <button type="button" role="switch" aria-checked={form[d.id].enabled} aria-label={d.title} title={`${d.title}: ${form[d.id].enabled ? "on" : "off"}`} disabled={off} className={cx(s.switch, form[d.id].enabled && s.switchOn)} onClick={() => toggle(d.id)} />
                     </td>
                     <td>{num(d.id, "free", "maxMb", off)}</td>
                     <td>{d.multi ? num(d.id, "free", "maxFiles", off) : "1"}</td>

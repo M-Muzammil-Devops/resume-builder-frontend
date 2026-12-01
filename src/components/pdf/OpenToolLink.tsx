@@ -41,3 +41,10 @@ export function ToolStateBadge({ slug, className, offClassName, children }: { sl
   const status = useToolStatus();
   return status.isOff(slug) ? <span className={offClassName}>Switched off</span> : <span className={className}>{children}</span>;
 }
+
+/** BUG-1771: the /tools hero count leaves out tools the admin switched off. */
+export function LiveToolCount({ slugs }: { slugs: string[] }) {
+  const status = useToolStatus();
+  const on = slugs.filter((x) => !status.isOff(x)).length;
+  return <>{on === slugs.length ? `All ${on} tools are live.` : `${on} of ${slugs.length} tools are live right now.`}</>;
+}
