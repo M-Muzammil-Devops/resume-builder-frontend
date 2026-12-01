@@ -321,6 +321,11 @@ The **Edit Text** toggle in the editor toolbar finds the PDF's existing text and
 - **Edit Text Urdu save refused** (shaper did not load): checked before the task is recorded (`useTask` `before` hook + worker op `shaperReady`), so no hourly task is used.
 - Test: `e2e/r22.mjs`, `e2e/b1b.mjs` (1709 + no usage POST).
 
+## Fix batch R23 (QA run 25)
+- **1790** (regression from R22): the lone-symbol rule in editable PPTX is limited to pictographs (`\p{Extended_Pictographic}`, ★, ✓ …) and never applies on a line with Arabic-script text, so Urdu punctuation (':' '،' '؛' '۔' '؟') stays in its text box.
+- **1762** bold: Type3 weight = mean horizontal stroke width / font size (independent of letter spacing and size), compared with the page's body text (character-weighted median); >= 1.2x is bold. resume-A4 page 1: name, subtitle, 6 headings, job titles and companies bold; body text regular.
+- Browser checks are now in `tests/e2e/` (see its README).
+
 ## Fix batch R18 (QA runs 18 and 19)
 
 - **Protect password length (BUG-1733):** at most 127 UTF-8 bytes (AES-256 R6), checked in the UI and on the server; Urdu letters take 2 bytes ("about 60 Urdu letters").

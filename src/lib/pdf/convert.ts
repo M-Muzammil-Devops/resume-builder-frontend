@@ -387,6 +387,8 @@ export async function pdfToWord(doc: PdfDoc, name: string, o: { images: boolean 
   };
 }
 
+/** BUG-1762 / 1790: a lone pictographic symbol (★ ✓ 🚀 …, 1-3 of them with joiners / variation selectors). */
+const PICTO = /^(?:[\p{Extended_Pictographic}\u2605\u2606\u2713\u2714\u2716\u2717\u2718][\uFE0E\uFE0F\u200D]*){1,3}$/u;
 const fontFamily = (name: string) => (/courier|mono|consol/i.test(name) ? "Courier New" : /times|serif|georgia|garamond|cambria|book/i.test(name) && !/sans/i.test(name) ? "Times New Roman" : "Arial");
 const hex2 = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0");
 
@@ -457,22 +459,32 @@ async function editableSlide(doc: PdfDoc, n: number, dpi: number): Promise<Slide
   let lossy = 0;
   const pageItems = await pageText(doc, n, true);
   // BUG-1762: Type3 text (drawn as paths) has no weight in its font name ("Raleway-Thin" for every weight), so the
-  // weight comes from the ink: an item clearly darker than the page's typical baked text is bold.
-  const inkOf = (i: TextItem, ring: number[]) => {
-    let ink = 0, all = 0;
-    for (let y = px(i.y, H - 1); y < px(i.y + i.h, H); y++)
-      for (let x = px(i.x, W - 1); x < px(i.x + i.w, W); x++, all++) if (dist((y * W + x) * 4, ring) > 60) ink++;
-    return all ? ink / all : 0;
+  // weight comes from the ink: the mean horizontal stroke width (ink pixels per ink run in each pixel row) divided by
+  // the font size. That does not depend on letter spacing (spaced headings) or on the size (name vs body text).
+  const strokeOf = (i: TextItem, ring: number[]) => {
+    let ink = 0, runs = 0;
+    for (let y = px(i.y, H - 1); y < px(i.y + i.h, H); y++) {
+      let inRun = false;
+      for (let x = px(i.x, W - 1); x < px(i.x + i.w, W); x++) {
+        const on = dist((y * W + x) * 4, ring) > 160;
+        if (on) { ink++; if (!inRun) runs++; }
+        inRun = on;
+      }
+    }
+    return runs ? ink / runs / (i.size * scale) : 0;
   };
-  const dens = new Map<TextItem, number>();
+  const weight = new Map<TextItem, number>();
   for (const i of pageItems) {
-    if (i.bold || i.lossy || i.str.trim().length < 3 || !stillThere(i.x, i.y, i.x + i.w, i.y + i.h)) continue;
-    dens.set(i, inkOf(i, ringColor(i.x, i.y, i.x + i.w, i.y + i.h)));
+    if (i.bold || i.lossy || i.str.trim().length < 2 || !stillThere(i.x, i.y, i.x + i.w, i.y + i.h)) continue;
+    weight.set(i, strokeOf(i, ringColor(i.x, i.y, i.x + i.w, i.y + i.h)));
   }
-  if (dens.size >= 4) {
-    const sorted = [...dens.values()].sort((p, q) => p - q);
-    const typical = sorted[Math.floor(sorted.length / 2)];
-    for (const [i, d] of dens) if (typical > 0 && d >= typical * 1.3) i.bold = true;
+  if (weight.size >= 4) {
+    // regular weight = the stroke of the body text (weighted by characters: most of a page is regular body text)
+    const byChars = [...weight].flatMap(([i, w]) => Array(Math.min(200, i.str.length)).fill(w) as number[]).sort((p, q) => p - q);
+    const regular = byChars[Math.floor(byChars.length / 2)];
+    for (const [i, w] of weight) if (regular > 0 && w >= regular * 1.2) i.bold = true; // regular 0.8-1.1, medium / semibold 1.28+, bold 1.6+
+    if (typeof window !== "undefined" && (window as { __rbBoldDebug?: unknown }).__rbBoldDebug !== undefined)
+      ((window as { __rbBoldDebug?: unknown[] | null }).__rbBoldDebug ??= []).push({ page: n, items: [...weight].map(([i, w]) => [i.str.slice(0, 30), +(w / regular).toFixed(2), i.bold]) });
   }
   for (const line of lines(pageItems)) {
     let seg: TextItem[] = [];
@@ -506,7 +518,9 @@ async function editableSlide(doc: PdfDoc, n: number, dpi: number): Promise<Slide
     };
     for (const it of line) {
       // BUG-1762: a lone symbol (★ badge, icon glyph) stays in the picture with the shape around it
-      if (/^[^\p{L}\p{N}\s]{1,2}$/u.test(it.str.trim())) { symbols.push(it); flush(); continue; }
+      // BUG-1790: only emoji / pictographs standing on their own; never punctuation (':' '،' '؛' '۔' '؟') and never on
+      // a line with Arabic-script text (the punctuation and the letters stay one text box)
+      if (PICTO.test(it.str.trim()) && !line.some((x) => RTL.test(x.str))) { symbols.push(it); flush(); continue; }
       const prev = seg[seg.length - 1];
       if (prev && it.x - (prev.x + prev.w) > Math.max(prev.size, it.size) * 1.5) flush();
       seg.push(it);
