@@ -73,8 +73,8 @@ export function pageText(doc: PdfDoc, n: number, withFonts = false): Promise<Tex
         }
       }
       const w = it.width * vp.scale;
-      // BUG-1744: presentation forms (shaped Urdu / Arabic) -> base letters; unmapped glyphs (NUL) dropped
-      const str = (await fixSpaced(it.str)).normalize("NFKC").replace(/\u0000/g, "");
+      // BUG-1744: presentation forms (shaped Urdu / Arabic) and ligatures -> base letters (only those: ™ © ½ stay as they are); unmapped glyphs (NUL) dropped
+      const str = (await fixSpaced(it.str)).replace(/[\uFB00-\uFB06\uFB50-\uFDFF\uFE70-\uFEFF]+/g, (m) => m.normalize("NFKC")).replace(/\u0000/g, "");
       out.push({ str, x: tx[4], y: tx[5] - size * 0.86, w, h: size * 1.08, size, bold, font, eol: Boolean(it.hasEOL), ...(str.length < it.str.length * 0.8 && /\u0000/.test(it.str) ? { lossy: true } : {}) });
     }
     // BUG-1744 / 1743: a glyph run that could not be read (NUL only) makes its neighbours on the line unreliable too

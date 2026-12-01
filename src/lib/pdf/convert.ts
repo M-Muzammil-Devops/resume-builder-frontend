@@ -475,14 +475,26 @@ async function editableSlide(doc: PdfDoc, n: number, dpi: number): Promise<Slide
   };
   const weight = new Map<TextItem, number>();
   for (const i of pageItems) {
-    if (i.bold || i.lossy || i.str.trim().length < 2 || !stillThere(i.x, i.y, i.x + i.w, i.y + i.h)) continue;
+    // BUG-1791: Arabic-script strokes (joined letters, dots) do not compare with Latin ones: no estimate there
+    if (i.bold || i.lossy || i.str.trim().length < 2 || RTL.test(i.str) || !stillThere(i.x, i.y, i.x + i.w, i.y + i.h)) continue;
     weight.set(i, strokeOf(i, ringColor(i.x, i.y, i.x + i.w, i.y + i.h)));
   }
   if (weight.size >= 4) {
     // regular weight = the stroke of the body text (weighted by characters: most of a page is regular body text)
     const byChars = [...weight].flatMap(([i, w]) => Array(Math.min(200, i.str.length)).fill(w) as number[]).sort((p, q) => p - q);
     const regular = byChars[Math.floor(byChars.length / 2)];
-    for (const [i, w] of weight) if (regular > 0 && w >= regular * 1.2) i.bold = true; // regular 0.8-1.1, medium / semibold 1.28+, bold 1.6+
+    // BUG-1792: one decision per style group (font, size, colour): the group's mean stroke vs the body text
+    // (regular 0.8-1.1, medium / semibold 1.28+, bold 1.6+)
+    const groups = new Map<string, TextItem[]>();
+    for (const i of weight.keys()) {
+      const ring = ringColor(i.x, i.y, i.x + i.w, i.y + i.h);
+      const key = `${i.font}|${Math.round(i.size * 2)}|${colorAt(i.x, i.y, i.x + i.w, i.y + i.h, ring)}`;
+      groups.set(key, [...(groups.get(key) ?? []), i]);
+    }
+    for (const g of groups.values()) {
+      const mean = g.reduce((t, i) => t + (weight.get(i) ?? 0), 0) / g.length;
+      if (regular > 0 && mean >= regular * 1.2) for (const i of g) i.bold = true;
+    }
     if (typeof window !== "undefined" && (window as { __rbBoldDebug?: unknown }).__rbBoldDebug !== undefined)
       ((window as { __rbBoldDebug?: unknown[] | null }).__rbBoldDebug ??= []).push({ page: n, items: [...weight].map(([i, w]) => [i.str.slice(0, 30), +(w / regular).toFixed(2), i.bold]) });
   }

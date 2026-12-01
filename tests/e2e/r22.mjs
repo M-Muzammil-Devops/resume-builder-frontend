@@ -41,6 +41,9 @@ try {
   // BUG-1790: Urdu punctuation is never a lone symbol
   const u = await pptx("QA-chrome.pdf", "chrome");
   ok("1790 QA-chrome: 'ملازم کا نام: ٹیسٹ' is one text box", u.some((t) => /ملازم کا نام\s*:\s*ٹیسٹ/.test(t)), JSON.stringify(u.filter((t) => /[\u0600-\u06ff]/.test(t))));
+  const cx = execFileSync("bash", ["-c", `cat ${OUT}/chrome/ppt/slides/slide1.xml`]).toString();
+  const boldUrdu = [...cx.matchAll(/<a:r>(.*?)<\/a:r>/gs)].filter((m) => /\bb="1"/.test(m[1]) && /[\u0600-\u06ff]/.test(m[1])).length;
+  ok("1791 Urdu runs are not made bold", boldUrdu === 0, `bold Urdu runs=${boldUrdu}`);
   const l = await pptx("payslip-lo.pdf", "payslip");
   const ur = l.filter((t) => /[\u0600-\u06ff]/.test(t));
   ok("1790 payslip-lo: the ':' stays in the Urdu text", ur.some((t) => /:/.test(t)), JSON.stringify(ur));

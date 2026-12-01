@@ -326,6 +326,11 @@ The **Edit Text** toggle in the editor toolbar finds the PDF's existing text and
 - **1762** bold: Type3 weight = mean horizontal stroke width / font size (independent of letter spacing and size), compared with the page's body text (character-weighted median); >= 1.2x is bold. resume-A4 page 1: name, subtitle, 6 headings, job titles and companies bold; body text regular.
 - Browser checks are now in `tests/e2e/` (see its README).
 
+## Fix batch R24 (QA run 25b)
+- **1791**: no bold estimate on Arabic-script runs (their joined strokes do not compare with Latin text).
+- **1792**: one weight decision per style group (font, size, colour): the group's mean stroke width, so e.g. all teal semibold lines (companies, university) get the same weight.
+- ™ / © / ½ stay as typed: NFKC is only applied to Arabic presentation forms and Latin ligatures (U+FB00-FB06).
+
 ## Fix batch R18 (QA runs 18 and 19)
 
 - **Protect password length (BUG-1733):** at most 127 UTF-8 bytes (AES-256 R6), checked in the UI and on the server; Urdu letters take 2 bytes ("about 60 Urdu letters").
