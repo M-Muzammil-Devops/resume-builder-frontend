@@ -36,7 +36,7 @@ import { openPdf, PdfOpError, type OpResult } from "../ops";
 import { baseName } from "../ranges";
 import { ATTACH_MAX, ROTATABLE, RTL_RE, safeLinkUrl, type Attachment, type Bookmark, type LinkObj, type DiffBox, type EditObj, type FieldObj, type FontKey, type FormFieldInfo, type FormValues, type TextEditObj, type TextObj, editAlign, editChanged, fitRight } from "./types";
 import { SYMBOLS, squigglePath } from "./symbols";
-import { drawShaped, paragraphRtl, shapeLine, shapedFonts, type ShapedFont } from "./shape";
+import { drawShaped, loadHarfBuzz, paragraphRtl, shapeLine, shapedFonts, type ShapedFont } from "./shape";
 import { removeText, sharedContentRefs, type Target } from "./content";
 import { scrubDocument } from "./scrub";
 
@@ -638,6 +638,11 @@ function collectGarbage(doc: PDFDocument) {
 }
 
 /** Flattens editor objects into the PDF (text, images, shapes, ink, markup, whiteout), adds comments and new fields. */
+/** Urdu / Arabic save pre-check: can the text shaper load in this worker? (checked before a task is counted) */
+export async function shaperReady(): Promise<boolean> {
+  return Boolean(await loadHarfBuzz().catch(() => null));
+}
+
 export async function applyEdits(
   input: { name: string; bytes: Uint8Array },
   objs: EditObj[],

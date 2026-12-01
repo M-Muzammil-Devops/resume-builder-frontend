@@ -9,6 +9,6 @@ export type OpReturn<K extends OpName> = Awaited<ReturnType<(typeof Ops)[K]>>;
 export type WorkerRequest = { id: number; op: OpName; args: unknown[] };
 export type WorkerResponse = { id: number; ok: true; result: unknown } | { id: number; ok: false; code: string; message: string };
 
-export type EditOpName = "applyEdits" | "flattenPages" | "formInfo" | "fillForm" | "compareReport";
+export type EditOpName = "applyEdits" | "flattenPages" | "formInfo" | "fillForm" | "compareReport" | "shaperReady";
 export type EditOpArgs<K extends EditOpName> = Parameters<(typeof EditOps)[K]>;
 export type EditOpReturn<K extends EditOpName> = Awaited<ReturnType<(typeof EditOps)[K]>>;

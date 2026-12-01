@@ -181,7 +181,7 @@ export function useTask(slug: string, limits: PdfLimits | null, reloadLimits: (f
     async (
       files: Array<{ size: number }>,
       work: (progress: (note: string, p?: number) => void) => Promise<{ file: OutFile; count: number; note?: string }>,
-      opts?: { serverRecords?: boolean; feature?: "edit-text" }
+      opts?: { serverRecords?: boolean; feature?: "edit-text"; before?: () => Promise<void> }
     ) => {
       if (busy.current) return;
       busy.current = true;
@@ -196,6 +196,8 @@ export function useTask(slug: string, limits: PdfLimits | null, reloadLimits: (f
           }
         }
         setState({ phase: "working", note: "Checking your plan…" });
+        // a check that can refuse the task before it is counted (e.g. the Urdu text shaper did not load)
+        if (opts?.before) await opts.before();
         // Server tools check + record the task on the upload itself.
         const blocked = opts?.serverRecords ? null : await startTask(slug, files, opts?.feature, (id) => (taskId = id));
         if (blocked) {

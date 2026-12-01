@@ -452,9 +452,29 @@ async function editableSlide(doc: PdfDoc, n: number, dpi: number): Promise<Slide
   };
   const bgCtx = bg.getContext("2d")!;
   const patches: Array<{ x: number; y: number; w: number; h: number; c: number[] }> = [];
+  const symbols: TextItem[] = [];
   const texts: SlideText[] = [];
   let lossy = 0;
-  for (const line of lines(await pageText(doc, n, true))) {
+  const pageItems = await pageText(doc, n, true);
+  // BUG-1762: Type3 text (drawn as paths) has no weight in its font name ("Raleway-Thin" for every weight), so the
+  // weight comes from the ink: an item clearly darker than the page's typical baked text is bold.
+  const inkOf = (i: TextItem, ring: number[]) => {
+    let ink = 0, all = 0;
+    for (let y = px(i.y, H - 1); y < px(i.y + i.h, H); y++)
+      for (let x = px(i.x, W - 1); x < px(i.x + i.w, W); x++, all++) if (dist((y * W + x) * 4, ring) > 60) ink++;
+    return all ? ink / all : 0;
+  };
+  const dens = new Map<TextItem, number>();
+  for (const i of pageItems) {
+    if (i.bold || i.lossy || i.str.trim().length < 3 || !stillThere(i.x, i.y, i.x + i.w, i.y + i.h)) continue;
+    dens.set(i, inkOf(i, ringColor(i.x, i.y, i.x + i.w, i.y + i.h)));
+  }
+  if (dens.size >= 4) {
+    const sorted = [...dens.values()].sort((p, q) => p - q);
+    const typical = sorted[Math.floor(sorted.length / 2)];
+    for (const [i, d] of dens) if (typical > 0 && d >= typical * 1.3) i.bold = true;
+  }
+  for (const line of lines(pageItems)) {
     let seg: TextItem[] = [];
     const flush = () => {
       if (!seg.length) return;
@@ -472,11 +492,21 @@ async function editableSlide(doc: PdfDoc, n: number, dpi: number): Promise<Slide
       const rtl = (all.match(new RegExp(RTL.source, "g")) || []).length >= Math.max(1, (all.match(/[A-Za-z]/g) || []).length);
       const baked = stillThere(x0, y0, x1, y0 + h);
       const ring = baked ? ringColor(x0, y0, x1, y0 + h) : null;
-      if (ring) patches.push({ x: x0, y: y0, w: x1 - x0, h, c: ring });
+      // BUG-1762: one patch per text item (its own glyph box), not the whole line box
+      // (leading / trailing blanks are left out: an unreadable symbol glyph such as a ★ badge reads back as a space)
+      if (ring)
+        for (const i of seg) {
+          const ch = [...i.str], lead = ch.length - [...i.str.trimStart()].length, trail = ch.length - [...i.str.trimEnd()].length;
+          if (lead + trail >= ch.length) continue;
+          const cw = i.w / ch.length;
+          patches.push({ x: i.x + lead * cw, y: i.y, w: i.w - (lead + trail) * cw, h: i.h, c: ring });
+        }
       texts.push({ x: x0, y: y0, w: x1 - x0, h, rtl, runs: slideRuns(seg, rtl, (i) => ({ font: fontFamily(i.font), color: colorAt(i.x, i.y, i.x + i.w, i.y + i.h, ring) })) });
       seg = [];
     };
     for (const it of line) {
+      // BUG-1762: a lone symbol (★ badge, icon glyph) stays in the picture with the shape around it
+      if (/^[^\p{L}\p{N}\s]{1,2}$/u.test(it.str.trim())) { symbols.push(it); flush(); continue; }
       const prev = seg[seg.length - 1];
       if (prev && it.x - (prev.x + prev.w) > Math.max(prev.size, it.size) * 1.5) flush();
       seg.push(it);
@@ -484,10 +514,38 @@ async function editableSlide(doc: PdfDoc, n: number, dpi: number): Promise<Slide
     flush();
   }
   // BUG-1744: paint the text out of the background where pdf.js could not leave it out
-  for (const p of patches) {
-    bgCtx.fillStyle = `rgb(${p.c[0]},${p.c[1]},${p.c[2]})`;
-    const pad = Math.max(1, p.h * 0.08);
-    bgCtx.fillRect((p.x - pad) * scale, (p.y - pad) * scale, (p.w + 2 * pad) * scale, (p.h + 2 * pad) * scale);
+  // BUG-1762: only the glyph ink inside each text box is painted (plus 1 px for anti-aliasing), so vector shapes
+  // next to or under the text (star badges, icons, rules) stay whole.
+  if (patches.length || symbols.length) {
+    const img = bgCtx.getImageData(0, 0, W, H);
+    const o = img.data;
+    for (const p of patches) {
+      const X0 = px(p.x, W - 1), X1 = px(p.x + p.w, W), Y0 = px(p.y, H - 1), Y1 = px(p.y + p.h, H);
+      const bw = X1 - X0 + 2, bh = Y1 - Y0 + 2;
+      if (bw <= 2 || bh <= 2) continue;
+      const mask = new Uint8Array(bw * bh);
+      for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) if (dist((y * W + x) * 4, p.c) > 40) mask[(y - Y0 + 1) * bw + (x - X0 + 1)] = 1;
+      for (let y = Y0 - 1; y <= Y1; y++)
+        for (let x = X0 - 1; x <= X1; x++) {
+          if (x < 0 || y < 0 || x >= W || y >= H) continue;
+          const my = y - Y0 + 1, mx = x - X0 + 1;
+          let hit = false;
+          for (let dy = -1; dy <= 1 && !hit; dy++) for (let dx = -1; dx <= 1 && !hit; dx++) { const yy = my + dy, xx = mx + dx; if (yy >= 0 && xx >= 0 && yy < bh && xx < bw && mask[yy * bw + xx]) hit = true; }
+          if (!hit) continue;
+          const k = (y * W + x) * 4;
+          o[k] = p.c[0]; o[k + 1] = p.c[1]; o[k + 2] = p.c[2];
+        }
+    }
+    // lone symbols: their box comes from the full render (the no-text render leaves a hole there)
+    for (const i of symbols) {
+      const pad = Math.max(1, i.h * 0.15);
+      for (let y = px(i.y - pad, H - 1); y < px(i.y + i.h + pad, H); y++)
+        for (let x = px(i.x - pad, W - 1); x < px(i.x + i.w + pad, W); x++) {
+          const k = (y * W + x) * 4;
+          o[k] = a[k]; o[k + 1] = a[k + 1]; o[k + 2] = a[k + 2];
+        }
+    }
+    bgCtx.putImageData(img, 0, 0);
   }
   const blob = await new Promise<Blob | null>((r) => bg.toBlob(r, "image/jpeg", 0.85));
   full.width = full.height = bg.width = bg.height = 0;

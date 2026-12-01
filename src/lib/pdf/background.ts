@@ -30,7 +30,8 @@ export async function paintsBackground(doc: PdfDoc, n: number): Promise<boolean>
     if (f === OPS.save) stack.push(ctm);
     else if (f === OPS.restore) ctm = stack.pop() ?? [1, 0, 0, 1, 0, 0];
     else if (f === OPS.transform) ctm = Util.transform(ctm, a as number[]);
-    else if (f === OPS.showText || f === OPS.beginText) break;
+    // BUG-1760: stop at the first glyph actually drawn, not at BT (ReportLab writes an empty BT … ET before its page fill)
+    else if ((f === OPS.showText || f === OPS.showSpacedText) && ((a?.[0] as unknown[] | undefined)?.some((g) => g && typeof g === "object") ?? false)) break;
     else if (f === OPS.paintImageXObject || f === OPS.paintInlineImageXObject || f === OPS.paintImageMaskXObject) {
       const m = Util.transform(vp.transform, ctm);
       const p = (x: number, y: number) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];

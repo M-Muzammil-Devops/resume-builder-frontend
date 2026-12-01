@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { FileType2 } from "lucide-react";
 import { readFileBytes, runEditOp } from "@/lib/pdf/client";
 import { editTextHit, fetchPdfLimits, type LimitHit, type ToolLimit } from "@/lib/pdf/limits";
-import { ATTACH_MAX, editChanged, type Attachment, type Bookmark, type EditObj, type TextEditObj } from "@/lib/pdf/edit/types";
+import { ATTACH_MAX, RTL_RE, editChanged, type Attachment, type Bookmark, type EditObj, type TextEditObj } from "@/lib/pdf/edit/types";
 import { pagesWithOldText, renderForFlatten } from "@/lib/pdf/edit/verify";
 import { PdfEditor } from "../../editor/PdfEditor";
 import { EditorPanel } from "../../editor/EditorPanel";
@@ -237,7 +237,15 @@ export default function EditPdf() {
                 note: `${which} turned into an image: this PDF stores some of the original text in a way that cannot be edited safely, so it was removed by flattening. Your new text is still searchable; other text on ${pages.length > 1 ? "those pages" : "that page"} can no longer be selected.${also}`,
               };
             },
-            textCount ? { feature: "edit-text" } : undefined
+            {
+              ...(textCount ? { feature: "edit-text" as const } : {}),
+              // Urdu / Arabic text needs the shaper: if it cannot load, refuse BEFORE the task is counted
+              before: async () => {
+                const objs: EditObj[] = [...Object.values(edits), ...store.objs];
+                if (!objs.some((o) => "text" in o && typeof o.text === "string" && RTL_RE.test(o.text))) return;
+                if (!(await runEditOp("shaperReady"))) throw new Error("Urdu / Arabic text could not be prepared because the text shaper did not load. Check your connection, reload the page and save again. Nothing was saved.");
+              },
+            }
           )
         }
       />
