@@ -30,9 +30,12 @@ export function pageText(doc: PdfDoc, n: number, withFonts = false): Promise<Tex
     // BUG-1745: letter-spaced text (e.g. "S U M M A RY" headings) gets its real words from the text operators.
     let shown: string[] | null = null;
     const fixSpaced = async (str: string) => {
-      // BUG-1761: short words ("K E Y") count too when every piece is one capital letter / digit
+      // BUG-1761 / 1780: capital headings count too when pdf.js already merged some letters ("K E Y",
+      // "AWA R D S", "L A N G UAG E S"): pieces of 1-3 capitals, at least half of them single letters.
+      // The words then come from the glyph positions (respace against the glyph stream).
       const caps = str.trim().split(/ +/);
-      if (!letterSpaced(str) && !(caps.length >= 3 && caps.every((x) => /^[\p{Lu}\d&]$/u.test(x)))) return str;
+      const capsSpaced = caps.length >= 3 && caps.every((x) => /^[\p{Lu}\d&]{1,3}$/u.test(x)) && caps.filter((x) => [...x].length === 1).length * 2 >= caps.length;
+      if (!letterSpaced(str) && !capsSpaced) return str;
       if (!shown) {
         ol ??= await page.getOperatorList();
         const { OPS } = await loadPdfJs();

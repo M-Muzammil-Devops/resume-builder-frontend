@@ -311,6 +311,10 @@ The **Edit Text** toggle in the editor toolbar finds the PDF's existing text and
 - Backend **1770**: `/pdf-tools/sign/digital` refuses a switched-off Sign for admins too (403 `PDF_TOOL_UNAVAILABLE`, same as `/usage` and `/run/:tool`).
 - Test: `e2e/r20.mjs`.
 
+## Fix batch R21 (QA run 23)
+- **1780**: capital headings that pdf.js gives with some letters already merged ("AWA R D S", "L A N G UAG E S", "P R OJ E C T S") are rebuilt from the glyph positions too (pieces of 1-3 capitals, at least half single letters) -> AWARDS, LANGUAGES, PROJECTS in Word / PPTX.
+- **1781** (1771 follow-up): the server-rendered /tools hero says "24 PDF tools."; the live count ("All 24 tools are live." / "23 of 24 tools are live right now.") appears once the browser has the tool status.
+
 ## Fix batch R18 (QA runs 18 and 19)
 
 - **Protect password length (BUG-1733):** at most 127 UTF-8 bytes (AES-256 R6), checked in the UI and on the server; Urdu letters take 2 bytes ("about 60 Urdu letters").

@@ -46,5 +46,8 @@ export function ToolStateBadge({ slug, className, offClassName, children }: { sl
 export function LiveToolCount({ slugs }: { slugs: string[] }) {
   const status = useToolStatus();
   const on = slugs.filter((x) => !status.isOff(x)).length;
+  // BUG-1781: the server render cannot know which tools are off, so it (and the first client render) says
+  // only how many tools there are; the live count appears once the status has been fetched.
+  if (!status.ready) return <>{`${slugs.length} PDF tools.`}</>;
   return <>{on === slugs.length ? `All ${on} tools are live.` : `${on} of ${slugs.length} tools are live right now.`}</>;
 }
