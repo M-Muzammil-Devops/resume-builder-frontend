@@ -331,6 +331,9 @@ The **Edit Text** toggle in the editor toolbar finds the PDF's existing text and
 - **1792**: one weight decision per style group (font, size, colour): the group's mean stroke width, so e.g. all teal semibold lines (companies, university) get the same weight.
 - ™ / © / ½ stay as typed: NFKC is only applied to Arabic presentation forms and Latin ligatures (U+FB00-FB06).
 
+## R24b: QA test hook
+- `?qa_noshaper=1` on an Edit PDF page makes the Urdu / Arabic shaper count as "did not load" in that tab (sessionStorage `rb_qa_noshaper`, survives in-app navigation); `?qa_noshaper=0` clears it. Client only (`src/lib/pdf/qaHooks.ts`), never sent to the server, no effect on other tabs / users. Test: `tests/e2e/r24b.mjs`.
+
 ## Fix batch R18 (QA runs 18 and 19)
 
 - **Protect password length (BUG-1733):** at most 127 UTF-8 bytes (AES-256 R6), checked in the UI and on the server; Urdu letters take 2 bytes ("about 60 Urdu letters").
