@@ -334,6 +334,10 @@ The **Edit Text** toggle in the editor toolbar finds the PDF's existing text and
 ## R24b: QA test hook
 - `?qa_noshaper=1` on an Edit PDF page makes the Urdu / Arabic shaper count as "did not load" in that tab (sessionStorage `rb_qa_noshaper`, survives in-app navigation); `?qa_noshaper=0` clears it. Client only (`src/lib/pdf/qaHooks.ts`), never sent to the server, no effect on other tabs / users. Test: `tests/e2e/r24b.mjs`.
 
+## Fix batch R25 (QA run 25c)
+- **1793**: editable PPTX weight groups (font, size, colour) are decided once for the whole document (the first page with that style decides), so the same style has the same weight on every slide.
+- **1794**: the R24b `?qa_noshaper` hook is removed; Edit PDF clears a leftover `rb_qa_noshaper` sessionStorage key on load. `tests/e2e/r24b.mjs` is skipped (needs `RB_QA_HOOK_BUILD`).
+
 ## Fix batch R18 (QA runs 18 and 19)
 
 - **Protect password length (BUG-1733):** at most 127 UTF-8 bytes (AES-256 R6), checked in the UI and on the server; Urdu letters take 2 bytes ("about 60 Urdu letters").

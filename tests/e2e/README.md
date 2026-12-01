@@ -8,4 +8,5 @@ folder `/workspace/pdfwork/fx` (copies of `tests/fixtures` + QA files), and Play
 - `r20.mjs`: 1770 Sign off for admins, 1771 hero count, 1772 switch name, 1754 toggle after save
 - `r22.mjs`: 1760 below-watermark warning, 1762 PPTX bold (+ per-run weights), 1790 Urdu punctuation stays in the text box
 - `b1b.mjs`: 1709 Urdu save refused when the shaper is blocked, and no hourly task counted
-- `r24b.mjs`: `?qa_noshaper=1` hook (refused Urdu save, no task; cleared with `=0`)
+- `r24b.mjs`: SKIPPED (the `?qa_noshaper` hook was removed in R25, BUG-1794); `b1b.mjs` still covers the refused Urdu save with the shaper blocked
+- `r25.mjs`: 1794 hook removed (Urdu save works with `?qa_noshaper=1`, leftover key cleared)

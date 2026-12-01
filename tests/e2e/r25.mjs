@@ -1,0 +1,22 @@
+// R25: 1794 the ?qa_noshaper hook is gone (Urdu save works with it in the URL, leftover key cleared).
+import { createRequire } from "node:module";
+const rq = createRequire("/workspace/pw/x.js"); const { chromium } = rq("playwright");
+const B = process.env.BASE || "http://127.0.0.1:3311", FX = "/workspace/pdfwork/resume-builder-frontend/tests/fixtures/edit-text/payslip-chrome.pdf";
+const res = []; const ok = (n, c, d = "") => { res.push(!!c); console.log(`${c ? "PASS" : "FAIL"} ${n} ${c ? "" : d}`); };
+const b = await chromium.launch(); const ctx = await b.newContext({ acceptDownloads: true, viewport: { width: 1440, height: 1100 } });
+await ctx.addInitScript((t) => { localStorage.setItem("rb_token", t); localStorage.setItem("rb_consent", JSON.stringify({ v: 1, necessary: true, analytics: false, at: Date.now() })); }, process.env.TOK);
+const p = await ctx.newPage();
+await p.goto(B + "/tools"); await p.evaluate(() => sessionStorage.setItem("rb_qa_noshaper", "1"));
+await p.goto(B + "/user/pdf-tools/pdf-editor?qa_noshaper=1", { waitUntil: "networkidle" });
+await p.locator("[data-tool] input[type=file]").first().setInputFiles(FX);
+await p.getByTestId("edit-text-toggle").waitFor({ timeout: 20000 }); await p.waitForTimeout(800);
+ok("1794 leftover rb_qa_noshaper key cleared on load", (await p.evaluate(() => sessionStorage.getItem("rb_qa_noshaper"))) === null);
+await p.getByTestId("edit-text-toggle").click();
+await p.locator("[data-edit-text-layer] button[data-orig]").first().waitFor({ timeout: 20000 });
+const all = await p.locator("[data-edit-text-layer] button[data-orig]").evaluateAll((els) => els.map((e) => e.getAttribute("data-orig")));
+await p.locator("[data-edit-text-layer] button[data-orig]").nth(all.findIndex((t) => /[\u0600-\u06FF]/.test(t || ""))).click();
+await p.getByTestId("edit-text-input").fill("ملازم کا نام: ٹیسٹ"); await p.mouse.click(5, 5);
+const dl = await Promise.all([p.waitForEvent("download", { timeout: 60000 }).catch(() => null), p.getByTestId("pdf-run").click()]).then((r) => r[0]);
+ok("1794 ?qa_noshaper=1 no longer blocks the Urdu save", !!dl);
+console.log(`${res.filter(Boolean).length}/${res.length}`);
+await b.close();

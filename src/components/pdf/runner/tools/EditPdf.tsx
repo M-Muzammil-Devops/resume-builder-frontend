@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { FileType2 } from "lucide-react";
 import { readFileBytes, runEditOp } from "@/lib/pdf/client";
-import { qaNoShaper } from "@/lib/pdf/qaHooks";
 import { editTextHit, fetchPdfLimits, type LimitHit, type ToolLimit } from "@/lib/pdf/limits";
 import { ATTACH_MAX, RTL_RE, editChanged, type Attachment, type Bookmark, type EditObj, type TextEditObj } from "@/lib/pdf/edit/types";
 import { pagesWithOldText, renderForFlatten } from "@/lib/pdf/edit/verify";
@@ -118,8 +117,14 @@ const cx = (...n: Array<string | false | null | undefined>) => n.filter(Boolean)
 export default function EditPdf() {
   const store = useEditor("text");
   const [editText, setEditText] = useState(false);
-  // QA hook: store / clear ?qa_noshaper for this tab as soon as the tool opens
-  useEffect(() => void qaNoShaper(), []);
+  // BUG-1794: the R24b QA hook is gone; drop its leftover flag from this tab
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem("rb_qa_noshaper");
+    } catch {
+      /* storage blocked */
+    }
+  }, []);
   const [edits, setEdits] = useState<TextEdits>({});
   const [editing, setEditing] = useState<string | null>(null);
   const [hit, setHit] = useState<{ hit: LimitHit; tool: ToolLimit | null } | null>(null);
@@ -246,7 +251,7 @@ export default function EditPdf() {
               before: async () => {
                 const objs: EditObj[] = [...Object.values(edits), ...store.objs];
                 if (!objs.some((o) => "text" in o && typeof o.text === "string" && RTL_RE.test(o.text))) return;
-                if (qaNoShaper() || !(await runEditOp("shaperReady"))) throw new Error("Urdu / Arabic text could not be prepared because the text shaper did not load. Check your connection, reload the page and save again. Nothing was saved.");
+                if (!(await runEditOp("shaperReady"))) throw new Error("Urdu / Arabic text could not be prepared because the text shaper did not load. Check your connection, reload the page and save again. Nothing was saved.");
               },
             }
           )

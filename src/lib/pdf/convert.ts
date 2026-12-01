@@ -397,7 +397,7 @@ const hex2 = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(1
  * without (the slide background picture). Every line of text becomes a real text box on top, split
  * where a wide gap shows separate columns / table cells.
  */
-async function editableSlide(doc: PdfDoc, n: number, dpi: number): Promise<SlideIn> {
+async function editableSlide(doc: PdfDoc, n: number, dpi: number, styles: Map<string, boolean> = new Map()): Promise<SlideIn> {
   const size = await pageSize(doc, n);
   const scale = Math.min(dpi / 72, 2600 / Math.max(size.w, size.h));
   const full = await renderPage(doc, n, scale);
@@ -491,9 +491,11 @@ async function editableSlide(doc: PdfDoc, n: number, dpi: number): Promise<Slide
       const key = `${i.font}|${Math.round(i.size * 2)}|${colorAt(i.x, i.y, i.x + i.w, i.y + i.h, ring)}`;
       groups.set(key, [...(groups.get(key) ?? []), i]);
     }
-    for (const g of groups.values()) {
+    // BUG-1793: the decision is kept for the whole document (the first page with that style decides)
+    for (const [key, g] of groups) {
       const mean = g.reduce((t, i) => t + (weight.get(i) ?? 0), 0) / g.length;
-      if (regular > 0 && mean >= regular * 1.2) for (const i of g) i.bold = true;
+      if (!styles.has(key)) styles.set(key, regular > 0 && mean >= regular * 1.2);
+      if (styles.get(key)) for (const i of g) i.bold = true;
     }
     if (typeof window !== "undefined" && (window as { __rbBoldDebug?: unknown }).__rbBoldDebug !== undefined)
       ((window as { __rbBoldDebug?: unknown[] | null }).__rbBoldDebug ??= []).push({ page: n, items: [...weight].map(([i, w]) => [i.str.slice(0, 30), +(w / regular).toFixed(2), i.bold]) });
@@ -581,9 +583,10 @@ async function editableSlide(doc: PdfDoc, n: number, dpi: number): Promise<Slide
 
 export async function pdfToPowerPoint(doc: PdfDoc, name: string, o: { dpi: number; editable?: boolean }, progress: Progress): Promise<OutFile & { note?: string }> {
   const slides: SlideIn[] = [];
+  const styles = new Map<string, boolean>(); // BUG-1793: one weight per font / size / colour across the document
   for (let n = 1; n <= doc.numPages; n++) {
     progress(`Drawing slide ${n} of ${doc.numPages}…`, (n - 1) / doc.numPages);
-    slides.push(o.editable === false ? await jpeg(doc, n, o.dpi) : await editableSlide(doc, n, o.dpi));
+    slides.push(o.editable === false ? await jpeg(doc, n, o.dpi) : await editableSlide(doc, n, o.dpi, styles));
   }
   progress("Writing the PowerPoint file…", 0.97);
   const first = slides[0];

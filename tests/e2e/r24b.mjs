@@ -1,4 +1,6 @@
 // R24b: ?qa_noshaper=1 makes the Urdu save refuse (no download, no POST /pdf-tools/usage); ?qa_noshaper=0 clears it.
+// SKIPPED since R25 (BUG-1794): the ?qa_noshaper hook was removed from the app. Kept for reference only.
+if (!process.env.RB_QA_HOOK_BUILD) { console.log("SKIP r24b: the qa_noshaper hook is not in this build (removed in R25, BUG-1794)"); process.exit(0); }
 import { createRequire } from "node:module";
 const rq = createRequire("/workspace/pw/x.js"); const { chromium } = rq("playwright");
 const B = process.env.BASE || "http://127.0.0.1:3311", FX = "/workspace/pdfwork/resume-builder-frontend/tests/fixtures/edit-text/payslip-chrome.pdf";
