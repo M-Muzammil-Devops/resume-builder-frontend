@@ -15,6 +15,22 @@ export async function generateMetadata(): Promise<Metadata> {
     ...(site ? { metadataBase: new URL(site) } : {}),
     title: "ResumeBuilder",
     description: "Build ATS-friendly resumes with live editing, templates, job tracking, and AI improvements.",
+    manifest: "/site.webmanifest",
+    icons: {
+      icon: [
+        { url: "/favicon.ico" },
+        { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+        { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+      ],
+      apple: { url: "/apple-touch-icon.png", sizes: "180x180" },
+    },
+    openGraph: {
+      images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "CVotter" }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      images: ["/og-image.png"],
+    },
   };
 }
 

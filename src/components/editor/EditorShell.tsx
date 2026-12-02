@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import { ResumeCanvas } from "@/components/resume/ResumeCanvas";
+import { SiteLogo } from "@/components/brand/SiteLogo";
 import { TextFormatToolbar } from "@/components/resume/TextFormatToolbar";
 import { ImproveTextPanel } from "@/components/editor/ImproveTextPanel";
 import { AtsModal } from "@/components/editor/AtsModal";
@@ -401,8 +402,8 @@ export function EditorShell({ documentId }: Props) {
       {/* The print @page rule comes from ResumeCanvas (it always overrode this one). */}
       {/* App chrome */}
       <header className="editor-top z-40 flex h-12 shrink-0 items-center gap-2 border-b border-[#cfd4db] bg-[var(--rb-panel)] px-4">
-        <Link href="/user/dashboard" className="text-sm font-bold text-[var(--rb-teal-dark)]">
-          ResumeBuilder
+        <Link href="/user/dashboard" className="inline-flex items-center">
+          <SiteLogo height={28} variant="color" />
         </Link>
         <input
           value={resumeDoc.title}

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ReactNode } from "react";
+import { SiteLogo } from "@/components/brand/SiteLogo";
 
 type Props = {
   title: string;
@@ -20,12 +21,7 @@ export function AuthShell({ title, subtitle, children, footer }: Props) {
       <div className="auth-card relative z-10 w-full max-w-[420px]">
         <div className="auth-card-shine" aria-hidden />
         <Link href="/" className="auth-brand inline-flex items-center gap-2.5">
-          <span className="auth-brand-mark" aria-hidden>
-            RB
-          </span>
-          <span className="auth-display text-[1.65rem] font-bold tracking-tight text-white">
-            ResumeBuilder
-          </span>
+          <SiteLogo height={36} variant="white" />
         </Link>
 
         <h1 className="auth-title auth-display mt-5 text-[1.75rem] font-bold leading-tight tracking-tight text-white">

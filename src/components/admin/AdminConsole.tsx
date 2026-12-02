@@ -24,6 +24,7 @@ import {
 import { ApiError, apiFetch, getRefreshToken, getToken, logoutSession, refreshAdminCookie } from "@/lib/api";
 import { ADMIN_LOGIN_PATH, USER_HOME_PATH } from "@/lib/adminSession";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { SiteLogo } from "@/components/brand/SiteLogo";
 import { useEscapeClose } from "@/hooks/useEscapeClose";
 import { UsersActivityPanel } from "./UsersActivityPanel";
 import { PdfControlPanel } from "./PdfControlPanel";
@@ -249,9 +250,8 @@ export default function AdminConsole({ initialTab = "overview" }: { initialTab?:
   const nav = (
     <>
       <div className={s.brand}>
-        <span className={s.mark} aria-hidden="true">RB</span>
+        <SiteLogo height={32} />
         <span className={s.brandText}>
-          ResumeBuilder
           <small>Admin console</small>
         </span>
       </div>
@@ -309,7 +309,7 @@ export default function AdminConsole({ initialTab = "overview" }: { initialTab?:
           <button type="button" className={s.icoBtn} aria-label={drawer ? "Close menu" : "Open menu"} aria-expanded={drawer} aria-controls="admin-drawer" onClick={() => setDrawer((v) => !v)}>
             {drawer ? <X size={18} /> : <Menu size={18} />}
           </button>
-          <span className={s.mark} aria-hidden="true">RB</span>
+          <SiteLogo height={28} variant="icon" />
           <span className={s.mobTitle}>{title}</span>
           <ThemeToggle />
         </header>

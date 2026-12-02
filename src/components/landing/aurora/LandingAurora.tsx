@@ -20,6 +20,7 @@ import { ArrowRight, Check, ChevronLeft, ChevronRight, LayoutTemplate, Menu, Min
 import { LANDING_TEMPLATES, PENDING_TEMPLATE_KEY, type LandingTemplate } from "@/lib/landingTemplates";
 import { createResumeFromLandingTemplate } from "@/lib/continueAfterAuth";
 import { apiFetch, getRefreshToken, getToken } from "@/lib/api";
+import { SiteLogo } from "@/components/brand/SiteLogo";
 import type { LayoutKey } from "@/shared";
 import {
   AI_AFTER,
@@ -470,7 +471,7 @@ export function LandingAurora() {
       <header ref={navRef} className={cx(s.nav, scrolled && s.navScrolled)}>
         <div className={s.navIn}>
           <Link href="/" className={s.brand} onClick={closeMenu}>
-            <span className={s.mark} aria-hidden="true">RB</span>ResumeBuilder
+            <SiteLogo height={34} priority />
           </Link>
           <nav className={s.links} aria-label="Primary">
             <a href="#how">How it works</a>
@@ -942,7 +943,7 @@ export function LandingAurora() {
         <div className={s.wrap}>
           <div className={s.foot}>
             <Link href="/" className={s.brand}>
-              <span className={s.mark} aria-hidden="true">RB</span>ResumeBuilder
+              <SiteLogo height={34} />
             </Link>
             <nav aria-label="Legal">
               <Link href="/privacy">Privacy</Link>

@@ -1,0 +1,30 @@
+.wrap {
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
+  flex: none;
+}
+.img {
+  display: none;
+  height: var(--logo-h, 34px);
+  width: auto;
+}
+/* Default (dark theme, or before theme-init): white wordmark. */
+.wrap[data-variant="auto"] .white,
+.wrap[data-variant="white"] .white { display: block; }
+.wrap[data-variant="color"] .color { display: block; }
+.wrap[data-variant="icon"] .icon { display: block; }
+
+:global(html[data-theme="light"]) .wrap[data-variant="auto"] .color { display: block; }
+:global(html[data-theme="light"]) .wrap[data-variant="auto"] .white { display: none; }
+
+/* Match SiteShell: hide the wordmark on very narrow phones so the menu still fits. */
+@media (max-width: 330px) {
+  .wrap[data-variant="auto"] .color,
+  .wrap[data-variant="auto"] .white,
+  .wrap[data-variant="color"] .color,
+  .wrap[data-variant="white"] .white { display: none !important; }
+  .wrap[data-variant="auto"] .icon,
+  .wrap[data-variant="color"] .icon,
+  .wrap[data-variant="white"] .icon { display: block !important; }
+}

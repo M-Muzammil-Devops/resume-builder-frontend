@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ReactNode, useState } from "react";
 import s from "./AuthSlider.module.css";
+import { SiteLogo } from "@/components/brand/SiteLogo";
 
 type IconName = "mail" | "lock" | "user";
 
@@ -202,12 +203,8 @@ export function FieldError({ id, children }: { id: string; children: ReactNode }
 export function AuroraBrand({ href = "/" }: { href?: string }) {
   return (
     <Link href={href} className={s.brand}>
-      {/* BUG-1509: the accessible name is the visible text ("ResumeBuilder") plus a hidden "home". */}
-      <span className={s.mark} aria-hidden>
-        RB
-      </span>
-      <span>ResumeBuilder</span>
-      <span className="sr-only"> home</span>
+      <SiteLogo height={34} />
+      <span className="sr-only">CVotter home</span>
     </Link>
   );
 }

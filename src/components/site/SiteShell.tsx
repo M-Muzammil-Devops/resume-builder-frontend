@@ -10,6 +10,7 @@ import { ToolsMenu } from "@/components/nav/ToolsMenu";
 import { TOOL_LINKS } from "@/components/nav/tools";
 import { MobilePdfLinks } from "@/components/nav/MobilePdfLinks";
 import { HeaderAccount } from "@/components/nav/HeaderAccount";
+import { SiteLogo } from "@/components/brand/SiteLogo";
 import s from "./SiteShell.module.css";
 
 const cx = (...names: Array<string | false | null | undefined>) => names.filter(Boolean).join(" ");
@@ -76,8 +77,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
       <header ref={navRef} className={cx(s.nav, scrolled && s.navScrolled)}>
         <div className={s.navIn}>
           <Link href="/" className={s.brand} onClick={close}>
-            <span className={s.mark} aria-hidden="true">RB</span>
-            <span className={s.brandWord}>ResumeBuilder</span>
+            <SiteLogo height={34} priority />
           </Link>
           <nav className={s.links} aria-label="Primary">
             <Link href="/#templates">Templates</Link>
@@ -127,7 +127,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
         <div className={s.wrap}>
           <div className={s.foot}>
             <Link href="/" className={s.brand}>
-              <span className={s.mark} aria-hidden="true">RB</span>ResumeBuilder
+              <SiteLogo height={34} />
             </Link>
             <span className={s.copy}>© {new Date().getFullYear()} ResumeBuilder</span>
             <nav aria-label="Legal">
