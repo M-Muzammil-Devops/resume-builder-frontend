@@ -372,7 +372,7 @@ export function DesignPanel() {
         <label className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-3">
           <div>
             <div className="font-semibold text-slate-800">Show branding</div>
-            <div className="text-xs text-slate-500">“Made with ResumeBuilder” footer</div>
+            <div className="text-xs text-slate-500">“Made with CVotter” footer</div>
           </div>
           <input
             type="checkbox"

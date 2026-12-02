@@ -13,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const site = await publicSiteUrl();
   return {
     ...(site ? { metadataBase: new URL(site) } : {}),
-    title: "ResumeBuilder",
+    title: "CVotter",
     description: "Build ATS-friendly resumes with live editing, templates, job tracking, and AI improvements.",
     manifest: "/site.webmanifest",
     icons: {

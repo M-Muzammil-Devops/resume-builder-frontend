@@ -256,7 +256,7 @@ export function AuthSlider({ initialMode }: { initialMode: AuthMode }) {
 
             <div className={`${s.copy} ${s.c1}`} inert={isReg}>
               <h2 className={s.ovTitle}>Hello, Friend!</h2>
-              <p className={s.ovText}>New to ResumeBuilder? Create an account and build your first resume today.</p>
+              <p className={s.ovText}>New to CVotter? Create an account and build your first resume today.</p>
               <button type="button" className={s.ghost}>
                 Sign up
               </button>

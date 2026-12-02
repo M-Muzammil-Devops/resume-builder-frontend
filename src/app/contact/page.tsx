@@ -5,8 +5,8 @@ import { ContactForm } from "@/components/site/ContactForm";
 import p from "@/components/site/pages.module.css";
 
 export const metadata: Metadata = {
-  title: "Contact Us | ResumeBuilder",
-  description: "Questions, feedback or account help? Send the ResumeBuilder team a message and we'll reply by email.",
+  title: "Contact Us | CVotter",
+  description: "Questions, feedback or account help? Send the CVotter team a message and we'll reply by email.",
   alternates: { canonical: "/contact" },
 };
 

@@ -13,7 +13,7 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
   return (
     <main className="flex min-h-screen items-center justify-center bg-[var(--rb-bg,#f4f6f8)] px-6">
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-        <p className="text-sm font-bold text-[#0f5f59]">ResumeBuilder</p>
+        <p className="text-sm font-bold text-[#0f5f59]">CVotter</p>
         <h1 className="mt-6 text-xl font-bold text-slate-900">Something went wrong</h1>
         <p className="mt-2 text-sm text-slate-600">Reload to try again. Your resumes are safe.</p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">

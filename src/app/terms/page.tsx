@@ -3,8 +3,8 @@ import Link from "next/link";
 import { LegalPage, type LegalSection } from "@/components/site/LegalPage";
 
 export const metadata: Metadata = {
-  title: "Terms of Service | ResumeBuilder",
-  description: "The rules for using ResumeBuilder: accounts, your content, acceptable use, plans, tools and account deletion.",
+  title: "Terms of Service | CVotter",
+  description: "The rules for using CVotter: accounts, your content, acceptable use, plans, tools and account deletion.",
   alternates: { canonical: "/terms" },
 };
 
@@ -14,7 +14,7 @@ const sections: LegalSection[] = [
     title: "Agreement",
     body: (
       <p>
-        By creating an account or using ResumeBuilder (the &quot;Service&quot;), you agree to these Terms and to our{" "}
+        By creating an account or using CVotter (the &quot;Service&quot;), you agree to these Terms and to our{" "}
         <Link href="/privacy">Privacy Policy</Link>. If you do not agree, please do not use the Service.
       </p>
     ),
@@ -123,7 +123,7 @@ export default function TermsPage() {
       eyebrow="✦ Legal"
       title="Terms of"
       accent="Service"
-      lead="The simple rules for using ResumeBuilder — written to be read, not skimmed."
+      lead="The simple rules for using CVotter — written to be read, not skimmed."
       updated="November 24, 2026"
       sections={sections}
     />

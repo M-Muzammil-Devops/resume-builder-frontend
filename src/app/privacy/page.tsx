@@ -4,8 +4,8 @@ import { LegalPage, type LegalSection } from "@/components/site/LegalPage";
 import p from "@/components/site/pages.module.css";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy | ResumeBuilder",
-  description: "What ResumeBuilder collects, why, how long we keep it, the cookies we use and how to delete your account.",
+  title: "Privacy Policy | CVotter",
+  description: "What CVotter collects, why, how long we keep it, the cookies we use and how to delete your account.",
   alternates: { canonical: "/privacy" },
 };
 
@@ -16,7 +16,7 @@ const sections: LegalSection[] = [
     body: (
       <>
         <p>
-          ResumeBuilder (&quot;we&quot;, &quot;us&quot;) helps you write resumes and cover letters, track job applications and
+          CVotter (&quot;we&quot;, &quot;us&quot;) helps you write resumes and cover letters, track job applications and
           clean up audio. This policy explains what personal data we collect, why we use it, and the choices you have. We
           never sell your personal data.
         </p>
@@ -152,7 +152,7 @@ const sections: LegalSection[] = [
   {
     id: "children",
     title: "Children",
-    body: <p>ResumeBuilder is not intended for children under 16, and we do not knowingly collect their data.</p>,
+    body: <p>CVotter is not intended for children under 16, and we do not knowingly collect their data.</p>,
   },
   {
     id: "changes",

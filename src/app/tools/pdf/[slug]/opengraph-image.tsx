@@ -1,7 +1,7 @@
 import { PDF_TOOLS, findPdfTool } from "@/components/nav/tools";
 import { OG_SIZE, ogCard } from "../../og";
 
-export const alt = "ResumeBuilder PDF tool";
+export const alt = "CVotter PDF tool";
 export const size = OG_SIZE;
 export const contentType = "image/png";
 // BUG-1730: built once at build time (the 24 tool slugs), never rendered per request; other slugs are 404.

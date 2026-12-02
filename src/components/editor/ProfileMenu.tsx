@@ -102,7 +102,7 @@ export function ProfileMenu() {
       {upgrade && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" role="presentation" onClick={() => setUpgrade(false)} onKeyDown={(event) => { if (event.key === "Escape") setUpgrade(false); }}>
           <div role="dialog" aria-labelledby="upgrade-title" className="w-full max-w-md rounded-2xl bg-white p-6 text-slate-800 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <h2 id="upgrade-title" className="text-lg font-bold">Upgrade ResumeBuilder</h2>
+            <h2 id="upgrade-title" className="text-lg font-bold">Upgrade CVotter</h2>
             <p className="mt-2 text-sm text-slate-500">Pro adds DOCX export, custom domains, and unlimited resumes. Billing is not live on this staging server yet.</p>
             <ul className="mt-4 space-y-2 text-sm">
               <li>Free — PDF export with monthly plan limits</li>

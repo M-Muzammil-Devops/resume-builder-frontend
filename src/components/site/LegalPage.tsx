@@ -47,7 +47,7 @@ export function LegalPage({
             <p className={p.templateNote} role="note">
               <TriangleAlert size={18} aria-hidden="true" />
               <span>
-                <strong>Template — pending owner review.</strong> This is a general SaaS template for ResumeBuilder. It is not
+                <strong>Template — pending owner review.</strong> This is a general SaaS template for CVotter. It is not
                 legal advice; the owner should review it (ideally with a lawyer) before launch.
               </span>
             </p>

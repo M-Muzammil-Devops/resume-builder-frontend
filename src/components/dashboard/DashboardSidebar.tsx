@@ -18,6 +18,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { cx } from "./format";
 import s from "./Dashboard.module.css";
+import { SiteLogo } from "@/components/brand/SiteLogo";
 
 /** In-page sections of /user/dashboard (the dashboard shows the user's resumes; templates have their own page). */
 export type SectionKey = "dashboard" | "resumes" | "plan";
@@ -154,9 +155,8 @@ export function DashboardSidebar({
 }) {
   return (
     <aside className={s.side} aria-label="Dashboard navigation">
-      <Link href="/user/dashboard" className={s.brand} aria-label="ResumeBuilder dashboard">
-        <span className={s.mark} aria-hidden="true">RB</span>
-        <span>ResumeBuilder</span>
+      <Link href="/user/dashboard" className={s.brand} aria-label="CVotter dashboard">
+        <SiteLogo height={32} />
       </Link>
       <nav className={s.nav}>
         {navGroups(counts).map((group, gi) => (

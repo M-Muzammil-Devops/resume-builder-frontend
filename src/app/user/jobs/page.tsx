@@ -282,7 +282,7 @@ function JobDrawer({
           </section>
           {url && (
             <p className={j.note}>
-              Apply on {hostOf(url)}. Listing provided by {job.sourceLabel}; Resume Builder never submits applications for you.
+              Apply on {hostOf(url)}. Listing provided by {job.sourceLabel}; CVotter never submits applications for you.
             </p>
           )}
         </div>

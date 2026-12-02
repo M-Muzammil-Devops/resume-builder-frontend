@@ -10,6 +10,7 @@ import { ToolsMenu } from "@/components/nav/ToolsMenu";
 import { HeaderAccount } from "@/components/nav/HeaderAccount";
 import { TOOL_LINKS } from "@/components/nav/tools";
 import { MobilePdfLinks } from "@/components/nav/MobilePdfLinks";
+import { SiteLogo } from "@/components/brand/SiteLogo";
 import { DemoPlayer } from "./DemoPlayer";
 import s from "./AudioTool.module.css";
 
@@ -107,7 +108,7 @@ export function AudioToolPage() {
       <header ref={navRef} className={cx(s.nav, scrolled && s.navScrolled)}>
         <div className={s.navIn}>
           <Link href="/" className={s.brand} onClick={close}>
-            <span className={s.mark} aria-hidden="true">RB</span>ResumeBuilder
+            <SiteLogo height={34} priority />
           </Link>
           <nav className={s.links} aria-label="Primary">
             <Link href="/#templates">Templates</Link>
@@ -296,7 +297,7 @@ export function AudioToolPage() {
         <div className={s.wrap}>
           <div className={s.foot}>
             <Link href="/" className={s.brand}>
-              <span className={s.mark} aria-hidden="true">RB</span>ResumeBuilder
+              <SiteLogo height={34} />
             </Link>
             <nav aria-label="Legal">
               <Link href="/privacy">Privacy</Link>

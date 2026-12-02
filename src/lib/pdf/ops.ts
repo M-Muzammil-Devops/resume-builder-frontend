@@ -30,8 +30,8 @@ export async function openPdf(bytes: Uint8Array, name = "file"): Promise<PDFDocu
 }
 
 async function save(doc: PDFDocument): Promise<Uint8Array> {
-  doc.setProducer("ResumeBuilder PDF Tools");
-  doc.setCreator("ResumeBuilder");
+  doc.setProducer("CVotter PDF Tools");
+  doc.setCreator("CVotter");
   return doc.save({ useObjectStreams: true });
 }
 

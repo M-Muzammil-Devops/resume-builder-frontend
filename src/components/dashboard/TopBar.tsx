@@ -9,6 +9,7 @@ import type { LandingTemplate } from "@/lib/landingTemplates";
 import type { DashResume } from "./types";
 import { cx, initials, templateName } from "./format";
 import s from "./Dashboard.module.css";
+import { SiteLogo } from "@/components/brand/SiteLogo";
 
 export type Alert = { id: string; title: string; detail: string; tone: "warn" | "info" | "ok"; action?: () => void };
 
@@ -144,9 +145,8 @@ export function TopBar({
 
   return (
     <div className={s.top}>
-      <Link href="/user/dashboard" className={s.mbrand} aria-label="ResumeBuilder dashboard">
-        <span className={s.mark} aria-hidden="true">RB</span>
-        <span className={s.mbrandTxt}>ResumeBuilder</span>
+      <Link href="/user/dashboard" className={s.mbrand} aria-label="CVotter dashboard">
+        <SiteLogo height={32} />
       </Link>
       <div ref={searchRef} className={cx(s.search, mobileSearch && s.searchOpen)}>
         <div className={s.searchBox}>

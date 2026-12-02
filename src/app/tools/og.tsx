@@ -21,7 +21,7 @@ export function ogCard(title: string, sub: string) {
       >
         <div style={{ display: "flex", alignItems: "center", fontSize: 34, fontWeight: 700, opacity: 0.9 }}>
           <div style={{ width: 44, height: 44, borderRadius: 12, background: "#e5322d", marginRight: 18, display: "flex" }} />
-          ResumeBuilder · PDF tools
+          CVotter · PDF tools
         </div>
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ fontSize: 76, fontWeight: 800, lineHeight: 1.08, letterSpacing: -1 }}>{title}</div>

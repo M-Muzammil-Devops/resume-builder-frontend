@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { SiteLogo } from "@/components/brand/SiteLogo";
 import { useRouter } from "next/navigation";
 import {
   type CSSProperties,
@@ -687,8 +688,7 @@ export function LandingExperience() {
       <header className={scrolled || menuOpen ? "rbx-nav is-solid" : "rbx-nav"}>
         <div className="rbx-nav-inner">
           <Link href="/" className="rbx-brand" onClick={closeMenu}>
-            <span className="rbx-brand-mark" aria-hidden="true">RB</span>
-            <span>ResumeBuilder</span>
+            <SiteLogo height={34} />
           </Link>
           <button
             type="button"
@@ -1149,8 +1149,7 @@ export function LandingExperience() {
       <footer className="rbx-footer">
         <div className="rbx-container rbx-footer-inner">
           <Link href="/" className="rbx-brand">
-            <span className="rbx-brand-mark" aria-hidden="true">RB</span>
-            <span>ResumeBuilder</span>
+            <SiteLogo height={34} />
           </Link>
           <nav aria-label="Footer" className="rbx-footer-links">
             <Link href="/privacy">Privacy</Link>

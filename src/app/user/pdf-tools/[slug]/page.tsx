@@ -13,7 +13,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const tool = findPdfTool((await params).slug);
-  return { title: `${tool?.title ?? "PDF Tools"} | ResumeBuilder`, robots: { index: false, follow: false } };
+  return { title: `${tool?.title ?? "PDF Tools"} | CVotter`, robots: { index: false, follow: false } };
 }
 
 export default async function UserPdfToolPage({ params }: Props) {

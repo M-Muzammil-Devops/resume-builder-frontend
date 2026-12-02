@@ -20,19 +20,19 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const tool = findPdfTool((await params).slug);
-  if (!tool) return { title: "Tool not found | ResumeBuilder" };
+  if (!tool) return { title: "Tool not found | CVotter" };
   const title = tool.live ? `${tool.title} — Free online PDF tool` : `${tool.title} — Coming soon`;
   // BUG-1635: social cards (image: ./opengraph-image.tsx)
   const social = {
-    openGraph: { title, description: tool.blurb, type: "website" as const, url: `/tools/pdf/${tool.slug}`, siteName: "ResumeBuilder" },
-    twitter: { card: "summary_large_image" as const, title: `${title} | ResumeBuilder`, description: tool.blurb },
+    openGraph: { title, description: tool.blurb, type: "website" as const, url: `/tools/pdf/${tool.slug}`, siteName: "CVotter" },
+    twitter: { card: "summary_large_image" as const, title: `${title} | CVotter`, description: tool.blurb },
   };
   return {
     ...social,
-    title: tool.live ? `${tool.title} — Free online PDF tool | ResumeBuilder` : `${tool.title} — Coming soon | ResumeBuilder`,
+    title: tool.live ? `${tool.title} — Free online PDF tool | CVotter` : `${tool.title} — Coming soon | CVotter`,
     description: tool.live
-      ? `${tool.blurb} Free with your ResumeBuilder account. ${runsOnServer(tool.slug) ? "Processed securely on our server and deleted right away." : "Runs in your browser — your file never leaves your device."}`
-      : `${tool.blurb} ${tool.title} is coming soon to ResumeBuilder's PDF tools.`,
+      ? `${tool.blurb} Free with your CVotter account. ${runsOnServer(tool.slug) ? "Processed securely on our server and deleted right away." : "Runs in your browser — your file never leaves your device."}`
+      : `${tool.blurb} ${tool.title} is coming soon to CVotter's PDF tools.`,
     alternates: { canonical: `/tools/pdf/${tool.slug}` },
   };
 }
@@ -64,7 +64,7 @@ export default async function PdfToolPage({ params }: Props) {
                   : "It runs right in your browser, so your file never leaves your device."}
               </p>
             ) : (
-              <p className={p.lead}>{tool.blurb} We&apos;re building it now — it will live right here, free to try with your ResumeBuilder account.</p>
+              <p className={p.lead}>{tool.blurb} We&apos;re building it now — it will live right here, free to try with your CVotter account.</p>
             )}
             <div className={p.soonActions}>
               {tool.live ? <OpenToolLink slug={tool.slug} title={tool.title} className={p.cta} /> : <NotifyButton tool={tool.title} />}

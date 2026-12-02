@@ -180,7 +180,7 @@ export function SettingsPanel({ access }: { access: AdminAccess | null }) {
               <div className={s.fl}>
                 <span className={s.flabel}>Watermark on Free exports</span>
                 <div className={s.toggleRow} style={{ borderTop: 0, padding: "6px 0 0" }}>
-                  <div><small>{form.freeLimits.watermark ? "“Made with ResumeBuilder” footer on Free PDFs." : "No footer on Free PDFs."}</small></div>
+                  <div><small>{form.freeLimits.watermark ? "“Made with CVotter” footer on Free PDFs." : "No footer on Free PDFs."}</small></div>
                   <Switch id="v2-set-wm" label="Watermark on Free exports" on={form.freeLimits.watermark} disabled={off} onChange={(v) => setLimit("watermark", v)} />
                 </div>
               </div>

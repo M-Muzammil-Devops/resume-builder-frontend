@@ -15,7 +15,7 @@ export function AuthFooter() {
         <span aria-hidden="true" className={s.dot}>·</span>
         <Link href="/contact">Contact</Link>
       </nav>
-      <span className={s.copy}>© {new Date().getFullYear()} ResumeBuilder</span>
+      <span className={s.copy}>© {new Date().getFullYear()} CVotter</span>
     </footer>
   );
 }

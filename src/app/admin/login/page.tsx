@@ -216,7 +216,7 @@ function AdminLoginForm() {
             </div>
             <div className={`${s.copy} ${s.c1}`}>
               <h2 className={s.ovTitle}>Admin Console</h2>
-              <p className={s.ovText}>Restricted access. Every sign-in is checked and logged to keep ResumeBuilder safe.</p>
+              <p className={s.ovText}>Restricted access. Every sign-in is checked and logged to keep CVotter safe.</p>
               <Link href="/login" className={s.ghost}>
                 User sign-in
               </Link>

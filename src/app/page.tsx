@@ -7,12 +7,12 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     metadataBase: site ? new URL(site) : undefined,
     alternates: site ? { canonical: site } : undefined,
-    title: "ResumeBuilder — ATS-ready resumes in minutes",
+    title: "CVotter — ATS-ready resumes in minutes",
     description:
       "Pick a template, edit live, polish with AI, check the ATS score, and download a PDF that matches the page.",
     keywords: ["resume builder", "ATS resume", "CV template", "AI resume"],
     openGraph: {
-      title: "ResumeBuilder — ATS-ready resumes in minutes",
+      title: "CVotter — ATS-ready resumes in minutes",
       description: "Templates, live editing, AI polish, and a PDF that matches the editor.",
       type: "website",
       url: site || "/",
@@ -20,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     twitter: {
       card: "summary_large_image",
-      title: "ResumeBuilder — ATS-ready resumes in minutes",
+      title: "CVotter — ATS-ready resumes in minutes",
       description: "Templates, live editing, AI polish, and a PDF that matches the editor.",
       images: ["/og-image.png"],
     },
@@ -30,7 +30,7 @@ export async function generateMetadata(): Promise<Metadata> {
 const schema = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
-  name: "ResumeBuilder",
+  name: "CVotter",
   applicationCategory: "BusinessApplication",
   operatingSystem: "Web",
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },

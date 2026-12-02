@@ -155,7 +155,7 @@ export function DownloadModal({ documentId }: { documentId: string }) {
     const subject = encodeURIComponent(`${name} resume`);
     const body = encodeURIComponent(
       document
-        ? `Hi,\n\nPlease find my resume summary:\n\n${flattenResumeText(document).slice(0, 1200)}\n\n— Sent from ResumeBuilder`
+        ? `Hi,\n\nPlease find my resume summary:\n\n${flattenResumeText(document).slice(0, 1200)}\n\n— Sent from CVotter`
         : "Resume"
     );
     window.location.href = `mailto:?subject=${subject}&body=${body}`;

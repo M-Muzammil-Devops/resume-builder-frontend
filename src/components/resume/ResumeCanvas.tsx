@@ -2483,7 +2483,7 @@ export function ResumeCanvas({
 
       {design.showBranding && (
         <div className="rb-branding mt-2 text-center text-[10px] text-slate-400">
-          Made with ResumeBuilder
+          Made with CVotter
         </div>
       )}
       </div>

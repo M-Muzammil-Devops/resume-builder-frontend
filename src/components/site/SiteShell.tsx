@@ -129,7 +129,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
             <Link href="/" className={s.brand}>
               <SiteLogo height={34} />
             </Link>
-            <span className={s.copy}>© {new Date().getFullYear()} ResumeBuilder</span>
+            <span className={s.copy}>© {new Date().getFullYear()} CVotter</span>
             <nav aria-label="Legal">
               <Link href="/privacy" aria-current={pathname === "/privacy" ? "page" : undefined}>Privacy</Link>
               <Link href="/terms" aria-current={pathname === "/terms" ? "page" : undefined}>Terms</Link>
