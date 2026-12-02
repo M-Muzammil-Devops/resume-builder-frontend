@@ -13,6 +13,7 @@ export function LegalPage({
   lead,
   updated,
   sections,
+  showTemplateNote = true,
 }: {
   eyebrow: string;
   title: string;
@@ -20,6 +21,7 @@ export function LegalPage({
   lead: string;
   updated: string;
   sections: LegalSection[];
+  showTemplateNote?: boolean;
 }) {
   return (
     <SiteShell>
@@ -44,6 +46,7 @@ export function LegalPage({
             </ol>
           </nav>
           <article className={`${p.panel} ${p.article}`}>
+            {showTemplateNote ? (
             <p className={p.templateNote} role="note">
               <TriangleAlert size={18} aria-hidden="true" />
               <span>
@@ -51,6 +54,7 @@ export function LegalPage({
                 legal advice; the owner should review it (ideally with a lawyer) before launch.
               </span>
             </p>
+            ) : null}
             {sections.map((sec) => (
               <section key={sec.id} id={sec.id} aria-labelledby={`${sec.id}-h`}>
                 <h2 id={`${sec.id}-h`}>{sec.title}</h2>
