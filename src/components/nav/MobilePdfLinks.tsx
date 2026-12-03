@@ -6,10 +6,28 @@ import { PDF_TOOL_GROUPS } from "./tools";
 import { PdfIcon } from "./PdfIcon";
 import s from "./MobilePdfLinks.module.css";
 
+const GROUP_CLASS: Record<string, string | undefined> = {
+  organize: s.gOrganize,
+  optimize: s.gOptimize,
+  "convert-to": s.gConvertTo,
+  "convert-from": s.gConvertFrom,
+  edit: s.gEdit,
+  security: s.gSecurity,
+};
+
+const PDF_GROUPS = PDF_TOOL_GROUPS.map((g) => ({
+  id: g.id,
+  title: g.title,
+  className: GROUP_CLASS[g.id],
+  tools: g.tools
+    .filter((t) => t.live)
+    .map((t) => ({ slug: t.slug, title: t.title, icon: t.icon, href: `/tools/pdf/${t.slug}` })),
+})).filter((g) => g.tools.length > 0);
+
 /**
- * PDF block for the phone/tablet burger menus (landing, tool pages, public pages): the same entries as the
- * desktop Tools dropdown (editor + one link per group) as a compact 2-column grid. QA run3 WARN: the mobile
- * menu used to show a single "PDF Tools · Soon" link. CSP-safe (classes only).
+ * PDF block for the phone/tablet burger menus (landing, tool pages, public pages):
+ * every live PDF tool, grouped by category, matching the desktop Tools mega-menu.
+ * CSP-safe (classes only).
  */
 export function MobilePdfLinks({ onNavigate, pathname }: { onNavigate?: () => void; pathname?: string }) {
   return (
@@ -18,14 +36,36 @@ export function MobilePdfLinks({ onNavigate, pathname }: { onNavigate?: () => vo
         <span>PDF tools</span>
         <em className={s.soon}>New</em>
       </div>
-      <div className={s.grid}>
-        {PDF_TOOL_GROUPS.map((g) => (
-          <Link key={g.id} href={`/tools#${g.id}`} className={s.link} onClick={onNavigate}>
-            <span className={s.ico} aria-hidden="true"><PdfIcon name={g.tools[0].icon} size={14} /></span>
-            <span className={s.text}>{g.title}</span>
+      {PDF_GROUPS.map((group) => (
+        <div key={group.id} className={`${s.group} ${group.className ?? ""}`}>
+          <Link href={`/tools#${group.id}`} className={s.groupTitle} onClick={onNavigate}>
+            {group.title}
           </Link>
-        ))}
-        <Link href="/tools" className={`${s.link} ${s.all}`} onClick={onNavigate} aria-current={pathname === "/tools" ? "page" : undefined}>
+          <div className={s.grid}>
+            {group.tools.map((tool) => (
+              <Link
+                key={tool.slug}
+                href={tool.href}
+                className={s.link}
+                onClick={onNavigate}
+                aria-current={pathname === tool.href ? "page" : undefined}
+              >
+                <span className={s.ico} aria-hidden="true">
+                  <PdfIcon name={tool.icon} size={14} />
+                </span>
+                <span className={s.text}>{tool.title}</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      ))}
+      <div className={s.grid}>
+        <Link
+          href="/tools"
+          className={`${s.link} ${s.all}`}
+          onClick={onNavigate}
+          aria-current={pathname === "/tools" ? "page" : undefined}
+        >
           <span className={s.text}>All PDF tools</span>
           <ArrowRight size={14} aria-hidden="true" />
         </Link>
