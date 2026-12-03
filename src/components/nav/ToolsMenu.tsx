@@ -20,7 +20,9 @@ const GROUP_CLASS: Record<string, string | undefined> = {
 };
 
 const POPULAR = popularPdfTools();
-const GROUPS = remainingPdfGroups();
+/** Taller groups first so the 3x2 card grid is even and short enough for 1280x720. */
+const GROUP_ORDER = ["edit", "organize", "security", "convert-from", "convert-to", "optimize"];
+const GROUPS = [...remainingPdfGroups()].sort((a, b) => GROUP_ORDER.indexOf(a.id) - GROUP_ORDER.indexOf(b.id));
 
 /** Accessible "Tools" dropdown: button + centered mega-menu, Escape / outside click close, arrow keys move. */
 export function ToolsMenu({ className }: { className?: string }) {
