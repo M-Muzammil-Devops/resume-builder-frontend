@@ -1,0 +1,10 @@
+.cvtb{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 16px;background:#0f172a;color:#e2e8f0;font:600 13px/1.2 "Helvetica Neue",Arial,sans-serif;box-shadow:0 2px 12px rgba(0,0,0,.25)}
+.cvtb a,.cvtb button{font:inherit;color:#e2e8f0;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:8px;padding:7px 12px;cursor:pointer;text-decoration:none}
+.cvtb a:hover,.cvtb button:hover{background:rgba(255,255,255,.16)}
+.cvtb .cvtb-pri{background:var(--cv-accent,#2F80ED);border-color:transparent;color:#fff}
+.cvtb .cvtb-on{outline:2px solid #fff}
+.cvtb .cvtb-t{flex:1;min-width:140px;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cvtb .cvtb-h{flex-basis:100%;font-weight:500;font-size:12px;opacity:.7}
+.cvtb .cvtb-sz{display:flex;gap:4px}
+@media (max-width:860px){.cv-page{width:auto!important;max-width:210mm;padding:20px 16px!important;min-height:0!important}}
+@media print{.cvtb{display:none!important}}

@@ -11,6 +11,7 @@ import { TOOL_LINKS } from "@/components/nav/tools";
 import { MobilePdfLinks } from "@/components/nav/MobilePdfLinks";
 import { HeaderAccount } from "@/components/nav/HeaderAccount";
 import { SiteLogo } from "@/components/brand/SiteLogo";
+import { SiteFooter } from "./SiteFooter";
 import s from "./SiteShell.module.css";
 
 const cx = (...names: Array<string | false | null | undefined>) => names.filter(Boolean).join(" ");
@@ -123,21 +124,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      <footer className={s.footer}>
-        <div className={s.wrap}>
-          <div className={s.foot}>
-            <Link href="/" className={s.brand}>
-              <SiteLogo height={34} />
-            </Link>
-            <span className={s.copy}>© {new Date().getFullYear()} CVotter</span>
-            <nav aria-label="Legal">
-              <Link href="/privacy" aria-current={pathname === "/privacy" ? "page" : undefined}>Privacy</Link>
-              <Link href="/terms" aria-current={pathname === "/terms" ? "page" : undefined}>Terms</Link>
-              <Link href="/contact" aria-current={pathname === "/contact" ? "page" : undefined}>Contact</Link>
-            </nav>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

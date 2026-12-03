@@ -40,11 +40,11 @@ import {
   type PhotoFilter,
 } from "./data";
 import { onScrollFrame, useAuroraMotion, useFloatPause, useHeroPointer, useReducedMotion } from "./useAuroraMotion";
+import type { LandingRows } from "./rows";
 import { ToolsMenu } from "@/components/nav/ToolsMenu";
 import { HeaderAccount } from "@/components/nav/HeaderAccount";
 import { TOOL_LINKS } from "@/components/nav/tools";
 import { MobilePdfLinks } from "@/components/nav/MobilePdfLinks";
-import { CookieSettingsLink } from "@/components/consent/CookieSettingsLink";
 import { applyTemplateSettings, fetchTemplateSettings, type TemplateSetting } from "@/lib/templateSettings";
 import s from "./LandingAurora.module.css";
 
@@ -117,7 +117,7 @@ const auroraHead = localFont({
   adjustFontFallback: "Arial",
 });
 
-export function LandingAurora() {
+export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: ReactNode }) {
   const router = useRouter();
   const reduced = useReducedMotion();
   const faqBase = useId();
@@ -580,6 +580,7 @@ export function LandingAurora() {
             </div>
           </div>
         </section>
+        {rows?.hero}
 
         {/* 2. How it works */}
         <section id="how" className={s.sec} aria-labelledby="aurora-how-title">
@@ -610,6 +611,7 @@ export function LandingAurora() {
             </div>
           </div>
         </section>
+        {rows?.how}
 
         {/* 3. Templates */}
         <section id="templates" className={s.sec} aria-labelledby="aurora-tpl-title">
@@ -788,6 +790,7 @@ export function LandingAurora() {
             )}
           </div>
         </section>
+        {rows?.templates}
 
         {/* 4. Features */}
         <section id="features" className={s.sec} aria-labelledby="aurora-feat-title">
@@ -833,6 +836,7 @@ export function LandingAurora() {
             </dl>
           </div>
         </section>
+        {rows?.features}
 
         {/* 5. Pricing */}
         <section id="pricing" className={s.sec} aria-labelledby="aurora-price-title">
@@ -878,6 +882,7 @@ export function LandingAurora() {
             <p className={s.pnote}>Create a free account and download a PDF today. Pro billing opens later.</p>
           </div>
         </section>
+        {rows?.pricing}
 
         {/* 6. FAQ */}
         <section id="faq" className={cx(s.sec, s.secFaq)} aria-labelledby="aurora-faq-title">
@@ -916,6 +921,7 @@ export function LandingAurora() {
             </div>
           </div>
         </section>
+        {rows?.faq}
 
         {/* 7. Final CTA */}
         <section className={cx(s.sec, s.secFinal)} aria-labelledby="aurora-final-title">
@@ -937,23 +943,10 @@ export function LandingAurora() {
             <Image className={cx(s.jump, s.f1)} src="/landing/jump-shadow.webp" alt="" width={669} height={1017} sizes="(max-width: 767px) 200px, 310px" aria-hidden="true" />
           </div>
         </section>
+        {rows?.final}
       </main>
 
-      <footer className={s.footer}>
-        <div className={s.wrap}>
-          <div className={s.foot}>
-            <Link href="/" className={s.brand}>
-              <SiteLogo height={34} />
-            </Link>
-            <nav aria-label="Legal">
-              <Link href="/privacy">Privacy</Link>
-              <Link href="/terms">Terms</Link>
-              <Link href="/contact">Contact</Link>
-              <CookieSettingsLink />
-            </nav>
-          </div>
-        </div>
-      </footer>
+      {footer}
 
       {preview && typeof document !== "undefined" && createPortal(
         <div className={cx(s.modalBack, auroraBody.className, auroraHead.variable)} role="presentation" onPointerDown={onBackdropDown} onMouseDown={onBackdropMouseDown} onClick={onBackdropClick}>
