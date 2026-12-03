@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { AudioLines, ChevronDown } from "lucide-react";
-import { TOOL_LINKS, popularPdfTools, remainingPdfColumns } from "./tools";
+import { TOOL_LINKS, popularPdfTools, remainingPdfGroups } from "./tools";
 import { PdfIcon } from "./PdfIcon";
 import s from "./ToolsMenu.module.css";
 
@@ -20,9 +20,9 @@ const GROUP_CLASS: Record<string, string | undefined> = {
 };
 
 const POPULAR = popularPdfTools();
-const COLUMNS = remainingPdfColumns(3);
+const GROUPS = remainingPdfGroups();
 
-/** Accessible "Tools" dropdown: button + compact mega-menu, Escape / outside click close, arrow keys move. */
+/** Accessible "Tools" dropdown: button + centered mega-menu, Escape / outside click close, arrow keys move. */
 export function ToolsMenu({ className }: { className?: string }) {
   const pathname = usePathname();
   const menuId = useId();
@@ -53,18 +53,33 @@ export function ToolsMenu({ className }: { className?: string }) {
     };
   }, [open]);
 
-  // Keep the mega-menu inside the viewport (the header root clips overflow-x).
+  // Center under the Tools button, clamped to the header (and viewport) so it extends both left and right.
   useLayoutEffect(() => {
     const dd = ddRef.current;
     const root = rootRef.current;
-    if (!open || !dd || !root) return;
-    dd.style.left = "0px";
-    const pad = 12;
-    const overflowRight = dd.getBoundingClientRect().right - (window.innerWidth - pad);
-    if (overflowRight > 0) dd.style.left = `${-overflowRight}px`;
-    if (dd.getBoundingClientRect().left < pad) {
-      dd.style.left = `${pad - root.getBoundingClientRect().left}px`;
-    }
+    const button = buttonRef.current;
+    if (!open || !dd || !root || !button) return;
+
+    const place = () => {
+      const pad = 16;
+      const vw = window.innerWidth;
+      const header = root.closest("header");
+      const bar = (header?.firstElementChild as HTMLElement | null) ?? header;
+      const bounds = bar?.getBoundingClientRect();
+      const trigger = button.getBoundingClientRect();
+      const width = dd.offsetWidth;
+      let leftVp = trigger.left + trigger.width / 2 - width / 2;
+      const minLeft = Math.max(pad, bounds ? bounds.left + 8 : pad);
+      const maxRight = Math.min(vw - pad, bounds ? bounds.right - 8 : vw - pad);
+      const maxLeft = maxRight - width;
+      if (maxLeft >= minLeft) leftVp = Math.min(Math.max(leftVp, minLeft), maxLeft);
+      else leftVp = Math.min(Math.max(pad, leftVp), Math.max(pad, vw - pad - width));
+      dd.style.left = `${Math.round(leftVp - root.getBoundingClientRect().left)}px`;
+    };
+
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
   }, [open]);
 
   function focusItem(index: number) {
@@ -172,7 +187,7 @@ export function ToolsMenu({ className }: { className?: string }) {
                 onClick={() => setOpen(false)}
               >
                 <span className={s.toolIco} aria-hidden="true">
-                  <PdfIcon name={tool.icon} size={13} />
+                  <PdfIcon name={tool.icon} size={14} />
                 </span>
                 <span className={s.toolTitle}>{tool.title}</span>
               </Link>
@@ -181,32 +196,28 @@ export function ToolsMenu({ className }: { className?: string }) {
         </div>
         <p className={s.sec}>More PDF tools</p>
         <div className={s.pdfMega}>
-          {COLUMNS.map((column, i) => (
-            <div key={i} className={s.col}>
-              {column.map((group) => (
-                <div key={group.id} className={cx(s.group, GROUP_CLASS[group.id])} role="group" aria-label={group.title}>
-                  <p className={s.colHead}>{group.title}</p>
-                  {group.tools.map((tool) => {
-                    const index = itemIndex++;
-                    return (
-                      <Link
-                        key={tool.slug}
-                        ref={setItem(index)}
-                        href={tool.href}
-                        role="menuitem"
-                        className={cx(s.tool, pathname === tool.href && s.cur)}
-                        aria-current={pathname === tool.href ? "page" : undefined}
-                        onClick={() => setOpen(false)}
-                      >
-                        <span className={s.toolIco} aria-hidden="true">
-                          <PdfIcon name={tool.icon} size={13} />
-                        </span>
-                        <span className={s.toolTitle}>{tool.title}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-              ))}
+          {GROUPS.map((group) => (
+            <div key={group.id} className={cx(s.card, GROUP_CLASS[group.id])} role="group" aria-label={group.title}>
+              <p className={s.colHead}>{group.title}</p>
+              {group.tools.map((tool) => {
+                const index = itemIndex++;
+                return (
+                  <Link
+                    key={tool.slug}
+                    ref={setItem(index)}
+                    href={tool.href}
+                    role="menuitem"
+                    className={cx(s.tool, pathname === tool.href && s.cur)}
+                    aria-current={pathname === tool.href ? "page" : undefined}
+                    onClick={() => setOpen(false)}
+                  >
+                    <span className={s.toolIco} aria-hidden="true">
+                      <PdfIcon name={tool.icon} size={14} />
+                    </span>
+                    <span className={s.toolTitle}>{tool.title}</span>
+                  </Link>
+                );
+              })}
             </div>
           ))}
         </div>
