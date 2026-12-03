@@ -61,8 +61,9 @@ const nextConfig: NextConfig = {
       // "Edit PDF" lives at /tools/pdf/pdf-editor (permanent: 308).
       { source: "/tools/pdf/edit", destination: "/tools/pdf/pdf-editor", permanent: true },
       { source: "/tools/pdf/edit-pdf", destination: "/tools/pdf/pdf-editor", permanent: true },
-      // PDF tools that were dropped from the toolkit (owner decision, Nov 30) go back to the tools hub.
-      { source: "/tools/pdf/:slug(compress|ocr|powerpoint-to-pdf|html-to-pdf|pdf-to-pdfa|redact)", destination: "/tools", permanent: false },
+      // The public /tools hub was removed; send that path and dropped-tool slugs home.
+      { source: "/tools", destination: "/", permanent: true },
+      { source: "/tools/pdf/:slug(compress|ocr|powerpoint-to-pdf|html-to-pdf|pdf-to-pdfa|redact)", destination: "/", permanent: false },
       { source: "/user/pdf-tools/:slug(compress|ocr|powerpoint-to-pdf|html-to-pdf|pdf-to-pdfa|redact)", destination: "/user/pdf-tools", permanent: false },
       // People type /signup; the create-account page is /register.
       { source: "/signup", destination: "/register", permanent: true },

@@ -68,12 +68,11 @@ export default async function PdfToolPage({ params }: Props) {
             )}
             <div className={p.soonActions}>
               {tool.live ? <OpenToolLink slug={tool.slug} title={tool.title} className={p.cta} /> : <NotifyButton tool={tool.title} />}
-              <Link href="/tools" className={p.ghost}>All PDF tools</Link>
             </div>
             <ol className={p.crumbs} aria-label="Breadcrumb">
-              <li><Link href="/tools">Tools</Link></li>
+              <li><Link href="/">Home</Link></li>
               <li aria-hidden="true">/</li>
-              <li><Link href={`/tools#${tool.groupId}`}>{tool.group}</Link></li>
+              <li>{tool.group}</li>
               <li aria-hidden="true">/</li>
               <li aria-current="page">{tool.title}</li>
             </ol>

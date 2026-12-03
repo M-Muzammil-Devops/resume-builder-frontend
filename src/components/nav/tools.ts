@@ -3,14 +3,13 @@ export type ToolLink = { href: string; title: string; blurb: string; badge?: str
 
 export const TOOL_LINKS: ToolLink[] = [
   { href: "/tools/audio-noise-remover", title: "Remove Background Noise", blurb: "Clean noise from any audio or video", badge: "New", tone: "a" },
-  { href: "/tools", title: "PDF Tools", blurb: "Merge, split, convert, edit and sign PDFs", badge: "New", tone: "c" },
 ];
 
 /**
- * PDF tools catalog: 24 tools in 6 groups (iLovePDF-style "All PDF tools"). Ids match the backend
+ * PDF tools catalog: 24 tools in 6 groups. Ids match the backend
  * (resume-builder-backend/src/shared/pdfTools.ts). `live` tools work now inside /user/pdf-tools/<slug>;
  * the rest show "Soon" until their batch ships. Removed for good: Compress, OCR, PDF/A, HTML/PowerPoint to PDF,
- * Redact and the AI tools (old links redirect to /tools).
+ * Redact and the AI tools (old links redirect to /).
  */
 export type PdfToolIcon =
   | "merge" | "split" | "remove" | "extract" | "organize" | "scan"
@@ -111,7 +110,62 @@ export function findPdfTool(slug: string) {
   return PDF_TOOLS.find((t) => t.slug === slug);
 }
 
-/** Slugs of tools that were dropped (old links redirect to /tools in next.config.ts). */
+
+/** Public marketing URL of a tool. */
+export const pdfToolPageHref = (slug: string) => `/tools/pdf/${slug}`;
+
+/**
+ * Most-used tools, shown first in the header Tools menu.
+ * Compress was removed from the toolkit, so it is not listed.
+ */
+export const POPULAR_PDF_SLUGS = [
+  "merge",
+  "split",
+  "pdf-to-word",
+  "word-to-pdf",
+  "jpg-to-pdf",
+  "pdf-to-jpg",
+  "pdf-editor",
+  "sign",
+] as const;
+
+export type PdfMenuTool = { slug: string; title: string; icon: PdfToolIcon; href: string };
+
+function toMenuTool(t: PdfTool): PdfMenuTool {
+  return { slug: t.slug, title: t.title, icon: t.icon, href: pdfToolPageHref(t.slug) };
+}
+
+export function popularPdfTools(): PdfMenuTool[] {
+  return POPULAR_PDF_SLUGS.map((slug) => findPdfTool(slug)).filter((t): t is NonNullable<typeof t> => Boolean(t?.live)).map(toMenuTool);
+}
+
+export type PdfMenuGroup = { id: string; title: string; tools: PdfMenuTool[] };
+
+/** Remaining live tools (not in Popular), still grouped by category, empty groups dropped. */
+export function remainingPdfGroups(): PdfMenuGroup[] {
+  const popular = new Set<string>(POPULAR_PDF_SLUGS);
+  return PDF_TOOL_GROUPS.map((g) => ({
+    id: g.id,
+    title: g.title,
+    tools: g.tools.filter((t) => t.live && !popular.has(t.slug)).map(toMenuTool),
+  })).filter((g) => g.tools.length > 0);
+}
+
+/** Pack leftover groups into N columns so short groups do not leave tall empty holes. */
+export function remainingPdfColumns(columnCount = 3): PdfMenuGroup[][] {
+  const groups = remainingPdfGroups();
+  const cols: PdfMenuGroup[][] = Array.from({ length: columnCount }, () => []);
+  const heights = Array(columnCount).fill(0);
+  const sorted = [...groups].sort((a, b) => b.tools.length - a.tools.length);
+  for (const group of sorted) {
+    const i = heights.indexOf(Math.min(...heights));
+    cols[i].push(group);
+    heights[i] += group.tools.length + 1;
+  }
+  return cols;
+}
+
+/** Slugs of tools that were dropped (old links redirect to / in next.config.ts). */
 export const REMOVED_PDF_SLUGS = ["compress", "ocr", "powerpoint-to-pdf", "html-to-pdf", "pdf-to-pdfa", "redact"];
 
 /** Dashboard URL of a tool (where it actually runs). */

@@ -1,36 +1,35 @@
-/* PDF block inside the burger menus. Specificity (.grid .link / .groupTitle) beats the host menus' ".menu a" rules. */
-.block { display: grid; gap: 10px; padding: 4px 6px 6px; }
+/* PDF block inside the burger menus. Specificity (.grid .link) beats the host menus' ".menu a" rules. */
+.block { display: grid; gap: 6px; padding: 2px 4px 4px; }
 .head {
   display: flex; align-items: center; gap: 8px; padding: 2px 8px 0;
-  font-size: 13px; font-weight: 700; color: inherit; opacity: 0.85;
+  font-size: 11px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+  color: #7dd3fc;
 }
 .soon {
-  padding: 2px 7px; border-radius: 999px; font-style: normal; font-size: 9px; font-weight: 800;
+  padding: 2px 6px; border-radius: 999px; font-style: normal; font-size: 8px; font-weight: 800;
   letter-spacing: 0.1em; text-transform: uppercase;
   background: linear-gradient(180deg, #f0abfc, #c026d3); color: #3b0a3f;
 }
-.group { display: grid; gap: 4px; }
-.block .groupTitle {
-  display: block; padding: 6px 8px 2px;
+.group { display: grid; gap: 3px; }
+.groupTitle {
+  display: block; margin: 4px 0 0; padding: 2px 8px 0;
   font-family: var(--head, inherit); font-size: 10px; font-weight: 800;
   letter-spacing: 0.14em; text-transform: uppercase; color: #7dd3fc;
-  background: transparent; border: 0;
 }
-.block .groupTitle:hover { color: #fff; background: transparent; }
-.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 .grid .link {
-  display: flex; align-items: center; gap: 8px; min-width: 0; padding: 9px 10px; border-radius: 12px;
-  font-size: 13px; font-weight: 700; line-height: 1.25;
+  display: flex; align-items: center; gap: 7px; min-width: 0; padding: 7px 8px; border-radius: 10px;
+  font-size: 12.5px; font-weight: 700; line-height: 1.2;
   background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1);
   transition: background 0.2s, border-color 0.2s;
 }
 .grid .link:hover { background: rgba(255, 255, 255, 0.1); border-color: rgba(240, 171, 252, 0.4); }
 .ico {
-  flex: none; width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; color: #fff;
+  flex: none; width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; color: #fff;
   background: linear-gradient(160deg, #f472b6, #9333ea);
 }
 .text { min-width: 0; overflow-wrap: anywhere; }
-.grid .all { justify-content: center; color: #7dd3fc; grid-column: 1 / -1; }
+.pop .ico { background: linear-gradient(160deg, #38bdf8, #6366f1); }
 .gOrganize .ico { background: linear-gradient(160deg, #fb7185, #e5484d); }
 .gOptimize .ico { background: linear-gradient(160deg, #4ade80, #16a34a); }
 .gConvertTo .ico { background: linear-gradient(160deg, #fbbf24, #d97706); }
@@ -38,11 +37,10 @@
 .gEdit .ico { background: linear-gradient(160deg, #c084fc, #7c3aed); }
 .gSecurity .ico { background: linear-gradient(160deg, #38bdf8, #0284c7); }
 
-:global(html[data-theme="light"]) .block .groupTitle { color: #1d4ed8; }
-:global(html[data-theme="light"]) .block .groupTitle:hover { color: #0b1230; background: transparent; }
+:global(html[data-theme="light"]) .head,
+:global(html[data-theme="light"]) .groupTitle { color: #1d4ed8; }
 :global(html[data-theme="light"]) .grid .link { background: #f5f7ff; border-color: rgba(99, 102, 241, 0.16); }
 :global(html[data-theme="light"]) .grid .link:hover { background: #eef2ff; border-color: rgba(192, 38, 211, 0.35); }
-:global(html[data-theme="light"]) .grid .all { color: #1d4ed8; }
 
 @media (prefers-reduced-motion: reduce) {
   .grid .link { transition: none; }

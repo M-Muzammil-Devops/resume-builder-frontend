@@ -7,7 +7,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
   // BUG-1634: every live PDF tool page is listed too
   const tools = PDF_TOOLS.filter((x) => x.live).map((x) => `/tools/pdf/${x.slug}`);
-  return ["", "/tools", "/tools/audio-noise-remover", ...tools, "/login", "/register", "/forgot-password", "/privacy", "/terms", "/contact"].map((path) => ({
+  return ["", "/tools/audio-noise-remover", ...tools, "/login", "/register", "/forgot-password", "/privacy", "/terms", "/contact"].map((path) => ({
     url: base ? `${base}${path || "/"}` : path || "/",
     lastModified: now,
     changeFrequency: path === "" ? "weekly" : "monthly",

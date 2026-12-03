@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { ArrowRight, AudioLines, ChevronDown } from "lucide-react";
-import { PDF_TOOL_GROUPS, TOOL_LINKS } from "./tools";
+import { AudioLines, ChevronDown } from "lucide-react";
+import { TOOL_LINKS, popularPdfTools, remainingPdfColumns } from "./tools";
 import { PdfIcon } from "./PdfIcon";
 import s from "./ToolsMenu.module.css";
 
@@ -19,17 +19,10 @@ const GROUP_CLASS: Record<string, string | undefined> = {
   security: s.gSecurity,
 };
 
-/** Live PDF tools only, linked to public /tools/pdf/<slug> pages that actually exist. */
-const PDF_GROUPS = PDF_TOOL_GROUPS.map((g) => ({
-  id: g.id,
-  title: g.title,
-  className: GROUP_CLASS[g.id],
-  tools: g.tools
-    .filter((t) => t.live)
-    .map((t) => ({ slug: t.slug, title: t.title, icon: t.icon, href: `/tools/pdf/${t.slug}` })),
-})).filter((g) => g.tools.length > 0);
+const POPULAR = popularPdfTools();
+const COLUMNS = remainingPdfColumns(3);
 
-/** Accessible "Tools" dropdown: button + mega-menu, Escape / outside click close, arrow keys move. */
+/** Accessible "Tools" dropdown: button + compact mega-menu, Escape / outside click close, arrow keys move. */
 export function ToolsMenu({ className }: { className?: string }) {
   const pathname = usePathname();
   const menuId = useId();
@@ -38,8 +31,8 @@ export function ToolsMenu({ className }: { className?: string }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const ddRef = useRef<HTMLDivElement>(null);
   const itemsRef = useRef<Array<HTMLAnchorElement | null>>([]);
-  const onTool = pathname === "/tools" || pathname?.startsWith("/tools/");
-  const audioTools = TOOL_LINKS.filter((tool) => tool.tone !== "c");
+  const onTool = Boolean(pathname?.startsWith("/tools/"));
+  const audioTools = TOOL_LINKS.filter((tool) => tool.href.startsWith("/tools/audio"));
 
   useEffect(() => {
     if (!open) return;
@@ -60,7 +53,7 @@ export function ToolsMenu({ className }: { className?: string }) {
     };
   }, [open]);
 
-  // Keep the wide mega-menu inside the viewport (the header root clips overflow-x).
+  // Keep the mega-menu inside the viewport (the header root clips overflow-x).
   useLayoutEffect(() => {
     const dd = ddRef.current;
     const root = rootRef.current;
@@ -151,7 +144,7 @@ export function ToolsMenu({ className }: { className?: string }) {
               onClick={() => setOpen(false)}
             >
               <span className={cx(s.ico, s.icA)} aria-hidden="true">
-                <AudioLines size={18} />
+                <AudioLines size={16} />
               </span>
               <span>
                 <b>
@@ -163,45 +156,60 @@ export function ToolsMenu({ className }: { className?: string }) {
           );
         })}
         <p className={s.sec}>
-          PDF tools <span className={s.soon}>New</span>
+          Popular <span className={s.soon}>New</span>
         </p>
-        <div className={s.pdfMega}>
-          {PDF_GROUPS.map((group) => (
-            <div key={group.id} className={cx(s.col, group.className)} role="group" aria-label={group.title}>
-              <Link href={`/tools#${group.id}`} className={s.colHead} onClick={() => setOpen(false)}>
-                {group.title}
+        <div className={s.popular}>
+          {POPULAR.map((tool) => {
+            const index = itemIndex++;
+            return (
+              <Link
+                key={tool.slug}
+                ref={setItem(index)}
+                href={tool.href}
+                role="menuitem"
+                className={cx(s.tool, s.popTool, pathname === tool.href && s.cur)}
+                aria-current={pathname === tool.href ? "page" : undefined}
+                onClick={() => setOpen(false)}
+              >
+                <span className={s.toolIco} aria-hidden="true">
+                  <PdfIcon name={tool.icon} size={13} />
+                </span>
+                <span className={s.toolTitle}>{tool.title}</span>
               </Link>
-              {group.tools.map((tool) => {
-                const index = itemIndex++;
-                return (
-                  <Link
-                    key={tool.slug}
-                    ref={setItem(index)}
-                    href={tool.href}
-                    role="menuitem"
-                    className={cx(s.tool, pathname === tool.href && s.cur)}
-                    aria-current={pathname === tool.href ? "page" : undefined}
-                    onClick={() => setOpen(false)}
-                  >
-                    <span className={s.toolIco} aria-hidden="true">
-                      <PdfIcon name={tool.icon} size={14} />
-                    </span>
-                    <span className={s.toolTitle}>{tool.title}</span>
-                  </Link>
-                );
-              })}
+            );
+          })}
+        </div>
+        <p className={s.sec}>More PDF tools</p>
+        <div className={s.pdfMega}>
+          {COLUMNS.map((column, i) => (
+            <div key={i} className={s.col}>
+              {column.map((group) => (
+                <div key={group.id} className={cx(s.group, GROUP_CLASS[group.id])} role="group" aria-label={group.title}>
+                  <p className={s.colHead}>{group.title}</p>
+                  {group.tools.map((tool) => {
+                    const index = itemIndex++;
+                    return (
+                      <Link
+                        key={tool.slug}
+                        ref={setItem(index)}
+                        href={tool.href}
+                        role="menuitem"
+                        className={cx(s.tool, pathname === tool.href && s.cur)}
+                        aria-current={pathname === tool.href ? "page" : undefined}
+                        onClick={() => setOpen(false)}
+                      >
+                        <span className={s.toolIco} aria-hidden="true">
+                          <PdfIcon name={tool.icon} size={13} />
+                        </span>
+                        <span className={s.toolTitle}>{tool.title}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              ))}
             </div>
           ))}
         </div>
-        <Link
-          ref={setItem(itemIndex)}
-          href="/tools"
-          role="menuitem"
-          className={cx(s.all, pathname === "/tools" && s.cur)}
-          onClick={() => setOpen(false)}
-        >
-          All PDF tools <ArrowRight size={15} aria-hidden="true" />
-        </Link>
       </div>
     </div>
   );
