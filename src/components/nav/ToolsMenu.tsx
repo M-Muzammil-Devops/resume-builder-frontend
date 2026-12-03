@@ -55,7 +55,8 @@ export function ToolsMenu({ className }: { className?: string }) {
     };
   }, [open]);
 
-  // Center under the Tools button, clamped to the header (and viewport) so it extends both left and right.
+  // Center on the Tools trigger's getBoundingClientRect (zoom-safe). Clamp only to the
+  // viewport with 16px padding, and only when the panel would actually overflow.
   useLayoutEffect(() => {
     const dd = ddRef.current;
     const root = rootRef.current;
@@ -64,24 +65,55 @@ export function ToolsMenu({ className }: { className?: string }) {
 
     const place = () => {
       const pad = 16;
-      const vw = window.innerWidth;
-      const header = root.closest("header");
-      const bar = (header?.firstElementChild as HTMLElement | null) ?? header;
-      const bounds = bar?.getBoundingClientRect();
-      const trigger = button.getBoundingClientRect();
-      const width = dd.offsetWidth;
-      let leftVp = trigger.left + trigger.width / 2 - width / 2;
-      const minLeft = Math.max(pad, bounds ? bounds.left + 8 : pad);
-      const maxRight = Math.min(vw - pad, bounds ? bounds.right - 8 : vw - pad);
-      const maxLeft = maxRight - width;
-      if (maxLeft >= minLeft) leftVp = Math.min(Math.max(leftVp, minLeft), maxLeft);
-      else leftVp = Math.min(Math.max(pad, leftVp), Math.max(pad, vw - pad - width));
-      dd.style.left = `${Math.round(leftVp - root.getBoundingClientRect().left)}px`;
+      const cssLeft = (visualDelta: number, scale: number) => {
+        const current = Number.parseFloat(dd.style.left || "0") || 0;
+        dd.style.left = `${current + visualDelta / (scale || 1)}px`;
+      };
+
+      const scaleOf = (el: HTMLElement) => {
+        const visual = el.getBoundingClientRect().width;
+        const css = el.offsetWidth;
+        return css ? visual / css : 1;
+      };
+
+      // Visible viewport in the same coordinate space as getBoundingClientRect (CSS zoom / browser zoom).
+      const probe = document.createElement("div");
+      probe.setAttribute("aria-hidden", "true");
+      probe.style.cssText = "position:fixed;inset:0;visibility:hidden;pointer-events:none;";
+      document.body.appendChild(probe);
+      const view = probe.getBoundingClientRect();
+      probe.remove();
+
+      // 1) Center the panel on the trigger in getBoundingClientRect space.
+      let scale = scaleOf(dd);
+      let trigger = button.getBoundingClientRect();
+      let rect = dd.getBoundingClientRect();
+      cssLeft(trigger.left + trigger.width / 2 - (rect.left + rect.width / 2), scale);
+
+      // 2) Clamp only if it overflows the viewport, 16px pad.
+      scale = scaleOf(dd);
+      rect = dd.getBoundingClientRect();
+      const minLeft = view.left + pad;
+      const maxRight = view.right - pad;
+      if (rect.left < minLeft) cssLeft(minLeft - rect.left, scale);
+      else if (rect.right > maxRight) cssLeft(maxRight - rect.right, scale);
+
+      // 3) Scroll internally on short viewports (BUG-1799).
+      scale = scaleOf(dd);
+      rect = dd.getBoundingClientRect();
+      const maxH = Math.max(160, view.bottom - rect.top - pad);
+      dd.style.maxHeight = `${maxH / (scale || 1)}px`;
     };
 
     place();
     window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
+    window.visualViewport?.addEventListener("resize", place);
+    window.visualViewport?.addEventListener("scroll", place);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.visualViewport?.removeEventListener("resize", place);
+      window.visualViewport?.removeEventListener("scroll", place);
+    };
   }, [open]);
 
   function focusItem(index: number) {
