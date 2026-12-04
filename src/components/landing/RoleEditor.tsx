@@ -65,7 +65,7 @@ const LEVEL_WORDS: Record<string, Lvl> = { junior: "junior", jr: "junior", entry
 const ABBR: Record<string, string[]> = {
   mgr: ["manager"], mngr: ["manager"], sec: ["security"], arch: ["architect"], exec: ["executive"], biz: ["business"],
   fe: ["frontend"], be: ["backend"], fs: ["full"], admin: ["administrator", "administration"], eng: ["engineer", "engineering"],
-  dev: ["developer", "development", "devops"], ops: ["operations"], acct: ["accountant", "accounting"], hr: ["human"],
+  dev: ["developer", "development"], ops: ["operations"], acct: ["accountant", "accounting"], hr: ["human"],
 };
 const DEPT_ALIAS: Record<string, string> = {
   "Cyber Security": "cybersecurity infosec",
@@ -120,7 +120,7 @@ export function searchPositions(query: string, limit = 14): { hits: Hit[]; level
     let ok = true;
     for (let i = 0; i < tokens.length && ok; i++) {
       const c = cands[i];
-      if (prefixAny(e.tw, c)) sum += 0;
+      if (prefixAny(e.tw, c)) sum += ABBR[tokens[i]] && e.tw.includes(ABBR[tokens[i]][0]) ? -0.5 : 0;
       else if (prefixAny(e.kw, c)) sum += 0.6;
       else if (prefixAny(e.dw, c)) sum += 1;
       else if (containsAny(e.tw, tokens[i]) || containsAny(e.kw, tokens[i])) sum += 2;
