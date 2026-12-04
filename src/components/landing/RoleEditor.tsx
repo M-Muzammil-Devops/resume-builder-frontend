@@ -220,16 +220,20 @@ export default function RoleEditor() {
       const on = !!(br && br.height > 0 && br.top < window.innerHeight && br.bottom > 0);
       if (!on) {
         el.style.maxHeight = "";
+        el.style.height = "";
         setBannerCapped(false);
         return;
       }
       const top = el.getBoundingClientRect().top;
       const cap = Math.floor(br.top - top - GAP);
       if (cap >= 220) {
+        // height (not only max-height) so flex children get a definite box and the paper can scale.
         el.style.maxHeight = `${cap}px`;
+        el.style.height = `${cap}px`;
         setBannerCapped(true);
       } else {
         el.style.maxHeight = "";
+        el.style.height = "";
         setBannerCapped(false);
       }
     };
@@ -246,6 +250,7 @@ export default function RoleEditor() {
       window.removeEventListener("resize", apply);
       cancelAnimationFrame(raf);
       el.style.maxHeight = "";
+      el.style.height = "";
     };
   }, []);
   const [pos, setPos] = useState<Pos>(DEFAULT_POS);
