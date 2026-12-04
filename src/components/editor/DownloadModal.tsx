@@ -10,6 +10,7 @@ import { useEditorStore } from "@/store/editorStore";
 import { useEscapeClose } from "@/hooks/useEscapeClose";
 import { countResumeSections, sectionLimitBlocked } from "@/shared/sectionLimit";
 import { UpgradeSectionsDialog, sectionLimitFromBody } from "@/components/plan/UpgradeSectionsDialog";
+import { countUneditedSamples } from "@/lib/sampleReminder";
 
 function sanitizeFileName(raw: string) {
   return raw.replace(/[^\w\s-]/g, "").replace(/\s+/g, " ").trim() || "Resume";
@@ -27,6 +28,8 @@ export function DownloadModal({ documentId }: { documentId: string }) {
   /** Free plan: max sections for PDF download (0 = unlimited); null until loaded. */
   const [sectionLimit, setSectionLimit] = useState<number | null>(null);
   const [upgrade, setUpgrade] = useState<{ limit: number; count: number } | null>(null);
+  // Phase 1: warn before a download that would leave unedited sample text out.
+  const samples = countUneditedSamples(document?.content);
 
   useEffect(() => {
     const token = getToken();
@@ -196,6 +199,19 @@ export function DownloadModal({ documentId }: { documentId: string }) {
         <p className="mb-5 text-[11px] text-[#9aa3ad]">
           Letters, numbers and spaces are allowed. Special characters are removed automatically.
         </p>
+
+        {samples > 0 && (
+          <div role="alert" data-sample-warning className="mb-4 rounded-lg border border-[#f0d9a8] bg-[#fff8e8] px-3 py-2.5 text-[13px] leading-snug text-[#7a4f0e]">
+            <strong className="font-semibold">
+              {samples} sample {samples === 1 ? "text is" : "texts are"} still unedited.
+            </strong>{" "}
+            They will be left out of this download, so parts of your resume may be empty. Replace them with your own
+            details first.{" "}
+            <button type="button" className="font-semibold underline" onClick={() => setModal(null)}>
+              Back to editing
+            </button>
+          </div>
+        )}
 
         {error && (
           <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">

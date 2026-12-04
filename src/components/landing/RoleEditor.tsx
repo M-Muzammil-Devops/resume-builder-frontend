@@ -1,9 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
+import { getToken } from "@/lib/api";
+import { PENDING_TEMPLATE_KEY } from "@/lib/landingTemplates";
+import { createResumeFromRoleTemplate } from "@/lib/continueAfterAuth";
+import { clearPendingRole, savePendingRole } from "@/lib/pendingRole";
+import { ROLE_TEMPLATE_DEPTS, roleTemplateKey } from "@/lib/roleTemplates/keys";
+import type { PaperInfo } from "./RolePaper";
 import { LIB_LEVEL_LABEL, LIB_TEMPLATES, type LibLevel, type LibTemplate } from "@/lib/resumeLibrary";
 import { DEPT_NAMES, POSITIONS, type Lvl, type Pos } from "./roleCatalog";
 import s from "./RoleEditor.module.css";
+
+/** Phase 1: role templates render with the editor's ResumeCanvas, loaded only when needed. */
+const RolePaper = dynamic(() => import("./RolePaper"), { ssr: false });
+const SHEET_H = 1123; // editor sheet height (A4 at 96 dpi)
+const SHEET_STRIDE = SHEET_H + 36; // sheet + gap in the editor canvas
+const HOVER_ZOOM = 2;
 
 type Sec = [label: string, top: number, height: number, left: number, width: number];
 type SecInfo = [height: number, pages: number, secs: Sec[]];
@@ -201,6 +216,15 @@ export default function RoleEditor() {
   const [page, setPage] = useState(0);
   const [manual, setManual] = useState(false);
   const [loadedKey, setLoadedKey] = useState("");
+  const router = useRouter();
+  const paperRef = useRef<HTMLDivElement>(null);
+  const [paperW, setPaperW] = useState(0);
+  const [roleInfo, setRoleInfo] = useState<PaperInfo | null>(null);
+  const [lens, setLens] = useState<{ x: number; y: number } | null>(null);
+  const [full, setFull] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const found = useMemo(() => searchPositions(query ?? ""), [query]);
   const results = found.hits;
@@ -228,12 +252,26 @@ export default function RoleEditor() {
   const resolved = useMemo(() => resolve(pos, want), [pos, want]);
   const tpl = resolved?.tpl ?? null;
   const k = tpl ? key(tpl) : "";
-  const data = info?.[k];
-  const secs = useMemo(() => data?.[2] ?? [], [data]);
+  // Phase 1: departments with role templates show the real editor render, every role has 3 levels.
+  const isRole = ROLE_TEMPLATE_DEPTS.has(pos.dept);
+  const roleKey = isRole ? roleTemplateKey(pos.dept, pos.field, want) : "";
+  const roleData = isRole && roleInfo?.key === roleKey ? roleInfo : null;
+  const data = isRole ? undefined : info?.[k];
+  const secs = useMemo<Sec[]>(() => (isRole ? ((roleData?.secs as Sec[] | undefined) ?? []) : (data?.[2] ?? [])), [isRole, roleData, data]);
   const totalH = data?.[0] ?? 0;
-  const pages = Math.max(1, data?.[1] ?? 1);
-  const have = levelsOf(pos);
+  const pages = Math.max(1, isRole ? (roleData?.sheets ?? 1) : (data?.[1] ?? 1));
+  const have: Lvl[] = isRole ? LEVELS : (levelsOf(pos) as Lvl[]);
   const switchable = have.some((l) => LEVELS.includes(l as Lvl));
+
+  // Scale of the 794 px sheet inside the preview paper.
+  useEffect(() => {
+    const el = paperRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setPaperW(el.clientWidth));
+    ro.observe(el);
+    setPaperW(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     let off = false;
@@ -244,7 +282,10 @@ export default function RoleEditor() {
     return () => { off = true; };
   }, []);
 
-  const pageOf = useCallback((x: Sec | undefined) => (x ? Math.min(pages - 1, Math.max(0, Math.floor(x[1] / FLOW))) : 0), [pages]);
+  const pageOf = useCallback(
+    (x: Sec | undefined) => (x ? Math.min(pages - 1, Math.max(0, Math.floor(x[1] / (isRole ? SHEET_STRIDE : FLOW)))) : 0),
+    [pages, isRole],
+  );
 
   const selectSec = useCallback((i: number, byUser: boolean) => {
     setSecIdx(i);
@@ -347,7 +388,15 @@ export default function RoleEditor() {
   const sec = secs[Math.min(secIdx, Math.max(0, secs.length - 1))];
   const y0 = page * FLOW - MARGIN; // template y at the top of the shown page
   const onPage = !!sec && pageOf(sec) === page;
-  const ring = sec && onPage
+  const roleTop = page * SHEET_STRIDE;
+  const ring = sec && onPage && isRole
+    ? {
+        top: `${((sec[1] - roleTop) / SHEET_H) * 100}%`,
+        height: `${(Math.min(sec[2], roleTop + SHEET_H - sec[1]) / SHEET_H) * 100}%`,
+        left: `${(sec[3] / PAGE_W) * 100}%`,
+        width: `${(sec[4] / PAGE_W) * 100}%`,
+      }
+    : sec && onPage
     ? {
         top: `${((sec[1] - y0) / PAGE_H) * 100}%`,
         height: `${(Math.min(sec[2], y0 + PAGE_H - MARGIN - sec[1]) / PAGE_H) * 100}%`,
@@ -358,8 +407,48 @@ export default function RoleEditor() {
   const shift = totalH ? `translateY(${(-y0 / totalH) * 100}%)` : undefined;
   const value = query ?? pos.title;
   const activeId = open && options[hi] ? `${uid}-opt-${hi}` : undefined;
-  const effLevel = resolved?.level ?? "mid";
+  const effLevel: LibLevel = isRole ? want : (resolved?.level ?? "mid");
   const levelText = LIB_LEVEL_LABEL[effLevel];
+  const scale = paperW ? paperW / PAGE_W : 0;
+
+  /** Phase 1: Use template -> pending (24 h) -> sign up / log in -> new resume -> editor. */
+  const openTemplate = async () => {
+    if (!isRole || busyRef.current) return; // double-click guard
+    busyRef.current = true;
+    setBusy(true);
+    setNotice(null);
+    const level = want;
+    const key = roleKey;
+    savePendingRole({ key, role: pos.title, level });
+    try { sessionStorage.removeItem(PENDING_TEMPLATE_KEY); } catch { /* ignore */ }
+    if (!getToken()) {
+      router.push(`/register?next=role&role=${encodeURIComponent(key)}`);
+      return; // stays busy until the page changes
+    }
+    try {
+      const resume = await createResumeFromRoleTemplate(key);
+      clearPendingRole();
+      router.push(`/user/editor/${resume.id}`);
+    } catch (err) {
+      clearPendingRole();
+      const status = err && typeof err === "object" && "status" in err ? Number((err as { status: unknown }).status) : 0;
+      setNotice(
+        status === 402
+          ? "Free plan limit reached: this template wasn't added. Upgrade to Pro, or delete a resume in your dashboard, then try again."
+          : status === 401
+          ? "Please log in again to use this template."
+          : "We couldn't open this template right now. Please try again.",
+      );
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
+
+  const onLens = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "mouse") return;
+    const r = e.currentTarget.getBoundingClientRect();
+    setLens({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 });
+  };
 
   return (
     <section id="find-your-role" className={s.sec} aria-labelledby={`${uid}-h`}>
@@ -527,7 +616,13 @@ export default function RoleEditor() {
             <div className={s.top}>
               <div className={s.dots} aria-hidden="true"><i /><i /><i /></div>
               <div className={s.etitle} aria-live="polite"><em>{pos.title}</em> · {levelText}</div>
-              {tpl && <a className={s.use} href={tpl.href}>Use template</a>}
+              {isRole ? (
+                <button type="button" className={s.use} onClick={openTemplate} disabled={busy} aria-busy={busy}>
+                  {busy ? "Opening…" : "Use template"}
+                </button>
+              ) : (
+                tpl && <a className={s.use} href={tpl.href}>Use template</a>
+              )}
             </div>
 
             <div className={s.levels}>
@@ -535,7 +630,7 @@ export default function RoleEditor() {
               {switchable ? (
                 <div className={s.seg} role="group" aria-labelledby={`${uid}-lv`}>
                   {LEVELS.map((l) => {
-                    const avail = have.includes(l);
+                    const avail = have.includes(l as Lvl);
                     const on = effLevel === l;
                     return (
                       <button key={l} type="button" aria-pressed={on} disabled={!avail} className={`${s.segBtn} ${on ? s.segOn : ""}`} onClick={() => { setWant(l); setManual(false); }}>
@@ -564,32 +659,161 @@ export default function RoleEditor() {
                 ))}
               </nav>
               <div className={s.canvas}>
-                <div className={s.paper}>
-                  {tpl && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      key={k}
-                      className={`${s.img} ${loadedKey === k ? s.imgOn : ""}`}
-                      style={shift ? { transform: shift } : undefined}
-                      src={`${PREVIEW_BASE}/${k}.webp`}
-                      alt={`${pos.title} resume, ${levelText} level, page ${page + 1} of ${pages}`}
-                      width={720}
-                      height={Math.round(((totalH || 1500) * 720) / PAGE_W)}
-                      loading="lazy"
-                      decoding="async"
-                      onLoad={() => setLoadedKey(k)}
-                    />
-                  )}
-                  <i className={`${s.mask} ${s.maskTop}`} aria-hidden="true" />
-                  <i className={`${s.mask} ${s.maskBot}`} aria-hidden="true" />
-                  {ring && <i className={s.ring} style={ring} aria-hidden="true"><b>{sec?.[0]}</b></i>}
+                <div
+                  ref={paperRef}
+                  className={`${s.paper} ${lens ? s.paperZoom : ""}`}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Open the ${pos.title} ${levelText} resume at full size`}
+                  onClick={() => { setLens(null); setFull(true); }}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setFull(true); } }}
+                  onPointerMove={onLens}
+                  onPointerLeave={() => setLens(null)}
+                >
+                  <div
+                    className={s.zoomLayer}
+                    style={lens ? { transform: `scale(${isRole ? HOVER_ZOOM : 1.6})`, transformOrigin: `${lens.x}% ${lens.y}%` } : undefined}
+                  >
+                    {isRole ? (
+                      <div
+                        className={`${s.sheet} ${roleData ? s.imgOn : ""}`}
+                        style={scale ? { transform: `scale(${scale}) translateY(${-roleTop}px)` } : undefined}
+                        aria-hidden="true"
+                      >
+                        <RolePaper key={roleKey} roleKey={roleKey} onInfo={setRoleInfo} />
+                      </div>
+                    ) : (
+                      tpl && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          key={k}
+                          className={`${s.img} ${loadedKey === k ? s.imgOn : ""}`}
+                          style={shift ? { transform: shift } : undefined}
+                          src={`${PREVIEW_BASE}/${k}.webp`}
+                          alt={`${pos.title} resume, ${levelText} level, page ${page + 1} of ${pages}`}
+                          width={720}
+                          height={Math.round(((totalH || 1500) * 720) / PAGE_W)}
+                          loading="lazy"
+                          decoding="async"
+                          onLoad={() => setLoadedKey(k)}
+                        />
+                      )
+                    )}
+                    {!isRole && <i className={`${s.mask} ${s.maskTop}`} aria-hidden="true" />}
+                    {!isRole && <i className={`${s.mask} ${s.maskBot}`} aria-hidden="true" />}
+                    {ring && !lens && <i className={s.ring} style={ring} aria-hidden="true"><b>{sec?.[0]}</b></i>}
+                  </div>
+                  <span className={s.zoomHint} aria-hidden="true">
+                    <span className={s.hintMouse}>Hover to zoom · Click for full size</span>
+                    <span className={s.hintTouch}>Tap to view full size and zoom</span>
+                  </span>
                 </div>
+                {notice && <p className={s.notice} role="alert">{notice}</p>}
                 {tpl && !pos.exact && <p className={s.note}>Closest template: {tpl.title}</p>}
               </div>
             </div>
           </aside>
+          {full && createPortal(
+            <FullView
+              title={`${pos.title} · ${levelText}`}
+              roleKey={isRole ? roleKey : ""}
+              imgSrc={!isRole && tpl ? `${PREVIEW_BASE}/${k}.webp` : ""}
+              onClose={() => setFull(false)}
+              onUse={isRole ? openTemplate : undefined}
+              useHref={!isRole && tpl ? tpl.href : undefined}
+              busy={busy}
+            />,
+            document.body,
+          )}
         </div>
       </div>
     </section>
+  );
+}
+
+/** Full-size view: crisp render (role templates) or the large preview image, with zoom steps. */
+function FullView({ title, roleKey, imgSrc, onClose, onUse, useHref, busy }: {
+  title: string;
+  roleKey: string;
+  imgSrc: string;
+  onClose: () => void;
+  onUse?: () => void;
+  useHref?: string;
+  busy: boolean;
+}) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const [fit, setFit] = useState(1);
+  const [zoom, setZoom] = useState<number | null>(null); // null = fit to width
+  const [sheets, setSheets] = useState(1);
+
+  useEffect(() => {
+    const back = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      if (e.key === "Tab" && boxRef.current) {
+        const f = [...boxRef.current.querySelectorAll<HTMLElement>("button, a[href]")].filter((x) => !x.hasAttribute("disabled"));
+        if (!f.length) return;
+        const first = f[0], last = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+      back?.focus?.();
+    };
+  }, [onClose]);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const measure = () => setFit(Math.min(1.25, Math.max(0.3, (el.clientWidth - 24) / PAGE_W)));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const z = zoom ?? fit;
+  const h = (sheets * SHEET_STRIDE - 36) * z;
+  return (
+    <div className={s.fullBack} onClick={onClose}>
+      <div ref={boxRef} className={s.full} role="dialog" aria-modal="true" aria-label={`${title} resume, full size`} onClick={(e) => e.stopPropagation()}>
+        <div className={s.fullTop}>
+          <strong className={s.fullTitle}>{title}</strong>
+          <div className={s.zoomBtns} role="group" aria-label="Zoom">
+            <button type="button" aria-label="Zoom out" onClick={() => setZoom(Math.max(0.3, Math.round((z - 0.15) * 100) / 100))}>−</button>
+            <button type="button" aria-pressed={zoom === null} onClick={() => setZoom(null)}>Fit</button>
+            <button type="button" aria-pressed={zoom === 1} onClick={() => setZoom(1)}>100%</button>
+            <button type="button" aria-label="Zoom in" onClick={() => setZoom(Math.min(2.5, Math.round((z + 0.15) * 100) / 100))}>+</button>
+          </div>
+          {onUse ? (
+            <button type="button" className={s.use} onClick={onUse} disabled={busy}>{busy ? "Opening…" : "Use template"}</button>
+          ) : useHref ? (
+            <a className={s.use} href={useHref}>Use template</a>
+          ) : null}
+          <button ref={closeRef} type="button" className={s.fullClose} aria-label="Close full size view" onClick={onClose}>×</button>
+        </div>
+        <div ref={scrollRef} className={s.fullScroll}>
+          {roleKey ? (
+            <div className={s.fullSheetBox} style={{ width: PAGE_W * z, height: h }}>
+              <div className={s.fullSheet} style={{ transform: `scale(${z})` }}>
+                <RolePaper roleKey={roleKey} onInfo={(i) => setSheets(i.sheets)} />
+              </div>
+            </div>
+          ) : imgSrc ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img className={s.fullImg} src={imgSrc} alt={`${title} resume`} style={{ width: PAGE_W * z, maxWidth: "none" }} />
+          ) : null}
+        </div>
+      </div>
+    </div>
   );
 }

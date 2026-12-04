@@ -15,6 +15,7 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { finishSignIn } from "@/lib/finishSignIn";
 import { MagicCodePanel } from "@/components/auth/MagicCodePanel";
 import { SsoButtons, useProviders } from "@/components/auth/SsoButtons";
+import { PendingRoleNote } from "@/components/auth/PendingRoleNote";
 import s from "./AuthSlider.module.css";
 import m from "./AuthSso.module.css";
 
@@ -126,6 +127,7 @@ export function LoginPanel({ onSwitch, active = true }: { onSwitch: () => void; 
           ? "Sign in to open your selected template in the editor."
           : "Sign in to manage your resumes and job applications."}
       </p>
+      <PendingRoleNote className={s.hint} mode="login" />
 
       {oauthError && (
         <div className={m.oauthError}>

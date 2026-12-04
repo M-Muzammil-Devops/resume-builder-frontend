@@ -32,6 +32,7 @@ import { AddSectionModal } from "@/components/editor/AddSectionModal";
 import { PreviewModal } from "@/components/editor/PreviewModal";
 import { SharePanel } from "@/components/editor/SharePanel";
 import { DownloadModal } from "@/components/editor/DownloadModal";
+import { SampleBanner } from "@/components/editor/SampleBanner";
 import { ProfileMenu } from "@/components/editor/ProfileMenu";
 import { GenerateLetterDialog } from "@/components/coverLetters/GenerateLetterDialog";
 import { roleFromHeadline } from "@/lib/coverLetters";
@@ -606,6 +607,8 @@ export function EditorShell({ documentId }: Props) {
               </button>
             </div>
           )}
+
+          <SampleBanner documentId={documentId} />
 
           <div className="rb-scroll relative min-h-0 flex-1 overflow-x-auto overflow-y-auto">
             <div className="editor-canvas-stage">

@@ -4,6 +4,7 @@ import {
   type LandingTemplate,
 } from "@/lib/landingTemplates";
 import { apiFetch } from "@/lib/api";
+import { clearPendingRole, readPendingRole } from "@/lib/pendingRole";
 import {
   DEFAULT_DESIGN,
   DEFAULT_HEADER_SETTINGS,
@@ -82,12 +83,57 @@ export async function createResumeFromLandingTemplate(
   return res.resume;
 }
 
+/**
+ * Phase 1: create a resume from a landing role template (role picker). The content is loaded on demand
+ * so the landing bundle stays small. Every text field is untouched sample text (markSampleContent).
+ */
+export async function createResumeFromRoleTemplate(key: string): Promise<ResumeDocument> {
+  const { buildRoleDocument } = await import("@/lib/roleTemplates");
+  const doc = buildRoleDocument(key);
+  if (!doc) throw new Error("This template is not available any more.");
+  const res = await apiFetch<{ resume: ResumeDocument }>("/resumes", {
+    method: "POST",
+    body: JSON.stringify({
+      title: doc.title,
+      templateId: doc.templateId,
+      layoutKey: doc.layoutKey,
+      content: doc.content,
+      design: doc.design,
+    }),
+  });
+  return res.resume;
+}
+
+function errStatus(err: unknown): number {
+  return err && typeof err === "object" && "status" in err ? Number((err as { status: unknown }).status) : 0;
+}
+
 /** After auth: open pending template in editor, else go to dashboard. */
 export async function continueAfterAuth(
   push: (href: string) => void
 ): Promise<void> {
   const pending = readPendingTemplate();
   if (!pending) {
+    const role = readPendingRole();
+    if (role) {
+      try {
+        const resume = await createResumeFromRoleTemplate(role.key);
+        clearPendingRole();
+        push(`/user/editor/${resume.id}`);
+      } catch (err) {
+        clearPendingRole();
+        try {
+          sessionStorage.setItem(
+            AUTH_NOTICE_KEY,
+            JSON.stringify({ kind: errStatus(err) === 402 ? "plan-limit" : "template-failed", template: role.role ? `${role.role} template` : "" })
+          );
+        } catch {
+          /* the dashboard just opens */
+        }
+        push("/user/dashboard");
+      }
+      return;
+    }
     push("/user/dashboard");
     return;
   }

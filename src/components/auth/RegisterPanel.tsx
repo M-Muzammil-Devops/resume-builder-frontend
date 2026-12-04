@@ -16,6 +16,7 @@ import { MagicCodePanel } from "@/components/auth/MagicCodePanel";
 import { SsoButtons } from "@/components/auth/SsoButtons";
 import { passwordError } from "@/lib/passwordPolicy";
 import { LANDING_TEMPLATES, PENDING_TEMPLATE_KEY } from "@/lib/landingTemplates";
+import { PendingRoleNote } from "@/components/auth/PendingRoleNote";
 import s from "./AuthSlider.module.css";
 
 /**
@@ -163,6 +164,7 @@ export function RegisterPanel({ onSwitch, active = true }: { onSwitch: () => voi
           ? "Create an account to open your selected template."
           : "Start building ATS-ready resumes in minutes."}
       </p>
+      <PendingRoleNote className={s.hint} mode="register" />
       <form onSubmit={onSubmit} className={s.form}>
         <AuroraInput
           id="reg-name"
