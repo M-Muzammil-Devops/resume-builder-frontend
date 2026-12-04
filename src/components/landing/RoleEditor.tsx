@@ -270,7 +270,7 @@ export default function RoleEditor() {
       const banner = document.querySelector("[aria-label='Cookie consent']");
       const br = banner?.getBoundingClientRect();
       const bannerTop = br && br.height > 0 && br.top < window.innerHeight ? br.top : window.innerHeight;
-      const room = Math.floor(bannerTop - bottom - 16);
+      const room = Math.floor(bannerTop - bottom - 20);
       setSuggestH(Math.max(140, Math.min(520, room)));
     };
     measure();
@@ -285,6 +285,19 @@ export default function RoleEditor() {
       window.removeEventListener("scroll", measure, true);
     };
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !openDept) return;
+    const id = requestAnimationFrame(() => {
+      const root = boxRef.current?.querySelector("[role=listbox]");
+      const btn = root?.querySelector<HTMLElement>("button[aria-expanded='true']");
+      if (!root || !btn) return;
+      const c = root.getBoundingClientRect();
+      const r = btn.getBoundingClientRect();
+      if (r.top < c.top || r.bottom > c.bottom) root.scrollTop += r.top - c.top - 6;
+    });
+    return () => cancelAnimationFrame(id);
+  }, [open, openDept]);
 
   const choose = useCallback((p: Pos, typed?: Lvl, forced?: Lvl) => {
     setPos(p);
