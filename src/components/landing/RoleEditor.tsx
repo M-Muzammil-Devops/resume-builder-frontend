@@ -80,15 +80,27 @@ const DEFAULT_POS = popularPos("Full Stack Developer") ?? POSITIONS[0];
 const DEPT_GROUPS = DEPT_NAMES.map((name) => ({ name, items: POSITIONS.filter((p) => p.group === name) }));
 
 
-/** BUG-1813: scroll the preview card so its top part is visible above the bottom cookie banner. */
+/** Nav bottom edge (sticky bar) and cookie-banner top, for keeping the preview in the safe band. */
+function navCeiling(): number {
+  const nav = document.querySelector("[data-site-nav]");
+  const r = nav?.getBoundingClientRect();
+  if (r && r.height > 0 && r.bottom > 0 && r.top < 220) return Math.ceil(r.bottom);
+  return 0;
+}
+function bannerFloor(): number {
+  const banner = document.querySelector("[aria-label='Cookie consent']");
+  const r = banner?.getBoundingClientRect();
+  if (r && r.height > 0 && r.top < window.innerHeight && r.bottom > 0) return r.top;
+  return window.innerHeight;
+}
+
+/** BUG-1813 / BUG-1817: scroll the preview card so it sits fully between the sticky nav and the cookie banner. */
 function revealEditor(el: HTMLElement | null) {
   if (!el || typeof window === "undefined") return;
-  const banner = document.querySelector("[aria-label='Cookie consent']");
-  const br = banner?.getBoundingClientRect();
-  const floor = br && br.height > 0 && br.top < window.innerHeight ? br.top : window.innerHeight;
+  const ceiling = navCeiling() + 8;
+  const floor = bannerFloor() - 8;
   const r = el.getBoundingClientRect();
-  // Already readable: the card top and at least 260px of it sit above the banner.
-  if (r.top >= 60 && r.top + Math.min(r.height, 260) <= floor) return;
+  if (r.top >= ceiling && r.bottom <= floor + 1) return;
   const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   el.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
 }
@@ -209,43 +221,37 @@ export default function RoleEditor() {
   const editorRef = useRef<HTMLElement>(null);
   const [bannerCapped, setBannerCapped] = useState(false);
 
-  // BUG-1813: while the cookie banner is visible, cap the preview card so it stays fully above it.
+  // BUG-1813 / BUG-1817: cap the preview card so it stays fully between the sticky nav and the cookie banner.
   useEffect(() => {
     const el = editorRef.current;
     if (!el) return;
-    const GAP = 10;
+    const GAP = 8;
+    const clear = () => {
+      el.style.maxHeight = "";
+      el.style.height = "";
+      el.style.width = "";
+      el.style.maxWidth = "";
+      el.style.removeProperty("--rb-paper-max");
+      setBannerCapped(false);
+    };
     const apply = () => {
-      const banner = document.querySelector("[aria-label='Cookie consent']");
-      const br = banner?.getBoundingClientRect();
-      const on = !!(br && br.height > 0 && br.top < window.innerHeight && br.bottom > 0);
-      if (!on) {
-        el.style.maxHeight = "";
-        el.style.height = "";
-        el.style.width = "";
-        el.style.maxWidth = "";
-        el.style.removeProperty("--rb-paper-max");
-        setBannerCapped(false);
-        return;
-      }
+      const floor = bannerFloor() - GAP;
+      const bannerOn = floor + GAP < window.innerHeight;
+      if (!bannerOn) { clear(); return; }
       const top = el.getBoundingClientRect().top;
-      const cap = Math.floor(br.top - top - GAP);
+      // Cap to the space between the card's current top and the banner. Nav overlap is avoided by scroll-margin / revealEditor.
+      const cap = Math.floor(floor - top);
       if (cap >= 160) {
-        // Definite height so flex children can scale the page into the space above the banner.
         el.style.maxHeight = `${cap}px`;
         el.style.height = `${cap}px`;
         el.style.width = "100%";
         el.style.maxWidth = "100%";
         const canvas = el.querySelector("[data-preview-canvas]");
-        const avail = canvas ? Math.floor(br.top - canvas.getBoundingClientRect().top - GAP) : cap - 160;
-        el.style.setProperty("--rb-paper-max", `${Math.max(80, avail)}px`);
+        const avail = canvas ? Math.floor(floor - canvas.getBoundingClientRect().top) : cap - 140;
+        el.style.setProperty("--rb-paper-max", `${Math.max(160, avail)}px`);
         setBannerCapped(true);
       } else {
-        el.style.maxHeight = "";
-        el.style.height = "";
-        el.style.width = "";
-        el.style.maxWidth = "";
-        el.style.removeProperty("--rb-paper-max");
-        setBannerCapped(false);
+        clear();
       }
     };
     apply();
@@ -466,7 +472,8 @@ export default function RoleEditor() {
         width: `${(sec[4] / PAGE_W) * 100}%`,
       }
     : null;
-  const shift = totalH ? `translateY(${(-y0 / totalH) * 100}%)` : undefined;
+  const imgScale = paperW ? paperW / PAGE_W : 0;
+  const shift = imgScale ? `translateY(${-y0 * imgScale}px)` : undefined;
   const value = query ?? pos.title;
   const activeId = open && options[hi] ? `${uid}-opt-${hi}` : undefined;
   const effLevel: LibLevel = isRole ? want : (resolved?.level ?? "mid");
@@ -750,7 +757,7 @@ export default function RoleEditor() {
                         <img
                           key={k}
                           className={`${s.img} ${loadedKey === k ? s.imgOn : ""}`}
-                          style={shift ? { transform: shift } : undefined}
+                          style={{ transform: shift, height: totalH && paperW ? totalH * (paperW / PAGE_W) : undefined }}
                           src={`${PREVIEW_BASE}/${k}.webp`}
                           srcSet={`${PREVIEW_BASE}/${k}.webp 720w, ${PREVIEW_2X}/${k}.webp 1588w`}
                           sizes={paperW ? `${Math.round(paperW)}px` : "640px"}

@@ -132,6 +132,28 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
   const swallowOff = useRef<(() => void) | null>(null);
   const swipeRef = useRef<{ x: number; moved: boolean } | null>(null);
 
+  // BUG-1817: publish the sticky nav's bottom edge so the role preview can sit fully below it.
+  useEffect(() => {
+    const el = navRef.current;
+    if (!el) return;
+    const sync = () => {
+      const r = el.getBoundingClientRect();
+      const h = r.bottom > 0 && r.top < 220 ? Math.ceil(r.bottom) : Math.ceil(r.height);
+      document.documentElement.style.setProperty("--rb-nav-h", `${Math.max(0, h)}px`);
+    };
+    sync();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null;
+    ro?.observe(el);
+    window.addEventListener("scroll", sync, { passive: true });
+    window.addEventListener("resize", sync);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("scroll", sync);
+      window.removeEventListener("resize", sync);
+      document.documentElement.style.removeProperty("--rb-nav-h");
+    };
+  }, []);
+
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [remote, setRemote] = useState<LandingTemplate[]>([]);
@@ -468,7 +490,7 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
       <div className={s.grain} aria-hidden="true" />
 
       {/* Nav */}
-      <header ref={navRef} className={cx(s.nav, scrolled && s.navScrolled)}>
+      <header ref={navRef} data-site-nav className={cx(s.nav, scrolled && s.navScrolled)}>
         <div className={s.navIn}>
           <Link href="/" className={s.brand} onClick={closeMenu}>
             <SiteLogo height={34} priority />
