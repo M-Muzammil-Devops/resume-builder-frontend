@@ -14,6 +14,7 @@ import {
   Mail,
   Send,
   Settings,
+  Target,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cx } from "./format";
@@ -23,7 +24,7 @@ import { SiteLogo } from "@/components/brand/SiteLogo";
 /** In-page sections of /user/dashboard (the dashboard shows the user's resumes; templates have their own page). */
 export type SectionKey = "dashboard" | "resumes" | "plan";
 /** Workspace pages that open inside the same User Dashboard shell. */
-export type RouteKey = "cover-letters" | "templates" | "jobs" | "tracker" | "auto-apply" | "noise-remover" | "pdf-tools" | "settings";
+export type RouteKey = "cover-letters" | "templates" | "jobs" | "tracker" | "auto-apply" | "noise-remover" | "pdf-tools" | "ats" | "settings";
 export type NavKey = SectionKey | RouteKey;
 
 export const SECTION_KEYS: SectionKey[] = ["dashboard", "resumes", "plan"];
@@ -66,6 +67,7 @@ export function navGroups(counts: NavCounts): NavGroup[] {
     {
       label: "Tools",
       items: [
+        { key: "ats", label: "ATS Checker", icon: Target, href: "/user/ats", badge: { text: "NEW", tone: "bl" } },
         { key: "noise-remover", label: "Noise Remover", icon: AudioLines, href: "/user/noise-remover" },
         { key: "pdf-tools", label: "PDF Tools", icon: FileType2, href: "/user/pdf-tools", badge: { text: "NEW", tone: "bl" } },
       ],
