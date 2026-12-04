@@ -97,12 +97,17 @@ function bannerFloor(): number {
 /** BUG-1813 / BUG-1817: scroll the preview card so it sits fully between the sticky nav and the cookie banner. */
 function revealEditor(el: HTMLElement | null) {
   if (!el || typeof window === "undefined") return;
-  const ceiling = navCeiling() + 8;
-  const floor = bannerFloor() - 8;
+  const ceiling = navCeiling() + 4;
+  const floor = bannerFloor() - 4;
   const r = el.getBoundingClientRect();
-  if (r.top >= ceiling && r.bottom <= floor + 1) return;
+  // BUG-1820: the section title sits above the card on phones; keep it out from under the sticky nav too.
+  const sec = el.closest("section");
+  const title = sec?.querySelector("h2")?.getBoundingClientRect();
+  const titleOk = !title || title.top >= ceiling;
+  if (titleOk && r.top >= ceiling && r.bottom <= floor + 1) return;
   const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  el.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+  // The section's scroll-margin-top clears the nav, and the card is sized to end above the banner from there.
+  (sec ?? el).scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
 }
 
 /* ---------- search ---------- */
