@@ -133,7 +133,7 @@ export function searchPositions(query: string, limit = 14): { hits: Hit[]; level
     else if (!tokens.some((t) => ABBR[t]) && e.title.startsWith(q)) score -= 3;
     else if (tokens.every((t, i) => prefixAny(e.tw, cands[i]))) score -= 1;
     const deptHit = tokens.every((t, i) => prefixAny(e.dw, cands[i]));
-    if (deptHit) score = Math.min(score, 5);
+    if (deptHit) score = tokens.every((t, i) => prefixAny(e.tw, cands[i])) ? Math.min(score, 5) : 5;
     hits.push({ p: e.p, score: score + e.idx * 0.001 });
   }
   hits.sort((a, b) => a.score - b.score);
