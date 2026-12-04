@@ -157,9 +157,10 @@
 .canvas { padding: 14px; min-height: 0; overflow: hidden; container-type: size; }
 .paper { cursor: zoom-in; outline: none; }
 .editorCapped { width: 100%; max-width: 100%; min-width: 0; }
+.editorCapped .top, .editorCapped .levels, .editorCapped .rail { flex-shrink: 0; }
 .editorCapped .top { height: 48px; }
-.editorCapped .canvas { display: flex; flex-direction: column; align-items: center; padding: 8px; }
-.editorCapped .paper { width: min(100%, calc(var(--rb-paper-max, 200px) * 794 / 1123)); max-height: var(--rb-paper-max, 200px); min-height: min(160px, var(--rb-paper-max, 160px)); margin-inline: auto; }
+.editorCapped .canvas { display: flex; flex-direction: column; align-items: center; padding: 8px; min-height: 0; }
+.editorCapped .paper { width: min(100%, calc(var(--rb-paper-max, 200px) * 794 / 1123)); max-height: var(--rb-paper-max, 200px); margin-inline: auto; }
 .split, .editor, .canvas, .paper { min-width: 0; }
 .paper:focus-visible { box-shadow: 0 0 0 3px #9ad5cd, 0 16px 36px rgba(0, 0, 0, 0.4); }
 .zoomLayer { position: absolute; inset: 0; transition: transform 0.18s ease-out; will-change: transform; }

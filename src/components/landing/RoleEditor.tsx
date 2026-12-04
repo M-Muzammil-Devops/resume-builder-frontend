@@ -248,7 +248,7 @@ export default function RoleEditor() {
         el.style.maxWidth = "100%";
         const canvas = el.querySelector("[data-preview-canvas]");
         const avail = canvas ? Math.floor(floor - canvas.getBoundingClientRect().top) : cap - 140;
-        el.style.setProperty("--rb-paper-max", `${Math.max(160, avail)}px`);
+        el.style.setProperty("--rb-paper-max", `${Math.max(72, avail)}px`);
         setBannerCapped(true);
       } else {
         clear();
