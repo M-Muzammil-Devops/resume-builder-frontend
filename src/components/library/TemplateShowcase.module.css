@@ -1,0 +1,111 @@
+/* Light "lookbook" section: white page on a light grey backdrop, inside the dark landing. Colours are fixed (both themes). */
+.backdrop { position: relative; z-index: 1; max-width: 1360px; margin: 24px auto 40px; padding: 36px 36px 44px; background: #d1d1d1; border-radius: 28px; color: #111; }
+.page { background: #fff; overflow: hidden; border-radius: 6px; }
+.backdrop button, .backdrop a { font-family: inherit; }
+
+/* department tabs (the in-section menu row) */
+.tabs { display: flex; gap: 6px 28px; justify-content: safe center; align-items: center; padding: 18px 24px 16px; overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { flex: none; padding: 6px 0; border: 0; background: none; font-size: 13.5px; font-weight: 500; color: #3a3a3a; cursor: pointer; border-bottom: 1.5px solid transparent; }
+.tab:hover { color: #111; }
+.tabOn { color: #2f7d73; border-bottom-color: #2f7d73; }
+.tab:focus-visible { outline: 2px solid #2f7d73; outline-offset: 3px; border-radius: 3px; }
+
+/* hero + rail */
+.split { display: flex; height: 720px; background: #edf1f5; }
+.hero { position: relative; flex: 0 0 76%; width: 76%; overflow: hidden; padding: 56px 48px; }
+.h1 { margin: 0; max-width: 520px; font-family: var(--head, "Montserrat", sans-serif); font-size: 44px; font-weight: 700; line-height: 1.05; letter-spacing: -0.015em; text-transform: uppercase; color: #111; }
+.sub { margin: 16px 0 0; max-width: 340px; font-size: 15px; line-height: 1.55; color: #5f6670; }
+.models { position: absolute; inset: 0; pointer-events: none; animation: fade 0.35s ease both; }
+.m { position: absolute; display: block; transform-origin: 50% 100%; pointer-events: none; }
+.m img { display: block; width: 100%; height: auto; background: #fff; }
+.m1 { left: 6%; bottom: 24%; width: 19%; transform: rotate(-8deg); filter: blur(6px) drop-shadow(0 10px 18px rgba(20, 24, 30, 0.12)); opacity: 0.75; z-index: 1; }
+.m2 { left: 15%; bottom: 15%; width: 25%; transform: rotate(-4.5deg); filter: blur(3.5px) drop-shadow(0 14px 22px rgba(20, 24, 30, 0.14)); opacity: 0.9; z-index: 2; }
+.m3 { left: 28%; bottom: 8%; width: 33%; transform: rotate(2deg); filter: blur(1.2px) drop-shadow(0 18px 28px rgba(20, 24, 30, 0.16)); z-index: 3; }
+.m4 { left: 47%; bottom: 28px; width: 38%; transform: rotate(5deg); filter: drop-shadow(0 24px 36px rgba(20, 24, 30, 0.22)); z-index: 4; pointer-events: auto; }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+.look { position: absolute; left: 48px; bottom: 48px; z-index: 5; display: flex; flex-direction: column; gap: 8px; }
+.lookK { font-family: var(--head, "Montserrat", sans-serif); font-size: 34px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1; color: #111; }
+.lookK i { font-style: normal; font-weight: 400; padding: 0 10px; }
+.lookS { font-size: 12px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: #7d8590; }
+
+.rail { flex: 1 1 24%; min-width: 0; display: flex; flex-direction: column; background: #e6e6e6; overflow: hidden; }
+.railHead { display: none; }
+.railList { flex: 1; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y proximity; scrollbar-width: thin; scrollbar-color: #b5b5b5 transparent; }
+
+/* cards (rail + rows) */
+.card { position: relative; flex: none; display: flex; flex-direction: column; background: #e6e6e6; scroll-snap-align: start; }
+.card:nth-child(even) { background: #fff; }
+.cardLink { display: flex; flex-direction: column; color: #111; text-decoration: none; }
+.stage { display: flex; align-items: center; justify-content: center; height: 360px; overflow: hidden; }
+.stage img { display: block; height: 300px; width: auto; max-width: 86%; object-fit: cover; object-position: top; background: #fff; box-shadow: 0 14px 28px rgba(20, 24, 30, 0.16); transition: transform 0.25s ease; }
+.cardLink:hover .stage img, .cardLink:focus-visible .stage img { transform: translateY(-4px); }
+.cardLink:focus-visible { outline: 2px solid #2f7d73; outline-offset: -3px; }
+.cardActive .name { color: #2f7d73; }
+.meta { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; align-items: end; padding: 16px 20px 20px; }
+.name { grid-column: 1 / -1; font-family: var(--head, "Montserrat", sans-serif); font-size: 12.5px; font-weight: 700; line-height: 1.25; letter-spacing: 0.04em; text-transform: uppercase; color: #111; }
+.var { font-size: 12.5px; color: #6b7280; }
+.plus { font-size: 22px; font-weight: 300; line-height: 1; color: #111; }
+.heart { position: absolute; top: 14px; left: 14px; z-index: 2; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: transparent; color: #111; cursor: pointer; }
+.heart:hover { background: rgba(0, 0, 0, 0.07); }
+.heart:focus-visible { outline: 2px solid #2f7d73; }
+.heartOn { color: #d6336c; }
+
+/* department rows */
+.rows { padding-top: 8px; }
+.dept { padding-top: 56px; }
+.dept[hidden] { display: none; }
+.deptHead { display: flex; align-items: baseline; justify-content: space-between; padding: 0 28px 18px; }
+.deptHead h3 { margin: 0; font-family: var(--head, "Montserrat", sans-serif); font-size: 13px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #111; }
+.deptHead a { font-size: 11px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: #7d8590; text-decoration: none; }
+.deptHead a:hover { color: #111; text-decoration: underline; }
+.row { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid #ececec; }
+.row .card { border-right: 1px solid #ececec; }
+.row .card:last-child { border-right: 0; }
+.row .card:nth-child(odd) { background: #e6e6e6; }
+.row .card:nth-child(even) { background: #fff; }
+.moreWrap { display: flex; justify-content: center; padding: 48px 0 52px; }
+.more { padding: 13px 26px; border: 1px solid #111; border-radius: 0; background: #fff; font-size: 11.5px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #111; cursor: pointer; }
+.more:hover { background: #111; color: #fff; }
+.more:focus-visible { outline: 2px solid #2f7d73; outline-offset: 3px; }
+.rows > .dept:last-of-type { padding-bottom: 8px; }
+
+/* tablet + phone: hero stacks, rail becomes a horizontal swipe row */
+@media (max-width: 899px) {
+  .backdrop { margin: 16px 12px 28px; padding: 14px 12px 20px; border-radius: 20px; max-width: none; }
+  .tabs { justify-content: flex-start; gap: 20px; padding: 14px 16px 12px; }
+  .tab { font-size: 13px; }
+  .split { flex-direction: column; height: auto; }
+  .hero { flex: none; width: 100%; height: 520px; padding: 32px 20px 0; }
+  .h1 { font-size: 28px; max-width: 320px; }
+  .sub { margin-top: 12px; max-width: 260px; font-size: 14px; }
+  .m1 { left: 4%; bottom: 24%; width: 34%; filter: blur(4px) drop-shadow(0 8px 14px rgba(20, 24, 30, 0.14)); }
+  .m2 { left: 20%; bottom: 17%; width: 44%; filter: blur(1.5px) drop-shadow(0 10px 16px rgba(20, 24, 30, 0.16)); }
+  .m3 { display: none; }
+  .m4 { left: 42%; bottom: 8%; width: 54%; }
+  .look { left: 20px; bottom: 20px; }
+  .lookK { font-size: 22px; }
+  .lookK i { padding: 0 6px; }
+  .lookS { font-size: 10px; letter-spacing: 0.16em; }
+  .rail { flex: none; width: 100%; background: #fff; }
+  .railHead { display: flex; align-items: baseline; justify-content: space-between; padding: 26px 16px 12px; }
+  .railHead h3 { margin: 0; font-family: var(--head, "Montserrat", sans-serif); font-size: 12px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
+  .railHead a { font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: #7d8590; text-decoration: none; }
+  .railList { flex-direction: row; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; }
+  .card { flex: 0 0 260px; min-width: 260px; }
+  .stage { height: 250px; }
+  .stage img { height: 200px; }
+  .meta { padding: 12px 16px 16px; }
+  .deptHead { padding: 0 16px 14px; }
+  .dept { padding-top: 36px; }
+  .row { display: flex; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+  .row::-webkit-scrollbar { display: none; }
+  .row .card { border-right: 0; }
+}
+@media (min-width: 900px) and (max-width: 1099px) {
+  .split { height: 640px; }
+  .h1 { font-size: 36px; }
+  .stage { height: 320px; }
+  .stage img { height: 260px; }
+}
+@media (prefers-reduced-motion: reduce) { .models { animation: none; } .stage img { transition: none; } }

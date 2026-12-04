@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import { LandingAurora } from "@/components/landing/aurora/LandingAurora";
 import { publicSiteUrl } from "@/lib/siteUrl";
 import { SiteFooter } from "@/components/site/SiteFooter";
-import { TemplateRow } from "@/components/library/TemplateRow";
-import { libPick } from "@/lib/resumeLibrary";
+import { TemplateShowcase } from "@/components/library/TemplateShowcase";
 
 export async function generateMetadata(): Promise<Metadata> {
   const site = await publicSiteUrl();
@@ -46,15 +45,7 @@ export default function HomePage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />
       <LandingAurora
         footer={<SiteFooter />}
-        rows={{
-          hero: <TemplateRow label="Popular role templates" templates={libPick(["software-engineering", "marketing", "sales-business-development", "finance-accounting", "human-resources", "data-ai"], 6, "mid")} />,
-          how: <TemplateRow templates={libPick(["software-engineering", "qa-testing", "product-design", "customer-success-support", "it-support-business-systems", "operations-supply-chain-admin"], 6, "junior")} />,
-          templates: <TemplateRow label="Management and executive" templates={libPick(["management-executive"], 6, "any")} moreHref="/template-library/management-executive" moreLabel="All management templates" />,
-          features: <TemplateRow label="Built for ATS keywords" templates={libPick(["devops-cloud-infrastructure", "cybersecurity", "data-ai", "software-engineering", "qa-testing", "it-support-business-systems"], 6, "senior", 1)} moreHref="/template-library/software-engineering" moreLabel="Tech templates" />,
-          pricing: <TemplateRow label="Free to start, any career" templates={libPick(["finance-accounting", "legal-compliance", "marketing", "sales-business-development", "human-resources", "project-business-analysis"], 6, "senior")} />,
-          faq: <TemplateRow templates={libPick(["product-design", "operations-supply-chain-admin", "customer-success-support", "cybersecurity", "data-ai", "marketing"], 6, "mid", 2)} />,
-          final: <TemplateRow label="Pick yours and start" templates={libPick(["management-executive"], 6, "any", 6)} />,
-        }}
+        rows={{ templates: <TemplateShowcase /> }}
       />
     </>
   );
