@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { LIB_LEVEL_LABEL, LIB_TEMPLATES, type LibLevel, type LibTemplate } from "@/lib/resumeLibrary";
-import { POSITIONS, type Lvl, type Pos } from "./roleCatalog";
+import { DEPT_NAMES, POSITIONS, type Lvl, type Pos } from "./roleCatalog";
 import s from "./RoleEditor.module.css";
 
 type Sec = [label: string, top: number, height: number, left: number, width: number];
@@ -60,12 +60,17 @@ const POPULAR: Array<{ label: string; title: string; lv?: Lvl }> = [
 const popularPos = (title: string) => POSITIONS.find((p) => p.title === title);
 const DEFAULT_POS = popularPos("Full Stack Developer") ?? POSITIONS[0];
 
+const DEPT_GROUPS = DEPT_NAMES.map((name) => ({ name, items: POSITIONS.filter((p) => p.group === name) }));
+
+
 /* ---------- search ---------- */
 const LEVEL_WORDS: Record<string, Lvl> = { junior: "junior", jr: "junior", entry: "junior", fresher: "junior", intern: "junior", mid: "mid", middle: "mid", intermediate: "mid", senior: "senior", sr: "senior" };
 const ABBR: Record<string, string[]> = {
   mgr: ["manager"], mngr: ["manager"], sec: ["security"], arch: ["architect"], exec: ["executive"], biz: ["business"],
-  fe: ["frontend"], be: ["backend"], fs: ["full"], admin: ["administrator", "administration"], eng: ["engineer", "engineering"],
-  dev: ["developer", "development"], ops: ["operations"], acct: ["accountant", "accounting"], hr: ["human"],
+  fe: ["frontend"], be: ["backend"], fs: ["full"], admin: ["administrator", "administration"],
+  eng: ["engineer", "engineering"],
+  dev: ["developer", "devops", "devsecops"],
+  ops: ["operations"], acct: ["accountant", "accounting"], hr: ["human"],
 };
 const DEPT_ALIAS: Record<string, string> = {
   "Cyber Security": "cybersecurity infosec",
@@ -103,6 +108,12 @@ function parse(query: string): Parsed {
 }
 const prefixAny = (list: string[], cands: string[]) => list.some((w) => cands.some((c) => w.startsWith(c)));
 const containsAny = (list: string[], tok: string) => tok.length >= 3 && list.some((w) => w.includes(tok));
+/** Short aliases (dev, eng) must match a whole expanded token (developer, not development). */
+const abbrHit = (list: string[], tok: string) => {
+  const exp = ABBR[tok];
+  if (!exp) return false;
+  return list.some((w) => w === tok || exp.some((e) => w === e || w.startsWith(e)));
+};
 
 export type Hit = { p: Pos; score: number };
 /** Match every typed word as a prefix (Dev = Developer, Eng = Engineer). Level words (Jr, Sr, Junior...) pick the level instead. */
@@ -115,17 +126,24 @@ export function searchPositions(query: string, limit = 14): { hits: Hit[]; level
   const q = tokens.join(" ");
   const hits: Hit[] = [];
   for (const e of ENTRIES) {
-    const cands = tokens.map((t) => [t, ...(ABBR[t] ?? [])]);
+    const cands = tokens.map((t) => (ABBR[t] ? ABBR[t] : [t]));
     let sum = 0;
     let ok = true;
     for (let i = 0; i < tokens.length && ok; i++) {
-      const c = cands[i];
-      if (prefixAny(e.tw, c)) sum += ABBR[tokens[i]] && e.tw.includes(ABBR[tokens[i]][0]) ? -0.5 : 0;
-      else if (prefixAny(e.kw, c)) sum += 0.6;
-      else if (prefixAny(e.dw, c)) sum += 1;
-      else if (containsAny(e.tw, tokens[i]) || containsAny(e.kw, tokens[i])) sum += 2;
-      else if (containsAny(e.dw, tokens[i])) sum += 3;
-      else ok = false;
+      const tok = tokens[i];
+      if (ABBR[tok]) {
+        if (abbrHit(e.tw, tok)) sum += e.tw.some((w) => w === "developer" || w === "engineer") ? -0.5 : 0;
+        else if (abbrHit(e.kw, tok)) sum += 0.6;
+        else ok = false;
+      } else {
+        const c = cands[i];
+        if (prefixAny(e.tw, c)) sum += 0;
+        else if (prefixAny(e.kw, c)) sum += 0.6;
+        else if (prefixAny(e.dw, c)) sum += 1;
+        else if (containsAny(e.tw, tok) || containsAny(e.kw, tok)) sum += 2;
+        else if (containsAny(e.dw, tok)) sum += 3;
+        else ok = false;
+      }
     }
     if (!ok) continue;
     let score = sum + 2;
@@ -163,6 +181,7 @@ export default function RoleEditor() {
   const [query, setQuery] = useState<string | null>(null); // null = show the selected role
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
+  const [openDept, setOpenDept] = useState<string | null>(DEFAULT_POS.group);
   const [info, setInfo] = useState<Record<string, SecInfo> | null>(null);
   const [secIdx, setSecIdx] = useState(1);
   const [page, setPage] = useState(0);
@@ -171,17 +190,26 @@ export default function RoleEditor() {
 
   const found = useMemo(() => searchPositions(query ?? ""), [query]);
   const results = found.hits;
+  const browsing = parse(query ?? "").tokens.length === 0;
+  const popularList = useMemo(
+    () => POPULAR.map((x) => popularPos(x.title)).filter((p): p is Pos => !!p),
+    [],
+  );
+  const options: Pos[] = browsing
+    ? [...popularList, ...((openDept && DEPT_GROUPS.find((d) => d.name === openDept)?.items) || [])]
+    : results.map((h) => h.p);
   const groups = useMemo(() => {
     const out: Array<{ name: string; items: Array<{ p: Pos; i: number }> }> = [];
-    const empty = !(query ?? "").trim() || !parse(query ?? "").tokens.length;
     results.forEach((h, i) => {
-      const name = empty ? "Popular roles" : h.p.group;
+      const name = h.p.group;
       let g = out.find((x) => x.name === name);
       if (!g) { g = { name, items: [] }; out.push(g); }
       g.items.push({ p: h.p, i });
     });
     return out;
-  }, [results, query]);
+  }, [results]);
+
+  if (options.length && hi >= options.length) setHi(options.length - 1);
 
   const resolved = useMemo(() => resolve(pos, want), [pos, want]);
   const tpl = resolved?.tpl ?? null;
@@ -231,15 +259,32 @@ export default function RoleEditor() {
     setPage(0);
   }
 
+  const [suggestH, setSuggestH] = useState(320);
   useEffect(() => {
     if (!open) return;
-    const away = (e: MouseEvent) => { if (!boxRef.current?.contains(e.target as Node)) { setOpen(false); setQuery(null); } };
+    const away = (e: MouseEvent) => { const t = e.target as HTMLElement | null; if (!boxRef.current?.contains(t) && !t?.closest?.("[data-role-dept]")) { setOpen(false); setQuery(null); } };
+    const measure = () => {
+      const el = boxRef.current;
+      if (!el) return;
+      const bottom = el.getBoundingClientRect().bottom;
+      const foot = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--rb-consent-bottom")) || 0;
+      const room = Math.floor(window.innerHeight - bottom - foot - 10);
+      setSuggestH(Math.max(140, Math.min(520, room)));
+    };
+    measure();
     document.addEventListener("mousedown", away);
-    return () => document.removeEventListener("mousedown", away);
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, true);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure, true);
+    };
   }, [open]);
 
   const choose = useCallback((p: Pos, typed?: Lvl, forced?: Lvl) => {
     setPos(p);
+    setOpenDept(p.group);
     const lv = typed ?? forced ?? p.lv;
     if (lv) setWant(lv);
     setManual(false);
@@ -248,12 +293,20 @@ export default function RoleEditor() {
     setHi(0);
   }, []);
 
+  const openGroup = useCallback((name: string) => {
+    setOpenDept(name);
+    setQuery(null);
+    setOpen(true);
+    setHi(popularList.length);
+  }, [popularList.length]);
+
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setHi((i) => Math.min(i + 1, results.length - 1)); }
+    const last = Math.max(options.length - 1, 0);
+    if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setHi((i) => Math.min(i + 1, last)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setOpen(true); setHi((i) => Math.max(i - 1, 0)); }
     else if (e.key === "Home" && open) { e.preventDefault(); setHi(0); }
-    else if (e.key === "End" && open) { e.preventDefault(); setHi(results.length - 1); }
-    else if (e.key === "Enter") { if (open && results[hi]) { e.preventDefault(); choose(results[hi].p, found.level); } }
+    else if (e.key === "End" && open) { e.preventDefault(); setHi(last); }
+    else if (e.key === "Enter") { if (open && options[hi]) { e.preventDefault(); choose(options[hi], found.level); } }
     else if (e.key === "Escape") { setOpen(false); setQuery(null); }
   };
 
@@ -271,7 +324,7 @@ export default function RoleEditor() {
     : null;
   const shift = totalH ? `translateY(${(-y0 / totalH) * 100}%)` : undefined;
   const value = query ?? pos.title;
-  const activeId = open && results[hi] ? `${uid}-opt-${hi}` : undefined;
+  const activeId = open && options[hi] ? `${uid}-opt-${hi}` : undefined;
   const effLevel = resolved?.level ?? "mid";
   const levelText = LIB_LEVEL_LABEL[effLevel];
 
@@ -284,7 +337,7 @@ export default function RoleEditor() {
             <h2 id={`${uid}-h`} className={s.h}>
               Type your job. <span className={s.grad}>See</span> your resume.
             </h2>
-            <p className={s.lead}>Pick a job and a level. The resume changes right away. Then open it and make it yours.</p>
+            <p className={s.lead}>Pick a job, a department, or a level. The resume changes right away. Then open it and make it yours.</p>
 
             <div className={s.prompt}>
               <label className={s.im} htmlFor={`${uid}-in`}>I’m a</label>
@@ -300,7 +353,7 @@ export default function RoleEditor() {
                     aria-activedescendant={activeId}
                     autoComplete="off"
                     spellCheck={false}
-                    placeholder="Type a job or a field"
+                    placeholder="Type a job or pick a department"
                     value={value}
                     onFocus={(e) => { setOpen(true); e.currentTarget.select(); }}
                     onChange={(e) => { setQuery(e.target.value); setOpen(true); setHi(0); }}
@@ -309,31 +362,99 @@ export default function RoleEditor() {
                   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.2" stroke="currentColor" strokeWidth="1.5" /><path d="M10.4 10.4L13.2 13.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
                 </div>
                 {open && (
-                  <ul id={listId} role="listbox" aria-label="Matching jobs" className={s.suggest}>
-                    {results.length === 0 && <li className={s.none} role="presentation">No job found. Try “engineer” or “manager”.</li>}
-                    {groups.map((g) => (
-                      <li key={g.name} role="presentation" className={s.grp}>
-                        <span className={s.gh} aria-hidden="true">{g.name}</span>
-                        <ul role="presentation" className={s.gl}>
-                          {g.items.map(({ p, i }) => (
-                            <li
-                              key={posId(p)}
-                              id={`${uid}-opt-${i}`}
-                              role="option"
-                              aria-selected={i === hi}
-                              aria-label={`${p.title}, ${p.group}`}
-                              className={`${s.opt} ${i === hi ? s.optOn : ""}`}
-                              onMouseEnter={() => setHi(i)}
-                              onMouseDown={(e) => { e.preventDefault(); choose(p, found.level); }}
-                            >
-                              <span>{p.title}</span>
-                              {found.level && <small>{LVL_LABEL[found.level]}</small>}
-                            </li>
-                          ))}
-                        </ul>
-                      </li>
-                    ))}
-                  </ul>
+                  <div id={listId} role="listbox" aria-label={browsing ? "Jobs and departments" : "Matching jobs"} className={s.suggest} style={{ maxHeight: suggestH }}>
+                    {browsing ? (
+                      <>
+                        <div className={s.browsePop} role="presentation">
+                          <span className={s.gh}>Popular roles</span>
+                          <div className={s.popRow}>
+                            {popularList.map((p, i) => (
+                              <div
+                                key={posId(p) + "-pop"}
+                                id={`${uid}-opt-${i}`}
+                                role="option"
+                                aria-selected={i === hi}
+                                aria-label={`${p.title}, ${p.group}`}
+                                className={`${s.mini} ${i === hi ? s.miniOn : ""}`}
+                                onMouseEnter={() => setHi(i)}
+                                onMouseDown={(e) => { e.preventDefault(); choose(p, undefined, POPULAR[i]?.lv ?? "mid"); }}
+                              >
+                                {POPULAR[i]?.label ?? p.title}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                        <p className={s.gh}>Browse by department</p>
+                        {DEPT_GROUPS.map((g) => {
+                          const expanded = openDept === g.name;
+                          return (
+                            <div key={g.name} className={s.dept} role="presentation">
+                              <button
+                                type="button"
+                                className={`${s.deptBtn} ${expanded ? s.deptOn : ""}`}
+                                aria-expanded={expanded}
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  setOpenDept(expanded ? null : g.name);
+                                  if (!expanded) setHi(popularList.length);
+                                }}
+                              >
+                                <span>{g.name}</span>
+                                <small>{g.items.length}</small>
+                              </button>
+                              {expanded && (
+                                <ul className={s.gl} role="presentation">
+                                  {g.items.map((p, j) => {
+                                    const i = popularList.length + j;
+                                    return (
+                                      <li
+                                        key={posId(p)}
+                                        id={`${uid}-opt-${i}`}
+                                        role="option"
+                                        aria-selected={i === hi}
+                                        aria-label={`${p.title}, ${p.group}`}
+                                        className={`${s.opt} ${i === hi ? s.optOn : ""}`}
+                                        onMouseEnter={() => setHi(i)}
+                                        onMouseDown={(e) => { e.preventDefault(); choose(p); }}
+                                      >
+                                        <span>{p.title}</span>
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </>
+                    ) : (
+                      <>
+                        {results.length === 0 && <div className={s.none} role="presentation">No job found. Try “engineer” or “manager”.</div>}
+                        {groups.map((g) => (
+                          <div key={g.name} role="presentation" className={s.grp}>
+                            <span className={s.gh} aria-hidden="true">{g.name}</span>
+                            <ul role="presentation" className={s.gl}>
+                              {g.items.map(({ p, i }) => (
+                                <li
+                                  key={posId(p)}
+                                  id={`${uid}-opt-${i}`}
+                                  role="option"
+                                  aria-selected={i === hi}
+                                  aria-label={`${p.title}, ${p.group}`}
+                                  className={`${s.opt} ${i === hi ? s.optOn : ""}`}
+                                  onMouseEnter={() => setHi(i)}
+                                  onMouseDown={(e) => { e.preventDefault(); choose(p, found.level); }}
+                                >
+                                  <span>{p.title}</span>
+                                  {found.level && <small>{LVL_LABEL[found.level]}</small>}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
+                      </>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
@@ -351,6 +472,20 @@ export default function RoleEditor() {
                     </button>
                   );
                 })}
+              </div>
+              <p className={s.plabel} id={`${uid}-depts`}>Departments</p>
+              <div className={s.deptChips} role="group" aria-labelledby={`${uid}-depts`} data-role-dept>
+                {DEPT_NAMES.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    className={`${s.dchip} ${pos.group === name ? s.dchipOn : ""}`}
+                    aria-pressed={pos.group === name}
+                    onMouseDown={(e) => { e.preventDefault(); openGroup(name); }}
+                  >
+                    {name}
+                  </button>
+                ))}
               </div>
             </div>
           </div>

@@ -805,7 +805,7 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
             <div className={s.feat}>
               <article className={cx(s.glass, s.fcard)} data-reveal data-tilt="5">
                 <h3>ATS score</h3>
-                <p>Paste the job post and see which keywords your resume already has.</p>
+                <p>ATS (the software companies use to scan resumes) shows which keywords from the job post your resume already has.</p>
                 <div className={s.ring} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={ATS_SAMPLE} aria-label="Sample ATS score">
                   <b>{ATS_SAMPLE}</b><small>ATS score</small>
                 </div>
