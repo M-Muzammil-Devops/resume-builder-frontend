@@ -1,54 +1,143 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { LIB_LEVEL_LABEL, LIB_TEMPLATES, libDept, type LibTemplate } from "@/lib/resumeLibrary";
+import { LIB_LEVEL_LABEL, LIB_TEMPLATES, type LibLevel, type LibTemplate } from "@/lib/resumeLibrary";
+import { POSITIONS, type Lvl, type Pos } from "./roleCatalog";
 import s from "./RoleEditor.module.css";
 
 type Sec = [label: string, top: number, height: number, left: number, width: number];
-const PREVIEW_BASE = "/templates/library/previews";
-const PAGE_W = 794;
-const SHOWN_H = 953; // the preview crops page 1 to this height (A4 width x 1.2)
+type SecInfo = [height: number, pages: number, secs: Sec[]];
+
+const PREVIEW_BASE = "/templates/library/previews2";
+const SECTIONS_URL = `${PREVIEW_BASE}/sections.json?v=20261204b`;
+const PAGE_W = 794; // template width in px (A4)
+const PAGE_H = 1123; // one printed A4 page
+const MARGIN = 45; // print margin top and bottom
+const FLOW = PAGE_H - MARGIN * 2; // content height per printed page (1033)
+const LEVELS: Lvl[] = ["junior", "mid", "senior"];
+
 const key = (t: LibTemplate) => `${t.dept}--${t.field}--${t.level}`;
-const deptName = (t: LibTemplate) => libDept(t.dept)?.name ?? t.dept;
-
-/** Pills pick real library roles (dept / field / level). */
-const POPULAR: Array<{ label: string; k: string }> = [
-  { label: "DevOps Engineer", k: "devops-cloud-infrastructure--devops--mid" },
-  { label: "SOC Analyst", k: "cybersecurity--soc-blue-team--mid" },
-  { label: "Data Scientist", k: "data-ai--data-science--mid" },
-  { label: "QA Automation", k: "qa-testing--test-automation--mid" },
-  { label: "UI/UX Designer", k: "product-design--ui-ux-design--mid" },
-  { label: "Marketing Manager", k: "marketing--digital-marketing--senior" },
-  { label: "Accountant", k: "finance-accounting--accounting--mid" },
-  { label: "Project Manager", k: "project-business-analysis--project-management--mid" },
-];
-
 const BY_KEY = new Map(LIB_TEMPLATES.map((t) => [key(t), t] as const));
-const DEFAULT_ROLE = BY_KEY.get("software-engineering--full-stack--junior") ?? LIB_TEMPLATES[0];
-const SEARCH = LIB_TEMPLATES.map((t) => ({
-  t,
-  title: t.title.toLowerCase(),
-  hay: `${t.title} ${t.fieldName} ${deptName(t)} ${LIB_LEVEL_LABEL[t.level]}`.toLowerCase(),
+const posId = (p: Pos) => `${p.group}|${p.title}`;
+
+/** Library levels that exist for a position's field, in order. */
+const LEVELS_OF = new Map<string, LibLevel[]>();
+for (const t of LIB_TEMPLATES) {
+  const k = `${t.dept}/${t.field}`;
+  LEVELS_OF.set(k, [...(LEVELS_OF.get(k) ?? []), t.level]);
+}
+const levelsOf = (p: Pos) => LEVELS_OF.get(`${p.dept}/${p.field}`) ?? [];
+
+/** Pick the template for a position and a wanted level (nearest level if that one is missing). */
+function resolve(p: Pos, want: Lvl): { tpl: LibTemplate; level: LibLevel } | null {
+  const have = levelsOf(p);
+  if (!have.length) return null;
+  let level: LibLevel;
+  if (have.includes(want)) level = want;
+  else {
+    const wi = LEVELS.indexOf(want);
+    const ranked = have
+      .filter((l) => LEVELS.includes(l as Lvl))
+      .sort((a, b) => Math.abs(LEVELS.indexOf(a as Lvl) - wi) - Math.abs(LEVELS.indexOf(b as Lvl) - wi) || LEVELS.indexOf(b as Lvl) - LEVELS.indexOf(a as Lvl));
+    level = ranked[0] ?? have[0];
+  }
+  const tpl = BY_KEY.get(`${p.dept}--${p.field}--${level}`);
+  return tpl ? { tpl, level } : null;
+}
+
+/** Popular picks (real positions from the catalog). */
+const POPULAR: Array<{ label: string; title: string; lv?: Lvl }> = [
+  { label: "Full Stack Dev", title: "Full Stack Developer", lv: "junior" },
+  { label: "DevOps Engineer", title: "DevOps Engineer" },
+  { label: "SOC Analyst", title: "SOC Analyst" },
+  { label: "Data Scientist", title: "Data Scientist" },
+  { label: "QA Automation", title: "Test Automation Engineer (SDET)" },
+  { label: "UI/UX Designer", title: "UI/UX Designer" },
+  { label: "Marketing Manager", title: "Marketing Manager", lv: "senior" },
+  { label: "Accountant", title: "Accountant" },
+  { label: "Project Manager", title: "Project Manager" },
+];
+const popularPos = (title: string) => POSITIONS.find((p) => p.title === title);
+const DEFAULT_POS = popularPos("Full Stack Developer") ?? POSITIONS[0];
+
+/* ---------- search ---------- */
+const LEVEL_WORDS: Record<string, Lvl> = { junior: "junior", jr: "junior", entry: "junior", fresher: "junior", intern: "junior", mid: "mid", middle: "mid", intermediate: "mid", senior: "senior", sr: "senior" };
+const ABBR: Record<string, string[]> = {
+  mgr: ["manager"], mngr: ["manager"], sec: ["security"], arch: ["architect"], exec: ["executive"], biz: ["business"],
+  fe: ["frontend"], be: ["backend"], fs: ["full"], admin: ["administrator", "administration"], eng: ["engineer", "engineering"],
+  dev: ["developer", "development", "devops"], ops: ["operations"], acct: ["accountant", "accounting"], hr: ["human"],
+};
+const DEPT_ALIAS: Record<string, string> = {
+  "Cyber Security": "cybersecurity infosec",
+  "Data & AI": "data ai analytics",
+  "QA & Testing": "qa quality testing",
+  "Healthcare": "health medical hospital",
+  "Human Resources": "hr",
+  "Executive / C-Level": "executive c-level leadership management",
+  "Admin & Office": "administration office",
+  "Customer Support": "customer service support",
+  "UI/UX Design": "ui ux design designer",
+  "Research & Development": "r&d research development",
+};
+const words = (x: string) => x.toLowerCase().split(/[^a-z0-9+#&]+/).filter(Boolean);
+
+type Entry = { p: Pos; title: string; tw: string[]; kw: string[]; dw: string[]; idx: number };
+const ENTRIES: Entry[] = POSITIONS.map((p, idx) => ({
+  p,
+  idx,
+  title: words(p.title).join(" "),
+  tw: words(p.title),
+  kw: words(p.kw),
+  dw: words(`${p.group} ${DEPT_ALIAS[p.group] ?? ""}`),
 }));
 
-export function searchRoles(query: string, limit = 7): LibTemplate[] {
-  const words = query.toLowerCase().split(/[\s,/]+/).filter(Boolean);
-  if (!words.length) {
-    return POPULAR.map((p) => BY_KEY.get(p.k)).filter((x): x is LibTemplate => !!x).slice(0, limit);
+type Parsed = { tokens: string[]; level?: Lvl };
+function parse(query: string): Parsed {
+  let level: Lvl | undefined;
+  const tokens: string[] = [];
+  for (const w of words(query)) {
+    if (LEVEL_WORDS[w]) level = LEVEL_WORDS[w];
+    else tokens.push(w);
   }
-  const scored: Array<{ t: LibTemplate; score: number }> = [];
-  for (const e of SEARCH) {
-    if (!words.every((w) => e.hay.includes(w))) continue;
-    let score = 10;
-    const q = words.join(" ");
-    if (e.title === q) score = 0;
-    else if (e.title.startsWith(q)) score = 1;
-    else if (words.every((w) => e.title.includes(w))) score = 2;
-    else if (e.title.split(/\s+/).some((w) => w.startsWith(words[0]))) score = 3;
-    scored.push({ t: e.t, score });
+  return { tokens, level };
+}
+const prefixAny = (list: string[], cands: string[]) => list.some((w) => cands.some((c) => w.startsWith(c)));
+const containsAny = (list: string[], tok: string) => tok.length >= 3 && list.some((w) => w.includes(tok));
+
+export type Hit = { p: Pos; score: number };
+/** Match every typed word as a prefix (Dev = Developer, Eng = Engineer). Level words (Jr, Sr, Junior...) pick the level instead. */
+export function searchPositions(query: string, limit = 14): { hits: Hit[]; level?: Lvl } {
+  const { tokens, level } = parse(query);
+  if (!tokens.length) {
+    const hits = POPULAR.map((x) => popularPos(x.title)).filter((p): p is Pos => !!p).map((p, i) => ({ p, score: i }));
+    return { hits, level };
   }
-  scored.sort((a, b) => a.score - b.score || a.t.title.length - b.t.title.length);
-  return scored.slice(0, limit).map((x) => x.t);
+  const q = tokens.join(" ");
+  const hits: Hit[] = [];
+  for (const e of ENTRIES) {
+    const cands = tokens.map((t) => [t, ...(ABBR[t] ?? [])]);
+    let sum = 0;
+    let ok = true;
+    for (let i = 0; i < tokens.length && ok; i++) {
+      const c = cands[i];
+      if (prefixAny(e.tw, c)) sum += 0;
+      else if (prefixAny(e.kw, c)) sum += 0.6;
+      else if (prefixAny(e.dw, c)) sum += 1;
+      else if (containsAny(e.tw, tokens[i]) || containsAny(e.kw, tokens[i])) sum += 2;
+      else if (containsAny(e.dw, tokens[i])) sum += 3;
+      else ok = false;
+    }
+    if (!ok) continue;
+    let score = sum + 2;
+    if (e.title === q) score -= 6;
+    else if (e.title.startsWith(q)) score -= 3;
+    else if (tokens.every((t, i) => prefixAny(e.tw, cands[i]))) score -= 1;
+    const deptHit = tokens.every((t, i) => prefixAny(e.dw, cands[i]));
+    if (deptHit) score = Math.min(score, 5);
+    hits.push({ p: e.p, score: score + e.idx * 0.001 });
+  }
+  hits.sort((a, b) => a.score - b.score);
+  return { hits: hits.slice(0, limit), level };
 }
 
 function useReduced() {
@@ -62,39 +151,85 @@ function useReduced() {
   return r;
 }
 
+const LVL_LABEL: Record<Lvl, string> = { junior: "Junior", mid: "Mid", senior: "Senior" };
+
 export default function RoleEditor() {
   const uid = useId();
   const listId = `${uid}-list`;
   const reduced = useReduced();
-  const inputRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
-  const [role, setRole] = useState<LibTemplate>(DEFAULT_ROLE);
+  const [pos, setPos] = useState<Pos>(DEFAULT_POS);
+  const [want, setWant] = useState<Lvl>(DEFAULT_POS.lv ?? "junior");
   const [query, setQuery] = useState<string | null>(null); // null = show the selected role
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
-  const [sections, setSections] = useState<Record<string, Sec[]> | null>(null);
+  const [info, setInfo] = useState<Record<string, SecInfo> | null>(null);
   const [secIdx, setSecIdx] = useState(1);
+  const [page, setPage] = useState(0);
   const [manual, setManual] = useState(false);
   const [loadedKey, setLoadedKey] = useState("");
 
-  const results = useMemo(() => searchRoles(query ?? ""), [query]);
-  const secs = useMemo(() => (sections?.[key(role)] ?? []).slice(0, 8), [sections, role]);
+  const found = useMemo(() => searchPositions(query ?? ""), [query]);
+  const results = found.hits;
+  const groups = useMemo(() => {
+    const out: Array<{ name: string; items: Array<{ p: Pos; i: number }> }> = [];
+    const empty = !(query ?? "").trim() || !parse(query ?? "").tokens.length;
+    results.forEach((h, i) => {
+      const name = empty ? "Popular roles" : h.p.group;
+      let g = out.find((x) => x.name === name);
+      if (!g) { g = { name, items: [] }; out.push(g); }
+      g.items.push({ p: h.p, i });
+    });
+    return out;
+  }, [results, query]);
+
+  const resolved = useMemo(() => resolve(pos, want), [pos, want]);
+  const tpl = resolved?.tpl ?? null;
+  const k = tpl ? key(tpl) : "";
+  const data = info?.[k];
+  const secs = useMemo(() => data?.[2] ?? [], [data]);
+  const totalH = data?.[0] ?? 0;
+  const pages = Math.max(1, data?.[1] ?? 1);
+  const have = levelsOf(pos);
+  const switchable = have.some((l) => LEVELS.includes(l as Lvl));
 
   useEffect(() => {
     let off = false;
-    fetch(`${PREVIEW_BASE}/sections.json`)
+    fetch(SECTIONS_URL)
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => { if (!off && j) setSections(j as Record<string, Sec[]>); })
+      .then((j) => { if (!off && j) setInfo(j as Record<string, SecInfo>); })
       .catch(() => {});
     return () => { off = true; };
   }, []);
 
+  const pageOf = useCallback((x: Sec | undefined) => (x ? Math.min(pages - 1, Math.max(0, Math.floor(x[1] / FLOW))) : 0), [pages]);
+
+  const selectSec = useCallback((i: number, byUser: boolean) => {
+    setSecIdx(i);
+    setPage(pageOf(secs[i]));
+    if (byUser) setManual(true);
+  }, [pageOf, secs]);
+
   // Gentle auto-walk through the sections until the visitor picks one.
   useEffect(() => {
     if (reduced || manual || secs.length < 2) return;
-    const id = window.setInterval(() => setSecIdx((i) => (i + 1) % secs.length), 2600);
+    const id = window.setInterval(() => {
+      setSecIdx((i) => {
+        const n = (i + 1) % secs.length;
+        setPage(pageOf(secs[n]));
+        return n;
+      });
+    }, 2800);
     return () => window.clearInterval(id);
-  }, [reduced, manual, secs.length]);
+  }, [reduced, manual, secs, pageOf]);
+
+  // New role or level: start again on page 1.
+  const [seenKey, setSeenKey] = useState(k);
+  if (seenKey !== k) {
+    setSeenKey(k);
+    setSecIdx(1);
+    setPage(0);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -103,9 +238,10 @@ export default function RoleEditor() {
     return () => document.removeEventListener("mousedown", away);
   }, [open]);
 
-  const choose = useCallback((t: LibTemplate) => {
-    setRole(t);
-    setSecIdx(1);
+  const choose = useCallback((p: Pos, typed?: Lvl, forced?: Lvl) => {
+    setPos(p);
+    const lv = typed ?? forced ?? p.lv;
+    if (lv) setWant(lv);
     setManual(false);
     setQuery(null);
     setOpen(false);
@@ -117,21 +253,27 @@ export default function RoleEditor() {
     else if (e.key === "ArrowUp") { e.preventDefault(); setOpen(true); setHi((i) => Math.max(i - 1, 0)); }
     else if (e.key === "Home" && open) { e.preventDefault(); setHi(0); }
     else if (e.key === "End" && open) { e.preventDefault(); setHi(results.length - 1); }
-    else if (e.key === "Enter") { if (open && results[hi]) { e.preventDefault(); choose(results[hi]); } }
+    else if (e.key === "Enter") { if (open && results[hi]) { e.preventDefault(); choose(results[hi].p, found.level); } }
     else if (e.key === "Escape") { setOpen(false); setQuery(null); }
   };
 
-  const sec = secs[Math.min(secIdx, secs.length - 1)];
-  const ring = sec && sec[1] < SHOWN_H - 20
+  /* ---- preview window for the current page ---- */
+  const sec = secs[Math.min(secIdx, Math.max(0, secs.length - 1))];
+  const y0 = page * FLOW - MARGIN; // template y at the top of the shown page
+  const onPage = !!sec && pageOf(sec) === page;
+  const ring = sec && onPage
     ? {
-        top: `${(sec[1] / SHOWN_H) * 100}%`,
-        height: `${(Math.min(sec[2], SHOWN_H - sec[1]) / SHOWN_H) * 100}%`,
+        top: `${((sec[1] - y0) / PAGE_H) * 100}%`,
+        height: `${(Math.min(sec[2], y0 + PAGE_H - MARGIN - sec[1]) / PAGE_H) * 100}%`,
         left: `${(sec[3] / PAGE_W) * 100}%`,
         width: `${(sec[4] / PAGE_W) * 100}%`,
       }
     : null;
-  const value = query ?? role.title;
+  const shift = totalH ? `translateY(${(-y0 / totalH) * 100}%)` : undefined;
+  const value = query ?? pos.title;
   const activeId = open && results[hi] ? `${uid}-opt-${hi}` : undefined;
+  const effLevel = resolved?.level ?? "mid";
+  const levelText = LIB_LEVEL_LABEL[effLevel];
 
   return (
     <section id="find-your-role" className={s.sec} aria-labelledby={`${uid}-h`}>
@@ -140,9 +282,9 @@ export default function RoleEditor() {
           <div className={s.left}>
             <p className={s.kicker}>Templates</p>
             <h2 id={`${uid}-h`} className={s.h}>
-              Type your role. <span className={s.grad}>Watch</span> the resume change.
+              Type your job. <span className={s.grad}>See</span> your resume.
             </h2>
-            <p className={s.lead}>The preview is a live mini-editor. Pick a role and the template fills in, then open it and make it yours.</p>
+            <p className={s.lead}>Pick a job and a level. The resume changes right away. Then open it and make it yours.</p>
 
             <div className={s.prompt}>
               <label className={s.im} htmlFor={`${uid}-in`}>I’m a</label>
@@ -150,7 +292,6 @@ export default function RoleEditor() {
                 <div className={`${s.line} ${open ? s.lineOn : ""}`}>
                   <input
                     id={`${uid}-in`}
-                    ref={inputRef}
                     className={s.input}
                     role="combobox"
                     aria-expanded={open}
@@ -159,7 +300,7 @@ export default function RoleEditor() {
                     aria-activedescendant={activeId}
                     autoComplete="off"
                     spellCheck={false}
-                    placeholder="Search 263 roles"
+                    placeholder="Type a job or a field"
                     value={value}
                     onFocus={(e) => { setOpen(true); e.currentTarget.select(); }}
                     onChange={(e) => { setQuery(e.target.value); setOpen(true); setHi(0); }}
@@ -168,20 +309,28 @@ export default function RoleEditor() {
                   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.2" stroke="currentColor" strokeWidth="1.5" /><path d="M10.4 10.4L13.2 13.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
                 </div>
                 {open && (
-                  <ul id={listId} role="listbox" aria-label="Matching roles" className={s.suggest}>
-                    {results.length === 0 && <li className={s.none} role="presentation">No role matches. Try “engineer” or “manager”.</li>}
-                    {results.map((t, i) => (
-                      <li
-                        key={key(t)}
-                        id={`${uid}-opt-${i}`}
-                        role="option"
-                        aria-selected={i === hi}
-                        className={`${s.opt} ${i === hi ? s.optOn : ""}`}
-                        onMouseEnter={() => setHi(i)}
-                        onMouseDown={(e) => { e.preventDefault(); choose(t); }}
-                      >
-                        <span>{t.title}</span>
-                        <small>{deptName(t)} · {LIB_LEVEL_LABEL[t.level]}</small>
+                  <ul id={listId} role="listbox" aria-label="Matching jobs" className={s.suggest}>
+                    {results.length === 0 && <li className={s.none} role="presentation">No job found. Try “engineer” or “manager”.</li>}
+                    {groups.map((g) => (
+                      <li key={g.name} role="presentation" className={s.grp}>
+                        <span className={s.gh} aria-hidden="true">{g.name}</span>
+                        <ul role="presentation" className={s.gl}>
+                          {g.items.map(({ p, i }) => (
+                            <li
+                              key={posId(p)}
+                              id={`${uid}-opt-${i}`}
+                              role="option"
+                              aria-selected={i === hi}
+                              aria-label={`${p.title}, ${p.group}`}
+                              className={`${s.opt} ${i === hi ? s.optOn : ""}`}
+                              onMouseEnter={() => setHi(i)}
+                              onMouseDown={(e) => { e.preventDefault(); choose(p, found.level); }}
+                            >
+                              <span>{p.title}</span>
+                              {found.level && <small>{LVL_LABEL[found.level]}</small>}
+                            </li>
+                          ))}
+                        </ul>
                       </li>
                     ))}
                   </ul>
@@ -190,14 +339,15 @@ export default function RoleEditor() {
             </div>
 
             <div className={s.popular}>
-              <p className={s.plabel} id={`${uid}-pop`}>Popular roles</p>
+              <p className={s.plabel} id={`${uid}-pop`}>Popular jobs</p>
               <div className={s.pills} role="group" aria-labelledby={`${uid}-pop`}>
-                {POPULAR.map((p) => {
-                  const t = BY_KEY.get(p.k);
-                  if (!t) return null;
+                {POPULAR.map((x) => {
+                  const p = popularPos(x.title);
+                  if (!p) return null;
+                  const on = pos === p;
                   return (
-                    <button key={p.k} type="button" className={`${s.pill} ${role === t ? s.pillOn : ""}`} aria-pressed={role === t} onClick={() => choose(t)}>
-                      {p.label}
+                    <button key={x.title} type="button" className={`${s.pill} ${on ? s.pillOn : ""}`} aria-pressed={on} onClick={() => choose(p, undefined, x.lv ?? "mid")}>
+                      {x.label}
                     </button>
                   );
                 })}
@@ -205,37 +355,68 @@ export default function RoleEditor() {
             </div>
           </div>
 
-          <aside className={s.editor} aria-label={`Live preview of the ${role.title} template`}>
+          <aside className={s.editor} aria-label={`Live preview of the ${pos.title} resume`}>
             <div className={s.top}>
               <div className={s.dots} aria-hidden="true"><i /><i /><i /></div>
-              <div className={s.etitle} aria-live="polite"><em>{role.title}</em></div>
-              <a className={s.use} href={role.href}>Use template</a>
+              <div className={s.etitle} aria-live="polite"><em>{pos.title}</em> · {levelText}</div>
+              {tpl && <a className={s.use} href={tpl.href}>Use template</a>}
             </div>
+
+            <div className={s.levels}>
+              <span id={`${uid}-lv`} className={s.lvLabel}>Level</span>
+              {switchable ? (
+                <div className={s.seg} role="group" aria-labelledby={`${uid}-lv`}>
+                  {LEVELS.map((l) => {
+                    const avail = have.includes(l);
+                    const on = effLevel === l;
+                    return (
+                      <button key={l} type="button" aria-pressed={on} disabled={!avail} className={`${s.segBtn} ${on ? s.segOn : ""}`} onClick={() => { setWant(l); setManual(false); }}>
+                        {LVL_LABEL[l]}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <span className={s.fixed}>{levelText}</span>
+              )}
+            </div>
+
             <div className={s.body}>
               <nav className={s.rail} aria-label="Resume sections">
                 <p>Sections</p>
                 {secs.map((x, i) => (
-                  <button key={x[0] + i} type="button" className={i === secIdx ? s.railOn : ""} aria-current={i === secIdx ? "true" : undefined} onClick={() => { setSecIdx(i); setManual(true); }}>
+                  <button key={x[0] + i} type="button" className={i === secIdx ? s.railOn : ""} aria-current={i === secIdx ? "true" : undefined} onClick={() => selectSec(i, true)}>
                     {x[0]}
                   </button>
                 ))}
               </nav>
               <div className={s.canvas}>
                 <div className={s.paper}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    key={key(role)}
-                    className={`${s.img} ${loadedKey === key(role) ? s.imgOn : ""}`}
-                    src={`${PREVIEW_BASE}/${key(role)}.webp`}
-                    alt={`${role.title} resume template, ${deptName(role)}`}
-                    width={720}
-                    height={864}
-                    loading="lazy"
-                    decoding="async"
-                    onLoad={() => setLoadedKey(key(role))}
-                  />
+                  {tpl && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      key={k}
+                      className={`${s.img} ${loadedKey === k ? s.imgOn : ""}`}
+                      style={shift ? { transform: shift } : undefined}
+                      src={`${PREVIEW_BASE}/${k}.webp`}
+                      alt={`${pos.title} resume, ${levelText} level, page ${page + 1} of ${pages}`}
+                      width={720}
+                      height={Math.round(((totalH || 1500) * 720) / PAGE_W)}
+                      loading="lazy"
+                      decoding="async"
+                      onLoad={() => setLoadedKey(k)}
+                    />
+                  )}
+                  <i className={`${s.mask} ${s.maskTop}`} aria-hidden="true" />
+                  <i className={`${s.mask} ${s.maskBot}`} aria-hidden="true" />
                   {ring && <i className={s.ring} style={ring} aria-hidden="true"><b>{sec?.[0]}</b></i>}
                 </div>
+                <div className={s.pager}>
+                  <button type="button" className={s.pg} aria-label="Previous page" disabled={page <= 0} onClick={() => { setPage((p) => Math.max(0, p - 1)); setManual(true); }}>‹</button>
+                  <span className={s.pcount} aria-live="polite">Page {page + 1} of {pages}</span>
+                  <button type="button" className={s.pg} aria-label="Next page" disabled={page >= pages - 1} onClick={() => { setPage((p) => Math.min(pages - 1, p + 1)); setManual(true); }}>›</button>
+                </div>
+                {tpl && !pos.exact && <p className={s.note}>Closest template: {tpl.title}</p>}
               </div>
             </div>
           </aside>

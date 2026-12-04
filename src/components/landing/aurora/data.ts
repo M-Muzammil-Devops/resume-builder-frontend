@@ -10,17 +10,17 @@ export const PHOTO_OPTIONS: Array<[PhotoFilter, string]> = [["all", "All"], ["ph
 export const COLUMN_OPTIONS: Array<[ColumnFilter, string]> = [["all", "All"], ["single", "Single"], ["double", "Double"]];
 
 export const FAQS = [
-  ["Is the free account enough to download a resume?", "Yes. You can create a resume, edit it, and download a PDF without a paid plan."],
-  ["Will the preview match the PDF?", "The PDF is rendered from the same resume page you edit, including A4 and US Letter."],
-  ["Does the AI rewrite my text by itself?", "No. Shorter, longer, improve, and grammar suggestions wait for Accept, Reject, or Retry."],
-  ["Can I use it on a phone?", "Yes. The editor tools stay reachable on a small screen."],
+  ["Is the free account enough to download a resume?", "Yes. You can make a resume, edit it, and download a PDF for free."],
+  ["Will the preview match the PDF?", "Yes. The PDF is made from the same page you edit, in A4 or US Letter."],
+  ["Does the AI rewrite my text by itself?", "No. AI only gives ideas. You choose Accept, Reject, or Retry."],
+  ["Can I use it on a phone?", "Yes. The editor works on a small screen."],
 ] as const;
 
 export const STEPS = [
-  { title: "Choose a template", body: "Flip through designs, preview one up close, and open the one that fits your role." },
-  { title: "Edit live", body: "Type on the page. Saving starts as you write, and the layout stays put." },
-  { title: "AI polish", body: "Ask for shorter, longer, clearer, or cleaner grammar. Nothing changes until you accept it." },
-  { title: "Download PDF", body: "Download a PDF on the free plan in A4 or US Letter. Links stay clickable in the PDF." },
+  { title: "Choose a template", body: "Look at the designs and pick the one that fits your job." },
+  { title: "Edit live", body: "Type right on the page. It saves as you write. The layout does not move." },
+  { title: "AI polish", body: "Ask for shorter, longer, or clearer words, or fix grammar. Nothing changes until you say yes." },
+  { title: "Download PDF", body: "Download a free PDF in A4 or US Letter. Links in the PDF still work." },
 ] as const;
 
 export const AI_BEFORE = "Helped the team with deployments and stuff.";

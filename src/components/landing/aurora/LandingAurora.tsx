@@ -525,11 +525,11 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
             <Torus at={s.pHeroB} float="f2" depth={0.08} />
             <div className={s.heroGrid}>
               <div className={s.heroCopy}>
-                <span className={s.eyebrow}>✦ ATS-ready resume studio</span>
+                <span className={s.eyebrow}>✦ ATS-friendly resume maker</span>
                 <h1 id="aurora-hero-title">
                   Build a resume that <span className={s.grad}>gets interviews</span>
                 </h1>
-                <p className={s.lead}>Pick a template, edit it live, polish the wording, and download a PDF that matches the page.</p>
+                <p className={s.lead}>Pick a template, type on the page, improve your words, and download a PDF that looks the same.</p>
                 <div className={s.actions}>
                   <Link href="/register" className={s.btn}>
                     Build my resume <ArrowRight size={16} aria-hidden="true" />
@@ -539,7 +539,7 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
                 <ul className={s.points}>
                   <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>Free PDF download</li>
                   <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>A4 &amp; US Letter</li>
-                  <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>AI waits for your OK</li>
+                  <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>AI asks before it changes</li>
                 </ul>
               </div>
 
@@ -588,7 +588,7 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
             <Sphere at={s.pHowA} kind="sc" float="f2" depth={0.08} />
             <div className={s.head} data-reveal>
               <span className={s.kicker}>How it works</span>
-              <h2 id="aurora-how-title">From blank page to download in four moves</h2>
+              <h2 id="aurora-how-title">From blank page to PDF in four steps</h2>
             </div>
             <div className={s.howGrid}>
               <ol className={s.steps}>
@@ -619,7 +619,7 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
             <div className={s.head} data-reveal>
               <span className={s.kicker}>Templates</span>
               <h2 id="aurora-tpl-title">Choose your template</h2>
-              <p>Spin through the designs, preview one up close, then open it in the editor.</p>
+              <p>Look at the designs, see one up close, then open it to edit.</p>
             </div>
 
             {error && <p className={s.error} role="alert">{error}</p>}
@@ -686,7 +686,7 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
               <div className={cx(s.glass, s.empty)} role="status">
                 <LayoutTemplate size={28} aria-hidden="true" />
                 <h3>No templates match these filters</h3>
-                <p>Try another photo, column, or category option.</p>
+                <p>Try a different photo, column, or category.</p>
                 <button
                   type="button"
                   className={s.ghost}
@@ -800,12 +800,12 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
             <div className={s.head} data-reveal>
               <span className={s.kicker}>Features</span>
               <h2 id="aurora-feat-title">Check it before you send it</h2>
-              <p>Match the job description, tighten the wording, and keep every change under your control.</p>
+              <p>Match the job post, make your words short and clear, and stay in control of every change.</p>
             </div>
             <div className={s.feat}>
               <article className={cx(s.glass, s.fcard)} data-reveal data-tilt="5">
                 <h3>ATS score</h3>
-                <p>Paste the job description and see which real keywords your resume already covers.</p>
+                <p>Paste the job post and see which keywords your resume already has.</p>
                 <div className={s.ring} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={ATS_SAMPLE} aria-label="Sample ATS score">
                   <b>{ATS_SAMPLE}</b><small>ATS score</small>
                 </div>
@@ -814,11 +814,11 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
                     <li key={word}><Check size={12} aria-hidden="true" /> {word}</li>
                   ))}
                 </ul>
-                <small className={s.note}>Sample score shown for illustration.</small>
+                <small className={s.note}>This is an example score.</small>
               </article>
               <article className={cx(s.glass, s.fcard)} data-reveal data-tilt="5">
                 <h3>AI improve</h3>
-                <p>Rewrite a line shorter, longer, clearer, or with cleaner grammar. You decide what stays.</p>
+                <p>Make a line shorter, longer, or clearer, or fix its grammar. You choose what to keep.</p>
                 <div className={s.ba}>
                   <p className={s.before}><small>Before</small>{AI_BEFORE}</p>
                   <p className={s.after}><small>After</small>{AI_AFTER}</p>
@@ -830,7 +830,7 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
             </div>
             <dl className={s.stats}>
               <div className={cx(s.glass, s.stat)} data-reveal data-tilt="8"><dt>Templates to start from</dt><dd>{cards.length}</dd></div>
-              <div className={cx(s.glass, s.stat)} data-reveal data-tilt="8"><dt>AI writing actions</dt><dd>4</dd></div>
+              <div className={cx(s.glass, s.stat)} data-reveal data-tilt="8"><dt>AI writing tools</dt><dd>4</dd></div>
               <div className={cx(s.glass, s.stat)} data-reveal data-tilt="8"><dt>Page sizes: A4 &amp; US Letter</dt><dd>2</dd></div>
               <div className={cx(s.glass, s.stat)} data-reveal data-tilt="8"><dt>To create and download a PDF</dt><dd>$0</dd></div>
             </dl>
@@ -871,15 +871,15 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
                 <ul>
                   <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>Unlimited resumes</li>
                   <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>DOCX export</li>
-                  <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>Share links with expiry</li>
-                  <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>PDF tools: bigger files, up to 20 files per task</li>
+                  <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>Share links that expire</li>
+                  <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>PDF tools: bigger files, up to 20 files at once</li>
                 </ul>
                 <Link href="/register" className={cx(s.btn, s.btnLight, s.block)}>
                   Start free today <ArrowRight size={16} aria-hidden="true" />
                 </Link>
               </article>
             </div>
-            <p className={s.pnote}>Create a free account and download a PDF today. Pro billing opens later.</p>
+            <p className={s.pnote}>Make a free account and download a PDF today. Paid plans come later.</p>
           </div>
         </section>
         {rows?.pricing}
@@ -931,7 +931,7 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
             <Sphere at={s.pFinC} kind="sa" float="f3" depth={0.03} />
             <div className={s.finalCopy}>
               <h2 id="aurora-final-title">Your next resume can start now</h2>
-              <p>Free account. No document to import. Pick a template and edit on the page.</p>
+              <p>Free account. Nothing to upload. Pick a template and start typing.</p>
               <div className={s.actions}>
                 <Link href="/register" className={cx(s.btn, s.btnLight)}>
                   Create free account <ArrowRight size={16} aria-hidden="true" />
