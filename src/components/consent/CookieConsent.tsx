@@ -27,6 +27,7 @@ const SILENT_PATHS = [/^\/print(\/|$)/, /^\/template-preview(\/|$)/];
 const COMPACT_PATHS = [/^\/login\/?$/, /^\/register\/?$/, /^\/admin\/login\/?$/, /^\/auth(\/|$)/];
 /** CSS variable the auth pages read to reserve room for the compact bar. */
 const BAR_VAR = "--rb-consent-h";
+const FOOT_VAR = "--rb-consent-bottom";
 
 type GtagWindow = Window & { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void } & Record<string, unknown>;
 
@@ -131,20 +132,39 @@ export function CookieConsent() {
     setModal(true);
   }
 
-  // Compact bar: publish its height so auth pages pad their top and nothing sits under the bar.
+  // Publish the banner size: compact (auth) pads the top; the default bar pads the bottom so the
+  // footer legal links and mobile tool lists stay above it (BUG-1802).
   useEffect(() => {
     const root = document.documentElement;
-    if (!bannerEl || !bannerEl.classList.contains(s.compact)) {
+    const clear = () => {
       root.style.removeProperty(BAR_VAR);
-      return;
-    }
-    const sync = () => root.style.setProperty(BAR_VAR, `${Math.ceil(bannerEl.getBoundingClientRect().height)}px`);
+      root.style.removeProperty(FOOT_VAR);
+      root.removeAttribute("data-consent-banner");
+    };
+    if (!bannerEl) { clear(); return; }
+    const isCompact = bannerEl.classList.contains(s.compact);
+    const sync = () => {
+      const rect = bannerEl.getBoundingClientRect();
+      const height = Math.ceil(rect.height);
+      if (isCompact) {
+        root.style.setProperty(BAR_VAR, `${height}px`);
+        root.style.removeProperty(FOOT_VAR);
+        root.setAttribute("data-consent-banner", "top");
+      } else {
+        const gap = Math.max(0, Math.ceil(window.innerHeight - rect.bottom));
+        root.style.removeProperty(BAR_VAR);
+        root.style.setProperty(FOOT_VAR, `${height + gap}px`);
+        root.setAttribute("data-consent-banner", "bottom");
+      }
+    };
     sync();
     const ro = new ResizeObserver(sync);
     ro.observe(bannerEl);
+    window.addEventListener("resize", sync);
     return () => {
       ro.disconnect();
-      root.style.removeProperty(BAR_VAR);
+      window.removeEventListener("resize", sync);
+      clear();
     };
   }, [bannerEl, compact]);
 

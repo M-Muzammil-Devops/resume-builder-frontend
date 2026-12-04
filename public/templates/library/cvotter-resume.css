@@ -1,5 +1,11 @@
-/* CVotter resume templates - shared stylesheet. Same class names in every template. */
-:root{--cv-accent:#2F80ED;--cv-accent-soft:#EAF2FE;--cv-ink:#1F2933;--cv-muted:#5B6773;--cv-font:"Inter","Helvetica Neue",Arial,sans-serif;}
+/* CVotter resume templates - shared stylesheet. Same class names in every template.
+   BUG-1801: Arimo is a static (non-variable) TrueType/Arial-metric font, so Chrome
+   Print/Save as PDF embeds a real TrueType font instead of Type 3 Inter. */
+@font-face{font-family:"CVotter Resume";src:url("/fonts/Arimo-Regular.ttf") format("truetype");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"CVotter Resume";src:url("/fonts/Arimo-Regular.ttf") format("truetype");font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:"CVotter Resume";src:url("/fonts/Arimo-Bold.ttf") format("truetype");font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:"CVotter Resume";src:url("/fonts/Arimo-Bold.ttf") format("truetype");font-weight:700;font-style:normal;font-display:swap}
+:root{--cv-accent:#2F80ED;--cv-accent-soft:#EAF2FE;--cv-ink:#1F2933;--cv-muted:#5B6773;--cv-font:"CVotter Resume",Arial,Helvetica,sans-serif;}
 @page cv-a4{size:A4;margin:12mm 0}
 @page cv-letter{size:8.5in 11in;margin:0.5in 0}
 *{box-sizing:border-box}
@@ -7,7 +13,7 @@ body{margin:0;background:#eef1f5;font-family:var(--cv-font);color:var(--cv-ink)}
 .cv-page{background:#fff;margin:0 auto;padding:12mm 16mm;font-size:9.6pt;line-height:1.38;color:var(--cv-ink)}
 .cv-a4{width:210mm;min-height:297mm;page:cv-a4}
 .cv-letter{width:8.5in;min-height:11in;page:cv-letter}
-@media print{body{background:#fff}.cv-page{padding:0 16mm;min-height:0;margin:0}}
+@media print{body{background:#fff;font-family:var(--cv-font)}.cv-page{padding:0 16mm;min-height:0;margin:0}}
 [contenteditable]:hover,[contenteditable]:focus{outline:1px dashed var(--cv-accent);outline-offset:2px;background:var(--cv-accent-soft)}
 .cv-header{border-bottom:2px solid var(--cv-accent);padding-bottom:8px;margin-bottom:10px}
 .cv-name{font-size:23pt;font-weight:700;margin:0;letter-spacing:.2px;color:var(--cv-ink)}

@@ -4,14 +4,18 @@ import { LIB_LEVEL_LABEL, libDept, type LibTemplate } from "@/lib/resumeLibrary"
 import s from "./TemplateRow.module.css";
 
 /** Compact, lazy-loaded row of resume template cards. Server-safe (no state, no inline styles). */
-export function TemplateRow({ label, templates, moreHref = "/template-library", moreLabel = "Browse all templates" }: { label: string; templates: LibTemplate[]; moreHref?: string; moreLabel?: string }) {
+export function TemplateRow({ label, templates, moreHref, moreLabel }: { label?: string; templates: LibTemplate[]; moreHref?: string; moreLabel?: string }) {
   return (
-    <div className={s.row} aria-label={label}>
+    <div className={s.row} aria-label={label || "Resume templates"}>
       <div className={s.wrap}>
-        <div className={s.head}>
-          <span>{label}</span>
-          <Link href={moreHref}>{moreLabel} <ArrowRight size={14} aria-hidden="true" /></Link>
-        </div>
+        {(label || (moreHref && moreLabel)) && (
+          <div className={s.head}>
+            {label ? <span>{label}</span> : <span />}
+            {moreHref && moreLabel ? (
+              <Link href={moreHref}>{moreLabel} <ArrowRight size={14} aria-hidden="true" /></Link>
+            ) : null}
+          </div>
+        )}
         <ul className={s.list}>
           {templates.map((t) => (
             <li key={t.href}>
@@ -20,7 +24,7 @@ export function TemplateRow({ label, templates, moreHref = "/template-library", 
                 <img src={t.thumb} alt="" width={340} height={481} loading="lazy" decoding="async" />
                 <span className={s.meta}>
                   <b>{t.title}</b>
-                  <small>{LIB_LEVEL_LABEL[t.level]} · {libDept(t.dept)?.name}</small>
+                  <small>{LIB_LEVEL_LABEL[t.level] ?? t.level} · {libDept(t.dept)?.name}</small>
                 </span>
               </a>
             </li>

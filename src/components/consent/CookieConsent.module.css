@@ -360,3 +360,12 @@
   .dialog { padding: 18px; }
   .dialogActions > button { flex: 1 1 100%; }
 }
+
+/* BUG-1802: when the bottom cookie banner is visible, keep page content (footer bar, mobile
+   tool lists) scrollable above it. Auth pages keep using --rb-consent-h on the compact top bar. */
+:global(html[data-consent-banner="bottom"]) {
+  scroll-padding-bottom: var(--rb-consent-bottom, 0px);
+}
+:global(html[data-consent-banner="bottom"] body) {
+  padding-bottom: var(--rb-consent-bottom, 0px);
+}
