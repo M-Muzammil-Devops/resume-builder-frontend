@@ -43,6 +43,7 @@
 .pillOn { color: #06231f; background: linear-gradient(180deg, #9ad5cd, #4a8f86); border-color: transparent; }
 
 .editor {
+  scroll-margin-top: 76px;
   scroll-margin-bottom: calc(var(--rb-consent-bottom, 0px) + 16px);
   min-width: 0; border-radius: 24px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.12);
   background: linear-gradient(180deg, #161c44, #0d1230); color: #eef2ff; box-shadow: 0 24px 50px rgba(8, 12, 40, 0.38);
@@ -78,7 +79,7 @@
 .gl { margin: 0; padding: 0; list-style: none; }
 .gh { display: block; padding: 10px 12px 4px; font-size: 0.64rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: #6eb5ab; }
 .suggest { max-height: min(420px, calc(100dvh - var(--rb-consent-bottom, 0px) - 160px)); overflow-y: auto; }
-.levels { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.levels { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
 .lvLabel { font-size: 0.64rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6f7a9c; }
 .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.1); }
 .segBtn { height: 30px; padding: 0 16px; border-radius: 999px; font-weight: 700; font-size: 0.8rem; color: #b6c0e2; cursor: pointer; transition: background 0.2s, color 0.2s; }
@@ -86,7 +87,9 @@
 .segBtn:disabled { opacity: 0.35; cursor: not-allowed; }
 .segOn, .segOn:hover:not(:disabled) { background: linear-gradient(180deg, #9ad5cd, #4a8f86); color: #06231f; }
 .fixed { padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 0.8rem; color: #b7efe6; background: rgba(74, 143, 134, 0.2); }
-.pager { margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 12px; }
+.pager { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.pager .pg { width: 30px; height: 30px; font-size: 1.05rem; }
+.pager .pcount { min-width: 6.6em; }
 .pg { width: 34px; height: 34px; border-radius: 50%; font-size: 1.2rem; line-height: 1; color: #e8edff; cursor: pointer; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); }
 .pg:hover:not(:disabled) { background: rgba(255, 255, 255, 0.16); }
 .pg:disabled { opacity: 0.35; cursor: not-allowed; }

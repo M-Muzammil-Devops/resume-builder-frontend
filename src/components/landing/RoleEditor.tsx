@@ -63,6 +63,19 @@ const DEFAULT_POS = popularPos("Full Stack Developer") ?? POSITIONS[0];
 const DEPT_GROUPS = DEPT_NAMES.map((name) => ({ name, items: POSITIONS.filter((p) => p.group === name) }));
 
 
+/** BUG-1813: scroll the preview card so its top part is visible above the bottom cookie banner. */
+function revealEditor(el: HTMLElement | null) {
+  if (!el || typeof window === "undefined") return;
+  const banner = document.querySelector("[aria-label='Cookie consent']");
+  const br = banner?.getBoundingClientRect();
+  const floor = br && br.height > 0 && br.top < window.innerHeight ? br.top : window.innerHeight;
+  const r = el.getBoundingClientRect();
+  // Already readable: the card top and at least 260px of it sit above the banner.
+  if (r.top >= 60 && r.top + Math.min(r.height, 260) <= floor) return;
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  el.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+}
+
 /* ---------- search ---------- */
 const LEVEL_WORDS: Record<string, Lvl> = { junior: "junior", jr: "junior", entry: "junior", fresher: "junior", intern: "junior", mid: "mid", middle: "mid", intermediate: "mid", senior: "senior", sr: "senior" };
 const ABBR: Record<string, string[]> = {
@@ -176,6 +189,7 @@ export default function RoleEditor() {
   const listId = `${uid}-list`;
   const reduced = useReduced();
   const boxRef = useRef<HTMLDivElement>(null);
+  const editorRef = useRef<HTMLElement>(null);
   const [pos, setPos] = useState<Pos>(DEFAULT_POS);
   const [want, setWant] = useState<Lvl>(DEFAULT_POS.lv ?? "junior");
   const [query, setQuery] = useState<string | null>(null); // null = show the selected role
@@ -308,6 +322,8 @@ export default function RoleEditor() {
     setQuery(null);
     setOpen(false);
     setHi(0);
+    // BUG-1813: bring the preview card into view above the cookie banner after a pick.
+    requestAnimationFrame(() => requestAnimationFrame(() => revealEditor(editorRef.current)));
   }, []);
 
   const openGroup = useCallback((name: string) => {
@@ -507,7 +523,7 @@ export default function RoleEditor() {
             </div>
           </div>
 
-          <aside className={s.editor} aria-label={`Live preview of the ${pos.title} resume`}>
+          <aside ref={editorRef} className={s.editor} aria-label={`Live preview of the ${pos.title} resume`}>
             <div className={s.top}>
               <div className={s.dots} aria-hidden="true"><i /><i /><i /></div>
               <div className={s.etitle} aria-live="polite"><em>{pos.title}</em> · {levelText}</div>
@@ -531,6 +547,11 @@ export default function RoleEditor() {
               ) : (
                 <span className={s.fixed}>{levelText}</span>
               )}
+              <div className={s.pager}>
+                <button type="button" className={s.pg} aria-label="Previous page" disabled={page <= 0} onClick={() => { setPage((p) => Math.max(0, p - 1)); setManual(true); }}>‹</button>
+                <span className={s.pcount} aria-live="polite">Page {page + 1} of {pages}</span>
+                <button type="button" className={s.pg} aria-label="Next page" disabled={page >= pages - 1} onClick={() => { setPage((p) => Math.min(pages - 1, p + 1)); setManual(true); }}>›</button>
+              </div>
             </div>
 
             <div className={s.body}>
@@ -562,11 +583,6 @@ export default function RoleEditor() {
                   <i className={`${s.mask} ${s.maskTop}`} aria-hidden="true" />
                   <i className={`${s.mask} ${s.maskBot}`} aria-hidden="true" />
                   {ring && <i className={s.ring} style={ring} aria-hidden="true"><b>{sec?.[0]}</b></i>}
-                </div>
-                <div className={s.pager}>
-                  <button type="button" className={s.pg} aria-label="Previous page" disabled={page <= 0} onClick={() => { setPage((p) => Math.max(0, p - 1)); setManual(true); }}>‹</button>
-                  <span className={s.pcount} aria-live="polite">Page {page + 1} of {pages}</span>
-                  <button type="button" className={s.pg} aria-label="Next page" disabled={page >= pages - 1} onClick={() => { setPage((p) => Math.min(pages - 1, p + 1)); setManual(true); }}>›</button>
                 </div>
                 {tpl && !pos.exact && <p className={s.note}>Closest template: {tpl.title}</p>}
               </div>
