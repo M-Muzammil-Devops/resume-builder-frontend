@@ -181,7 +181,7 @@ export default function RoleEditor() {
   const [query, setQuery] = useState<string | null>(null); // null = show the selected role
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
-  const [openDept, setOpenDept] = useState<string | null>(DEFAULT_POS.group);
+  const [openDept, setOpenDept] = useState<string | null>(null);
   const [info, setInfo] = useState<Record<string, SecInfo> | null>(null);
   const [secIdx, setSecIdx] = useState(1);
   const [page, setPage] = useState(0);
@@ -267,15 +267,19 @@ export default function RoleEditor() {
       const el = boxRef.current;
       if (!el) return;
       const bottom = el.getBoundingClientRect().bottom;
-      const foot = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--rb-consent-bottom")) || 0;
-      const room = Math.floor(window.innerHeight - bottom - foot - 10);
+      const banner = document.querySelector("[aria-label='Cookie consent']");
+      const br = banner?.getBoundingClientRect();
+      const bannerTop = br && br.height > 0 && br.top < window.innerHeight ? br.top : window.innerHeight;
+      const room = Math.floor(bannerTop - bottom - 16);
       setSuggestH(Math.max(140, Math.min(520, room)));
     };
     measure();
+    const later = window.setTimeout(measure, 200);
     document.addEventListener("mousedown", away);
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, true);
     return () => {
+      window.clearTimeout(later);
       document.removeEventListener("mousedown", away);
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
@@ -284,7 +288,6 @@ export default function RoleEditor() {
 
   const choose = useCallback((p: Pos, typed?: Lvl, forced?: Lvl) => {
     setPos(p);
-    setOpenDept(p.group);
     const lv = typed ?? forced ?? p.lv;
     if (lv) setWant(lv);
     setManual(false);
