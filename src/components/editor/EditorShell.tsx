@@ -413,7 +413,20 @@ export function EditorShell({ documentId }: Props) {
             onBlur={() => useEditorStore.getState().blurTitle()}
             className="min-w-[140px] max-w-[280px] rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-[var(--rb-ink)] outline-none hover:border-[#cfd4db] focus:border-[var(--rb-teal)]"
         />
-        <span className="editor-title-count text-[10px] text-slate-400">{resumeDoc.title.length}/100</span>
+        <span
+          className="group relative inline-flex cursor-help items-center text-[10px] font-medium text-slate-400"
+          title="Length of the resume title, up to 100 characters. This is not an ATS or format score."
+          aria-label={`Title length ${resumeDoc.title.length} of 100 characters`}
+          tabIndex={0}
+        >
+          Title {resumeDoc.title.length}/100
+          <span
+            role="tooltip"
+            className="pointer-events-none invisible absolute left-0 top-full z-50 mt-1 w-56 rounded-md bg-slate-800 px-2 py-1.5 text-left text-[11px] font-medium leading-snug text-white opacity-0 shadow-lg group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
+          >
+            Length of the resume title, up to 100 characters. This is not an ATS or format score.
+          </span>
+        </span>
         <div className="ml-auto flex items-center gap-2 text-xs text-slate-500">
           <button
             type="button"

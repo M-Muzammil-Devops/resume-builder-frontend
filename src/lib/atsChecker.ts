@@ -49,7 +49,8 @@ export function buildAtsReport(r: AdvancedAts, src: { jd?: string; resumeText?: 
   const cleaned = refineAtsReport(r, src.jd, src.resumeText ?? r.plainTextPreview);
   const layer = (id: string) => cleaned.layers.find((l) => l.id === id);
   const parse = layer("parseability");
-  const checks = (parse?.checks ?? []).map((c) => ({ id: c.id, label: c.label, detail: c.detail, status: statusOf(c) }));
+  const pretty = (s: string) => prettyKeywordsInText(s, src.jd);
+  const checks = (parse?.checks ?? []).map((c) => ({ id: c.id, label: pretty(c.label), detail: pretty(c.detail), status: statusOf(c) }));
   const found = new Set(cleaned.stats.sections.map((s) => s.toLowerCase()));
   const sectionChecks: ReportCheck[] = [
     ...EXPECTED.map(([name, re]) => {
@@ -191,24 +192,51 @@ export function filterKeywordsToJd(terms: string[], jd: string | undefined): str
   return out;
 }
 
-/** Drop a trailing "Skilled in …" clause (and any listed skill) that is not in the resume or the JD. */
-export function sanitizeSuggestedFix(text: string | undefined, allowedText: string): string | undefined {
+function listPhrase(items: string[]): string {
+  if (items.length === 1) return items[0];
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/** Rewrite known acronyms (Api → API, sql → SQL, ci/cd → CI/CD) anywhere in a sentence. */
+export function prettyKeywordsInText(text: string, jd?: string): string {
   if (!text) return text;
+  const keys = Object.keys(DISPLAY).sort((a, b) => b.length - a.length);
+  let out = text;
+  for (const key of keys) {
+    const label = prettyKeyword(key, jd);
+    const re = new RegExp(`(^|[^A-Za-z0-9+])(${escapeRe(key)})(?![A-Za-z0-9+])`, "gi");
+    out = out.replace(re, (m, pre: string) => pre + label);
+  }
+  return out;
+}
+
+/**
+ * "Skilled in …" may only list skills already in the resume.
+ * Skills that appear only in the job description are listed separately.
+ */
+export function sanitizeSuggestedFix(text: string | undefined, resumeText: string, jdText?: string): string | undefined {
+  if (!text) return text;
+  const jd = jdText?.trim() || undefined;
   const cleaned = text.replace(/\s*Skilled in ([^.]+)\./gi, (_m, list: string) => {
     const parts = list.split(/\s*,\s*|\s+and\s+/i).map((s) => s.trim()).filter(Boolean);
-    const keep = parts.filter((p) => keywordInText(p, allowedText));
-    if (!keep.length) return "";
-    const phrase = keep.length === 1 ? keep[0] : `${keep.slice(0, -1).join(", ")} and ${keep[keep.length - 1]}`;
-    return ` Skilled in ${phrase}.`;
+    const inResume = parts.filter((p) => keywordInText(p, resumeText)).map((p) => prettyKeyword(p, resumeText));
+    const jdOnly = parts
+      .filter((p) => !keywordInText(p, resumeText) && jd && keywordInText(p, jd))
+      .map((p) => prettyKeyword(p, jd));
+    let out = "";
+    if (inResume.length) out += ` Skilled in ${listPhrase(inResume)}.`;
+    if (jdOnly.length) out += ` Add if you genuinely have them: ${listPhrase(jdOnly)}.`;
+    return out;
   });
-  return cleaned.replace(/\s{2,}/g, " ").replace(/\s+\./g, ".").trim();
+  return prettyKeywordsInText(cleaned.replace(/\s{2,}/g, " ").replace(/\s+\./g, ".").trim(), jd);
 }
 
 /** Pretty-print acronyms, drop found/missing chips that are not in the JD, and clean summary suggestions. */
 export function refineAtsReport(r: AdvancedAts, jd?: string, resumeText?: string): AdvancedAts {
   const jdText = jd?.trim() || undefined;
-  const allowed = `${resumeText ?? r.plainTextPreview}\n${jdText ?? ""}`;
+  const resume = resumeText ?? r.plainTextPreview;
   const relabel = (list: string[]) => filterKeywordsToJd(list, jdText);
+  const pretty = (s: string | undefined) => (s ? prettyKeywordsInText(s, jdText) : s);
   return {
     ...r,
     keywords: {
@@ -221,7 +249,12 @@ export function refineAtsReport(r: AdvancedAts, jd?: string, resumeText?: string
         .filter((m) => !jdText || keywordInText(m.keyword, jdText))
         .map((m) => ({ ...m, keyword: prettyKeyword(m.keyword, jdText) })),
     },
-    issues: r.issues.map((i) => ({ ...i, suggestedFix: sanitizeSuggestedFix(i.suggestedFix, allowed) })),
+    issues: r.issues.map((i) => ({
+      ...i,
+      title: pretty(i.title) ?? i.title,
+      detail: pretty(i.detail) ?? i.detail,
+      suggestedFix: sanitizeSuggestedFix(i.suggestedFix, resume, jdText),
+    })),
   };
 }
 

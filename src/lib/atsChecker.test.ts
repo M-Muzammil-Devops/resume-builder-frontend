@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ATS_DAILY_LIMIT, buildAtsReport, checksLeft, dayKey, prettyKeyword, recordCheck, sanitizeSuggestedFix, scoreAgainstLabel, scoreTone, userLabel } from "./atsChecker";
+import { ATS_DAILY_LIMIT, buildAtsReport, checksLeft, dayKey, prettyKeyword, prettyKeywordsInText, recordCheck, sanitizeSuggestedFix, scoreAgainstLabel, scoreTone, userLabel } from "./atsChecker";
 import { docxXmlToText, invalidUploadMessage, sniffKind } from "./atsUpload";
 import { normalizeLines, textToResumeContent } from "./atsParseText";
 import type { AdvancedAts } from "./atsAdvanced";
@@ -187,19 +187,58 @@ test("buildAtsReport drops found keywords that are not in the JD and pretty-prin
   assert.ok(!r.found.includes("Quality Assurance"));
 });
 
-test("sanitizeSuggestedFix only keeps skills that appear in the resume or the JD", () => {
+test("prettyKeywordsInText rewrites acronyms in sentences and fix titles", () => {
+  assert.equal(prettyKeywordsInText("Add Api to your Skills section."), "Add API to your Skills section.");
+  assert.equal(prettyKeywordsInText("Mention sql and ci/cd in the summary."), "Mention SQL and CI/CD in the summary.");
+});
+
+test("sanitizeSuggestedFix uses resume skills only and lists JD-only skills separately", () => {
   const jd = "QA Engineer. Playwright, Selenium, CI/CD, SQL, Jira, API testing";
-  const resume = "Jane QA. Skills: SQL, Jira.";
+  const resume = "Jane QA. Skills: SQL, Jira, CI/CD.";
   const out = sanitizeSuggestedFix(
     "QA engineer with five years of experience. Skilled in CI/CD, Playwright and Kubernetes.",
-    `${resume}\n${jd}`,
+    resume,
+    jd,
   );
-  assert.equal(out, "QA engineer with five years of experience. Skilled in CI/CD and Playwright.");
+  assert.equal(
+    out,
+    "QA engineer with five years of experience. Skilled in CI/CD. Add if you genuinely have them: Playwright.",
+  );
   const none = sanitizeSuggestedFix(
     "A short summary. Skilled in Kubernetes and Terraform.",
-    `${resume}\n${jd}`,
+    resume,
+    jd,
   );
   assert.equal(none, "A short summary.");
+  const api = sanitizeSuggestedFix(
+    "Tighten the summary. Skilled in Api and SQL.",
+    "Skills: SQL.",
+    "API testing, SQL",
+  );
+  assert.equal(api, "Tighten the summary. Skilled in SQL. Add if you genuinely have them: API.");
+});
+
+test("buildAtsReport pretty-prints Api in fix titles and suggestions", () => {
+  const r = buildAtsReport(
+    fake({
+      issues: [
+        {
+          id: "kw-api",
+          layer: "keywords",
+          severity: "high",
+          section: "summary",
+          title: "Add Api to your summary",
+          detail: "The job asks for Api testing.",
+          fixable: true,
+          suggestedFix: "QA tester. Skilled in Api and SQL.",
+        },
+      ],
+    }),
+    { jd: "API testing, SQL, Jira", resumeText: "Skills: SQL, Jira." },
+  );
+  assert.equal(r.fixes[0].title, "Add API to your summary");
+  assert.equal(r.fixes[0].detail, "The job asks for API testing.");
+  assert.equal(r.fixes[0].suggestedFix, "QA tester. Skilled in SQL. Add if you genuinely have them: API.");
 });
 
 test("a renamed text file with a .pdf name is not a valid PDF", () => {
