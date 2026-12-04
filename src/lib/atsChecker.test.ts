@@ -250,3 +250,13 @@ test("a renamed text file with a .pdf name is not a valid PDF", () => {
   assert.equal(invalidUploadMessage(pdf, "cv.txt"), "Upload a PDF or DOCX file (.pdf or .docx).");
 });
 
+
+test("BUG-1811: the Add-if-you-have-them line includes JD-only skills from the missing chips (API)", () => {
+  const out = sanitizeSuggestedFix(
+    "Tighten the summary. Skilled in CI/CD, Playwright and Selenium.",
+    "Skills: SQL, Jira, CI/CD.",
+    "Playwright, Selenium, CI/CD, SQL, Jira, API testing",
+    ["API", "Playwright"],
+  );
+  assert.equal(out, "Tighten the summary. Skilled in CI/CD. Add if you genuinely have them: Playwright, Selenium and API.");
+});

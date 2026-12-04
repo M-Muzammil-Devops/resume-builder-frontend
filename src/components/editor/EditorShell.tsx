@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Download,
   Eye,
-  LayoutTemplate,
   Link2,
   ListOrdered,
   Minus,
@@ -415,7 +414,6 @@ export function EditorShell({ documentId }: Props) {
         />
         <span
           className="group relative inline-flex cursor-help items-center text-[10px] font-medium text-slate-400"
-          title="Length of the resume title, up to 100 characters. This is not an ATS or format score."
           aria-label={`Title length ${resumeDoc.title.length} of 100 characters`}
           tabIndex={0}
         >
@@ -564,19 +562,6 @@ export function EditorShell({ documentId }: Props) {
               >
                 <ListOrdered size={14} />
                 Rearrange
-              </button>
-              <button
-                type="button"
-                onClick={() => setActivePanel(activePanel === "templates" ? null : "templates")}
-                className={clsx(
-                  "editor-tool-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
-                  activePanel === "templates"
-                    ? "bg-[#dce8e6] text-[var(--rb-teal-dark)] ring-1 ring-[#a8c9c4]"
-                    : "text-slate-600 hover:bg-white"
-                )}
-              >
-                <LayoutTemplate size={14} />
-                Templates
               </button>
               <button
                 type="button"

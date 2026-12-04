@@ -214,7 +214,7 @@ export function prettyKeywordsInText(text: string, jd?: string): string {
  * "Skilled in …" may only list skills already in the resume.
  * Skills that appear only in the job description are listed separately.
  */
-export function sanitizeSuggestedFix(text: string | undefined, resumeText: string, jdText?: string): string | undefined {
+export function sanitizeSuggestedFix(text: string | undefined, resumeText: string, jdText?: string, jdMissing: string[] = []): string | undefined {
   if (!text) return text;
   const jd = jdText?.trim() || undefined;
   const cleaned = text.replace(/\s*Skilled in ([^.]+)\./gi, (_m, list: string) => {
@@ -223,6 +223,11 @@ export function sanitizeSuggestedFix(text: string | undefined, resumeText: strin
     const jdOnly = parts
       .filter((p) => !keywordInText(p, resumeText) && jd && keywordInText(p, jd))
       .map((p) => prettyKeyword(p, jd));
+    // Same JD-only skills the missing-keyword chips show (BUG-1811), e.g. API.
+    for (const k of jdMissing) {
+      if (jdOnly.length >= 6) break;
+      if (jd && !keywordInText(k, resumeText) && keywordInText(k, jd) && !jdOnly.some((x) => x.toLowerCase() === k.toLowerCase())) jdOnly.push(prettyKeyword(k, jd));
+    }
     let out = "";
     if (inResume.length) out += ` Skilled in ${listPhrase(inResume)}.`;
     if (jdOnly.length) out += ` Add if you genuinely have them: ${listPhrase(jdOnly)}.`;
@@ -253,7 +258,7 @@ export function refineAtsReport(r: AdvancedAts, jd?: string, resumeText?: string
       ...i,
       title: pretty(i.title) ?? i.title,
       detail: pretty(i.detail) ?? i.detail,
-      suggestedFix: sanitizeSuggestedFix(i.suggestedFix, resume, jdText),
+      suggestedFix: sanitizeSuggestedFix(i.suggestedFix, resume, jdText, relabel(r.keywords.missing)),
     })),
   };
 }
