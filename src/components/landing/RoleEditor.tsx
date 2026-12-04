@@ -221,19 +221,30 @@ export default function RoleEditor() {
       if (!on) {
         el.style.maxHeight = "";
         el.style.height = "";
+        el.style.width = "";
+        el.style.maxWidth = "";
+        el.style.removeProperty("--rb-paper-max");
         setBannerCapped(false);
         return;
       }
       const top = el.getBoundingClientRect().top;
       const cap = Math.floor(br.top - top - GAP);
-      if (cap >= 220) {
-        // height (not only max-height) so flex children get a definite box and the paper can scale.
+      if (cap >= 160) {
+        // Definite height so flex children can scale the page into the space above the banner.
         el.style.maxHeight = `${cap}px`;
         el.style.height = `${cap}px`;
+        el.style.width = "100%";
+        el.style.maxWidth = "100%";
+        const canvas = el.querySelector("[data-preview-canvas]");
+        const avail = canvas ? Math.floor(br.top - canvas.getBoundingClientRect().top - GAP) : cap - 160;
+        el.style.setProperty("--rb-paper-max", `${Math.max(80, avail)}px`);
         setBannerCapped(true);
       } else {
         el.style.maxHeight = "";
         el.style.height = "";
+        el.style.width = "";
+        el.style.maxWidth = "";
+        el.style.removeProperty("--rb-paper-max");
         setBannerCapped(false);
       }
     };
@@ -251,6 +262,9 @@ export default function RoleEditor() {
       cancelAnimationFrame(raf);
       el.style.maxHeight = "";
       el.style.height = "";
+      el.style.width = "";
+      el.style.maxWidth = "";
+      el.style.removeProperty("--rb-paper-max");
     };
   }, []);
   const [pos, setPos] = useState<Pos>(DEFAULT_POS);
@@ -706,7 +720,7 @@ export default function RoleEditor() {
                   </button>
                 ))}
               </nav>
-              <div className={s.canvas}>
+              <div className={s.canvas} data-preview-canvas>
                 <div
                   ref={paperRef}
                   className={`${s.paper} ${lens ? s.paperZoom : ""}`}

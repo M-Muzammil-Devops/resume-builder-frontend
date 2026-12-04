@@ -156,8 +156,9 @@
 .rail .railOn { border-color: rgba(110, 181, 171, 0.5); }
 .canvas { padding: 14px; min-height: 0; overflow: hidden; container-type: size; }
 .paper { cursor: zoom-in; outline: none; }
+.editorCapped { width: 100%; max-width: 100%; }
 .editorCapped .canvas { display: flex; flex-direction: column; align-items: center; }
-.editorCapped .paper { width: min(100%, calc(100cqh * 794 / 1123)); margin-inline: auto; }
+.editorCapped .paper { width: min(100%, calc(var(--rb-paper-max, 40vh) * 794 / 1123)); max-height: var(--rb-paper-max, 40vh); margin-inline: auto; }
 .paper:focus-visible { box-shadow: 0 0 0 3px #9ad5cd, 0 16px 36px rgba(0, 0, 0, 0.4); }
 .zoomLayer { position: absolute; inset: 0; transition: transform 0.18s ease-out; will-change: transform; }
 .paperZoom .zoomLayer { transition: transform 0.05s linear; }
