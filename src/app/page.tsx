@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { LandingAurora } from "@/components/landing/aurora/LandingAurora";
 import { publicSiteUrl } from "@/lib/siteUrl";
 import { SiteFooter } from "@/components/site/SiteFooter";
+import { RoleEditorLazy } from "@/components/landing/RoleEditorLazy";
 
 export async function generateMetadata(): Promise<Metadata> {
   const site = await publicSiteUrl();
@@ -43,6 +44,7 @@ export default function HomePage() {
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />
       <LandingAurora
+        rows={{ templates: <RoleEditorLazy /> }}
         footer={<SiteFooter />}
       />
     </>

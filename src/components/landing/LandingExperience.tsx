@@ -40,7 +40,6 @@ import { createResumeFromLandingTemplate } from "@/lib/continueAfterAuth";
 import { apiFetch, getToken } from "@/lib/api";
 import type { LayoutKey } from "@/shared";
 import { ParticleField } from "./ParticleField";
-import { RoleEditorLazy } from "./RoleEditorLazy";
 import { landingBody, landingDisplay } from "./fonts";
 import "./landing.css";
 
@@ -999,9 +998,6 @@ export function LandingExperience() {
             )}
           </div>
         </section>
-
-        {/* 3b. Role picker with live mini-editor */}
-        <RoleEditorLazy />
 
         {/* 4. Features */}
         <section id="features" className="rbx-section" aria-labelledby="rbx-feat-title">

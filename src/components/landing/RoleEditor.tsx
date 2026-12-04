@@ -82,7 +82,7 @@ export default function RoleEditor() {
 
   useEffect(() => {
     let off = false;
-    fetch(`${PREVIEW_BASE}/sections.json?v=20261204`)
+    fetch(`${PREVIEW_BASE}/sections.json`)
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => { if (!off && j) setSections(j as Record<string, Sec[]>); })
       .catch(() => {});
@@ -134,15 +134,15 @@ export default function RoleEditor() {
   const activeId = open && results[hi] ? `${uid}-opt-${hi}` : undefined;
 
   return (
-    <section id="find-your-role" className={`rbx-section ${s.sec}`} aria-labelledby={`${uid}-h`}>
-      <div className="rbx-container">
+    <section id="find-your-role" className={s.sec} aria-labelledby={`${uid}-h`}>
+      <div className={s.wrap}>
         <div className={s.split}>
           <div className={s.left}>
-            <p className="rbx-kicker">Templates</p>
-            <h2 id={`${uid}-h`} className={`rbx-h2 ${s.h}`}>
-              Type your role. <span className="rbx-gradient-text">Watch</span> the resume change.
+            <p className={s.kicker}>Templates</p>
+            <h2 id={`${uid}-h`} className={s.h}>
+              Type your role. <span className={s.grad}>Watch</span> the resume change.
             </h2>
-            <p className="rbx-lead">The preview is a live mini-editor. Pick a role and the template fills in, then open it and make it yours.</p>
+            <p className={s.lead}>The preview is a live mini-editor. Pick a role and the template fills in, then open it and make it yours.</p>
 
             <div className={s.prompt}>
               <label className={s.im} htmlFor={`${uid}-in`}>I’m a</label>

@@ -1,9 +1,14 @@
-.sec { padding-top: clamp(56px, 8vw, 96px); padding-bottom: clamp(56px, 8vw, 104px); }
+.sec { position: relative; padding: clamp(56px, 8vw, 96px) 0 clamp(64px, 8vw, 110px); scroll-margin-top: 70px; color: var(--ink, #eef2ff); }
+.wrap { position: relative; max-width: 1200px; margin: 0 auto; padding: 0 28px; }
+.kicker { margin: 0; display: inline-flex; align-items: center; gap: 8px; font-family: var(--head); font-weight: 700; font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: #6eb5ab; }
+.kicker::before { content: ""; width: 18px; height: 1px; background: linear-gradient(90deg, transparent, #6eb5ab); }
+.grad { background: linear-gradient(100deg, #b8efe6 0%, #4a8f86 38%, #7c5cff 78%, #22d3ee 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lead { margin: 16px 0 0; max-width: 34rem; color: var(--mut, #a9b4d8); font-size: 1.05rem; line-height: 1.6; font-weight: 600; }
 .split { display: grid; grid-template-columns: 0.92fr 1.08fr; gap: clamp(28px, 4vw, 56px); align-items: start; }
 .left { min-width: 0; }
-.h { max-width: 14ch; font-size: clamp(2rem, 3.6vw, 3rem); }
+.h { margin: 12px 0 0; max-width: 14ch; font-family: var(--head); font-weight: 700; font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1.1; letter-spacing: -0.03em; }
 .prompt { margin-top: 30px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.im { font-family: var(--rbx-font-display), "Sora", sans-serif; font-size: 1.35rem; font-weight: 600; letter-spacing: -0.02em; color: #a3aecb; }
+.im { font-family: var(--head); font-size: 1.35rem; font-weight: 600; letter-spacing: -0.02em; color: #a3aecb; }
 .box { position: relative; flex: 1 1 260px; min-width: 0; }
 .line {
   display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 16px;
@@ -13,7 +18,7 @@
 .line:focus-within, .lineOn { border-color: rgba(110, 181, 171, 0.65); box-shadow: 0 0 0 4px rgba(74, 143, 134, 0.18), 0 12px 28px rgba(0, 0, 0, 0.25); }
 .input {
   flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: #fff;
-  font-family: var(--rbx-font-display), "Sora", sans-serif; font-size: 1.1rem; font-weight: 700; letter-spacing: -0.02em;
+  font-family: var(--head); font-size: 1.1rem; font-weight: 700; letter-spacing: -0.02em;
 }
 .input::placeholder { color: #6f7a9c; font-weight: 600; }
 .suggest {
@@ -68,6 +73,7 @@
   .h { max-width: none; }
 }
 @media (max-width: 700px) {
+  .wrap { padding: 0 18px; }
   .im { font-size: 1.15rem; }
   .line { height: 48px; }
   .input { font-size: 1rem; }
