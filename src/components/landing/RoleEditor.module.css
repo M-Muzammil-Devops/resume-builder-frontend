@@ -130,6 +130,8 @@
   .levels { padding: 10px 12px; }
   .seg { flex: 1; }
   .segBtn { flex: 1; padding: 0 8px; }
+  .popRow { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .popRow::-webkit-scrollbar { display: none; }
 }
 
 :global(html[data-theme="light"]) .sec { --t-field: rgba(255, 255, 255, 0.85); --t-field2: #fff; --t-bd: rgba(30, 41, 99, 0.18); --t-dim: #5b6690; }

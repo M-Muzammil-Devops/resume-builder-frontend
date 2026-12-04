@@ -266,7 +266,8 @@ export default function RoleEditor() {
     const measure = () => {
       const el = boxRef.current;
       if (!el) return;
-      const bottom = el.getBoundingClientRect().bottom;
+      const anchor = el.querySelector("input") || el;
+      const bottom = anchor.getBoundingClientRect().bottom;
       const banner = document.querySelector("[aria-label='Cookie consent']");
       const br = banner?.getBoundingClientRect();
       const bannerTop = br && br.height > 0 && br.top < window.innerHeight ? br.top : window.innerHeight;
