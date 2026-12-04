@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { ResumeCanvas } from "@/components/resume/ResumeCanvas";
 import { useEditorStore } from "@/store/editorStore";
 import { setProvenanceMode } from "@/lib/placeholders";
-import { buildRoleDocument } from "@/lib/roleTemplates";
+import { buildRoleDocument, roleSectionLabels } from "@/lib/roleTemplates";
 import type { ResumeDocument } from "@/shared";
 
 /** One section box in template pixels (794 px wide sheets): [label, top, height, left, width]. */
@@ -61,6 +61,7 @@ export default function RolePaper({ roleKey, onInfo }: { roleKey: string; onInfo
   useEffect(() => {
     if (!ready) return;
     let off = false;
+    const labels = roleSectionLabels(roleKey);
     const report = () => {
       const host = hostRef.current?.querySelector<HTMLElement>(".resume-sheet-host");
       if (off || !host || !infoRef.current) return;
@@ -76,7 +77,7 @@ export default function RolePaper({ roleKey, onInfo }: { roleKey: string; onInfo
           const id = el.dataset.rbSid || el.dataset.sectionId || "";
           const isHeader = id === "header" || el.dataset.rbType === "header";
           const h = el.querySelector("h2, h3");
-          const label = isHeader ? "Header" : (h?.textContent || id).trim();
+          const label = isHeader ? "Header" : (labels[id] || h?.textContent || id).trim();
           return { id, sec: [label, Math.round((r.top - box.top) * scale), Math.round(r.height * scale), Math.round((r.left - box.left) * scale), Math.round(r.width * scale)] as PaperSec };
         })
         // Reading order for the sections rail (two-column juniors list the main column first).

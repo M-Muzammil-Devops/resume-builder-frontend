@@ -171,3 +171,16 @@ export function buildRoleDocument(key: string): RoleResume | null {
     level: hit.level,
   };
 }
+
+/** BUG-1819: one label per section id (the preset's section titles, then the section's own title), for every width. */
+export function roleSectionLabels(key: string): Record<string, string> {
+  const hit = BY_KEY.get(key);
+  if (!hit) return {};
+  const preset = LANDING_PRESETS[presetIdFor(hit.level)];
+  const out: Record<string, string> = { header: "Header" };
+  for (const sec of sectionsOf(hit.doc)) {
+    const t = preset.sectionTitles?.[sec.id] || (sec as { title?: string }).title;
+    if (t) out[sec.id] = t;
+  }
+  return out;
+}

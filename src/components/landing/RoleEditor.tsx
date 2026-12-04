@@ -219,72 +219,6 @@ export default function RoleEditor() {
   const reduced = useReduced();
   const boxRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLElement>(null);
-  const [bannerCapped, setBannerCapped] = useState(false);
-
-  // BUG-1813 / BUG-1817: cap the preview card so it stays fully between the sticky nav and the cookie banner.
-  useEffect(() => {
-    const el = editorRef.current;
-    if (!el) return;
-    const GAP = 8;
-    const clear = () => {
-      el.style.maxHeight = "";
-      el.style.height = "";
-      el.style.width = "";
-      el.style.maxWidth = "";
-      el.style.removeProperty("--rb-paper-max");
-      setBannerCapped(false);
-    };
-    const apply = () => {
-      const floor = bannerFloor() - GAP;
-      const ceiling = navCeiling() + GAP;
-      const bannerOn = floor + GAP < window.innerHeight;
-      if (!bannerOn) { clear(); return; }
-      let top = el.getBoundingClientRect().top;
-      const vis = el.getBoundingClientRect();
-      const inView = vis.bottom > ceiling && vis.top < floor;
-      let cap = Math.floor(floor - top);
-      // On a short mobile view the card would only have a thin paper strip. Slide it up
-      // so it fills the band between the sticky nav and the cookie banner.
-      if (inView && cap < 300) {
-        const dy = top - ceiling;
-        if (Math.abs(dy) > 4) {
-          window.scrollBy({ top: dy, behavior: "auto" });
-          top = el.getBoundingClientRect().top;
-          cap = Math.floor(floor - top);
-        }
-      }
-      if (cap >= 160) {
-        el.style.maxHeight = `${cap}px`;
-        el.style.height = `${cap}px`;
-        el.style.width = "100%";
-        el.style.maxWidth = "100%";
-        const canvas = el.querySelector("[data-preview-canvas]");
-        const avail = canvas ? Math.floor(floor - canvas.getBoundingClientRect().top) : cap - 140;
-        el.style.setProperty("--rb-paper-max", `${Math.max(72, avail)}px`);
-        setBannerCapped(true);
-      } else {
-        clear();
-      }
-    };
-    apply();
-    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(apply) : null;
-    ro?.observe(el);
-    window.addEventListener("scroll", apply, { passive: true });
-    window.addEventListener("resize", apply);
-    document.fonts?.ready.then(apply).catch(() => undefined);
-    const raf = requestAnimationFrame(() => requestAnimationFrame(apply));
-    return () => {
-      ro?.disconnect();
-      window.removeEventListener("scroll", apply);
-      window.removeEventListener("resize", apply);
-      cancelAnimationFrame(raf);
-      el.style.maxHeight = "";
-      el.style.height = "";
-      el.style.width = "";
-      el.style.maxWidth = "";
-      el.style.removeProperty("--rb-paper-max");
-    };
-  }, []);
   const [pos, setPos] = useState<Pos>(DEFAULT_POS);
   const [want, setWant] = useState<Lvl>(DEFAULT_POS.lv ?? "junior");
   const [query, setQuery] = useState<string | null>(null); // null = show the selected role
@@ -693,7 +627,7 @@ export default function RoleEditor() {
             </div>
           </div>
 
-          <aside ref={editorRef} className={`${s.editor} ${bannerCapped ? s.editorCapped : ""}`} aria-label={`Live preview of the ${pos.title} resume`}>
+          <aside ref={editorRef} className={s.editor} aria-label={`Live preview of the ${pos.title} resume`}>
             <div className={s.top}>
               <div className={s.dots} aria-hidden="true"><i /><i /><i /></div>
               <div className={s.etitle} aria-live="polite"><em>{pos.title}</em> · {levelText}</div>
@@ -739,7 +673,7 @@ export default function RoleEditor() {
                   </button>
                 ))}
               </nav>
-              <div className={s.canvas} data-preview-canvas>
+              <div className={s.canvas}>
                 <div
                   ref={paperRef}
                   className={`${s.paper} ${lens ? s.paperZoom : ""}`}

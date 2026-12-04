@@ -124,8 +124,10 @@
   /* BUG-1813: show the preview card under the intro, above the pill lists, so the card
      starts above the cookie banner in the natural section view. */
   .left { display: contents; }
-  .editor { order: 1; margin-top: 18px; }
-  .popular { order: 2; margin-top: 22px; }
+  .editor { order: 1; margin-top: 14px; }
+  .prompt { order: 2; margin-top: 20px; }
+  .lead { order: 3; margin-top: 14px; }
+  .popular { order: 4; margin-top: 22px; }
 }
 @media (max-width: 700px) {
   .wrap { padding: 0 18px; }
@@ -159,11 +161,6 @@
 .rail .railOn { border-color: rgba(110, 181, 171, 0.5); }
 .canvas { padding: 14px; min-height: 0; overflow: hidden; container-type: size; }
 .paper { cursor: zoom-in; outline: none; }
-.editorCapped { width: 100%; max-width: 100%; min-width: 0; }
-.editorCapped .top, .editorCapped .levels, .editorCapped .rail { flex-shrink: 0; }
-.editorCapped .top { height: 48px; }
-.editorCapped .canvas { display: flex; flex-direction: column; align-items: center; padding: 8px; min-height: 0; }
-.editorCapped .paper { width: min(100%, calc(var(--rb-paper-max, 200px) * 794 / 1123)); max-height: var(--rb-paper-max, 200px); margin-inline: auto; }
 .split, .editor, .canvas, .paper { min-width: 0; }
 .paper:focus-visible { box-shadow: 0 0 0 3px #9ad5cd, 0 16px 36px rgba(0, 0, 0, 0.4); }
 .zoomLayer { position: absolute; inset: 0; transition: transform 0.18s ease-out; will-change: transform; }
@@ -210,3 +207,28 @@ button.use { border: 0; cursor: pointer; font-family: inherit; }
   .fullClose { width: 30px; height: 30px; font-size: 1.2rem; flex: none; margin-left: auto; }
 }
 .zoomBtns button[aria-label] { font-size: 1.15rem; line-height: 1; }
+
+/* BUG-1818: the card and the page size come from CSS on the first render (no JS measuring), so nothing
+   grows or shrinks while the live sheet loads. The card fits the band below the sticky nav (scroll margin)
+   and the section padding, above the cookie banner (--rb-consent-bottom, set before this lazy section mounts). */
+.sec { --rb-nav-fixed: 80px; --rb-sec-pad: clamp(56px, 8vw, 96px); padding-top: var(--rb-sec-pad); scroll-margin-top: calc(var(--rb-nav-fixed) + 8px); }
+.editor {
+  scroll-margin-top: calc(var(--rb-nav-fixed, 80px) + 8px);
+  width: 100%; max-width: 100%;
+  height: clamp(420px, calc(100svh - var(--rb-nav-fixed, 80px) - 8px - var(--rb-sec-pad, 96px) - var(--rb-consent-bottom, 0px) - 14px), 820px);
+}
+.top, .levels, .rail { flex-shrink: 0; }
+.canvas { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 10px; min-height: 0; overflow: hidden; container-type: size; }
+.paper { flex: none; width: min(100%, calc(100cqh * 794 / 1123)); margin-inline: auto; }
+.sheet:not(.imgOn) { visibility: hidden; }
+@media (max-width: 900px) {
+  /* Phones: compact title, then the card; the job box and pills follow it. */
+  .sec { --rb-nav-fixed: 72px; --rb-sec-pad: 20px; }
+  .kicker { display: none; }
+  .h { margin-top: 0; font-size: 1.5rem; line-height: 1.15; min-height: 2.3em; }
+  .editor { height: clamp(440px, calc(100svh - var(--rb-nav-fixed) - 8px - var(--rb-sec-pad) - 2.3 * 1.5rem - 14px - var(--rb-consent-bottom, 0px) - 12px), 760px); }
+  .top { height: 46px; }
+  .levels { padding: 8px 12px; gap: 6px 10px; }
+  .rail { padding: 8px 10px; }
+  .canvas { padding: 8px; }
+}
