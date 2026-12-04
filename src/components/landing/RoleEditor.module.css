@@ -45,7 +45,8 @@
 .editor {
   scroll-margin-top: 76px;
   scroll-margin-bottom: calc(var(--rb-consent-bottom, 0px) + 16px);
-  min-width: 0; border-radius: 24px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  border-radius: 24px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.12);
   background: linear-gradient(180deg, #161c44, #0d1230); color: #eef2ff; box-shadow: 0 24px 50px rgba(8, 12, 40, 0.38);
 }
 .top { display: flex; align-items: center; gap: 8px; height: 54px; padding: 0 12px 0 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.03); }
@@ -58,7 +59,7 @@
   flex: none; display: inline-flex; align-items: center; height: 38px; padding: 0 18px; border-radius: 999px; font-weight: 700; font-size: 0.8rem; color: #06231f !important;
   background: linear-gradient(180deg, #9ad5cd, #4a8f86); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 8px 18px rgba(74, 143, 134, 0.3);
 }
-.body { display: grid; grid-template-columns: minmax(0, 1fr); }
+.body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .rail { display: flex; gap: 6px; overflow-x: auto; padding: 10px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); background: rgba(0, 0, 0, 0.18); min-width: 0; scrollbar-width: none; }
 .rail::-webkit-scrollbar { display: none; }
 .rail p { display: none; margin: 0; padding: 0 8px 8px; font-size: 0.64rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6f7a9c; }
@@ -117,6 +118,11 @@
 @media (max-width: 900px) {
   .split { grid-template-columns: 1fr; }
   .h { max-width: none; }
+  /* BUG-1813: show the preview card under the intro, above the pill lists, so the card
+     starts above the cookie banner in the natural section view. */
+  .left { display: contents; }
+  .editor { order: 1; margin-top: 18px; }
+  .popular { order: 2; margin-top: 22px; }
 }
 @media (max-width: 700px) {
   .wrap { padding: 0 18px; }
@@ -148,8 +154,10 @@
 
 /* Phase 1: crisp editor render, hover zoom, full-size view */
 .rail .railOn { border-color: rgba(110, 181, 171, 0.5); }
-.canvas { padding: 14px; }
+.canvas { padding: 14px; min-height: 0; overflow: hidden; container-type: size; }
 .paper { cursor: zoom-in; outline: none; }
+.editorCapped .canvas { display: flex; flex-direction: column; align-items: center; }
+.editorCapped .paper { width: min(100%, calc(100cqh * 794 / 1123)); margin-inline: auto; }
 .paper:focus-visible { box-shadow: 0 0 0 3px #9ad5cd, 0 16px 36px rgba(0, 0, 0, 0.4); }
 .zoomLayer { position: absolute; inset: 0; transition: transform 0.18s ease-out; will-change: transform; }
 .paperZoom .zoomLayer { transition: transform 0.05s linear; }
@@ -172,7 +180,8 @@ button.use { border: 0; cursor: pointer; font-family: inherit; }
 .full { display: flex; flex-direction: column; width: min(980px, 100%); height: min(94vh, 100%); border-radius: 18px; overflow: hidden; background: #0d1230; border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55); color: #eef2ff; }
 .fullTop { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px 10px 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
 .fullTitle { flex: 1 1 160px; min-width: 0; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.zoomBtns { display: flex; gap: 4px; }
+.fullTools { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; }
+.zoomBtns { display: flex; gap: 4px; flex: none; }
 .zoomBtns button { min-width: 36px; height: 34px; padding: 0 10px; border-radius: 9px; font-weight: 700; font-size: 0.82rem; color: #e8edff; cursor: pointer; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.14); }
 .zoomBtns button[aria-pressed="true"] { background: rgba(74, 143, 134, 0.3); border-color: rgba(110, 181, 171, 0.6); }
 .fullClose { width: 36px; height: 36px; border-radius: 50%; font-size: 1.4rem; line-height: 1; color: #e8edff; cursor: pointer; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); }
@@ -184,7 +193,13 @@ button.use { border: 0; cursor: pointer; font-family: inherit; }
 @media (max-width: 700px) {
   .fullBack { padding: 0; }
   .full { width: 100%; height: 100%; border-radius: 0; }
-  .fullTop { padding: 8px 10px; }
+  .fullTop { padding: 8px 8px; gap: 6px; }
   .fullTitle { flex-basis: 100%; }
+  /* BUG-1814: keep − / Fit / 100% / + / Use template / × on one row at 360. */
+  .fullTools { flex-basis: 100%; gap: 6px; }
+  .zoomBtns { gap: 3px; }
+  .zoomBtns button { min-width: 28px; height: 30px; padding: 0 6px; font-size: 0.78rem; }
+  .full .use { height: 30px; padding: 0 10px; font-size: 0.74rem; }
+  .fullClose { width: 30px; height: 30px; font-size: 1.2rem; flex: none; margin-left: auto; }
 }
 .zoomBtns button[aria-label] { font-size: 1.15rem; line-height: 1; }

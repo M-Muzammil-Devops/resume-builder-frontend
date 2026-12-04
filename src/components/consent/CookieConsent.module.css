@@ -341,13 +341,17 @@
     right: 0;
     bottom: 0;
     width: auto;
-    padding: 12px max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    padding: 8px max(14px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
     border-width: 1px 0 0;
     border-radius: 16px 16px 0 0;
   }
   .banner:not(.compact) .bannerHead { display: none; }
   .banner:not(.compact) .text { display: none; }
-  .banner:not(.compact) .textMobile { display: block; margin: 0 0 8px; font-size: 0.78rem; line-height: 1.4; }
+  .banner:not(.compact) .textMobile { display: block; margin: 0 0 6px; font-size: 0.74rem; line-height: 1.35; }
+  .banner:not(.compact) .actions { gap: 6px; }
+  .banner:not(.compact) .primary,
+  .banner:not(.compact) .secondary,
+  .banner:not(.compact) .ghost { min-height: 34px; padding: 0 12px; }
   .banner:not(.compact) { padding: 10px max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
   .banner:not(.compact) .actions { flex-wrap: nowrap; gap: 8px; }
   .banner:not(.compact) .actions > button { min-height: 34px; padding: 0 10px; font-size: 0.76rem; white-space: nowrap; }

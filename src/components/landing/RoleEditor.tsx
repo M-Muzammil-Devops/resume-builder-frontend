@@ -24,7 +24,9 @@ type Sec = [label: string, top: number, height: number, left: number, width: num
 type SecInfo = [height: number, pages: number, secs: Sec[]];
 
 const PREVIEW_BASE = "/templates/library/previews2";
+const PREVIEW_2X = "/templates/library/previews2x";
 const SECTIONS_URL = `${PREVIEW_BASE}/sections.json?v=20261204b`;
+const preview2x = (src: string) => src.replace("/previews2/", "/previews2x/");
 const PAGE_W = 794; // template width in px (A4)
 const PAGE_H = 1123; // one printed A4 page
 const MARGIN = 45; // print margin top and bottom
@@ -205,6 +207,47 @@ export default function RoleEditor() {
   const reduced = useReduced();
   const boxRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLElement>(null);
+  const [bannerCapped, setBannerCapped] = useState(false);
+
+  // BUG-1813: while the cookie banner is visible, cap the preview card so it stays fully above it.
+  useEffect(() => {
+    const el = editorRef.current;
+    if (!el) return;
+    const GAP = 10;
+    const apply = () => {
+      const banner = document.querySelector("[aria-label='Cookie consent']");
+      const br = banner?.getBoundingClientRect();
+      const on = !!(br && br.height > 0 && br.top < window.innerHeight && br.bottom > 0);
+      if (!on) {
+        el.style.maxHeight = "";
+        setBannerCapped(false);
+        return;
+      }
+      const top = el.getBoundingClientRect().top;
+      const cap = Math.floor(br.top - top - GAP);
+      if (cap >= 220) {
+        el.style.maxHeight = `${cap}px`;
+        setBannerCapped(true);
+      } else {
+        el.style.maxHeight = "";
+        setBannerCapped(false);
+      }
+    };
+    apply();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(apply) : null;
+    ro?.observe(el);
+    window.addEventListener("scroll", apply, { passive: true });
+    window.addEventListener("resize", apply);
+    document.fonts?.ready.then(apply).catch(() => undefined);
+    const raf = requestAnimationFrame(() => requestAnimationFrame(apply));
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("scroll", apply);
+      window.removeEventListener("resize", apply);
+      cancelAnimationFrame(raf);
+      el.style.maxHeight = "";
+    };
+  }, []);
   const [pos, setPos] = useState<Pos>(DEFAULT_POS);
   const [want, setWant] = useState<Lvl>(DEFAULT_POS.lv ?? "junior");
   const [query, setQuery] = useState<string | null>(null); // null = show the selected role
@@ -612,7 +655,7 @@ export default function RoleEditor() {
             </div>
           </div>
 
-          <aside ref={editorRef} className={s.editor} aria-label={`Live preview of the ${pos.title} resume`}>
+          <aside ref={editorRef} className={`${s.editor} ${bannerCapped ? s.editorCapped : ""}`} aria-label={`Live preview of the ${pos.title} resume`}>
             <div className={s.top}>
               <div className={s.dots} aria-hidden="true"><i /><i /><i /></div>
               <div className={s.etitle} aria-live="polite"><em>{pos.title}</em> · {levelText}</div>
@@ -690,9 +733,11 @@ export default function RoleEditor() {
                           className={`${s.img} ${loadedKey === k ? s.imgOn : ""}`}
                           style={shift ? { transform: shift } : undefined}
                           src={`${PREVIEW_BASE}/${k}.webp`}
+                          srcSet={`${PREVIEW_BASE}/${k}.webp 720w, ${PREVIEW_2X}/${k}.webp 1588w`}
+                          sizes={paperW ? `${Math.round(paperW)}px` : "640px"}
                           alt={`${pos.title} resume, ${levelText} level, page ${page + 1} of ${pages}`}
-                          width={720}
-                          height={Math.round(((totalH || 1500) * 720) / PAGE_W)}
+                          width={1588}
+                          height={Math.round(((totalH || 1500) * 1588) / PAGE_W)}
                           loading="lazy"
                           decoding="async"
                           onLoad={() => setLoadedKey(k)}
@@ -788,18 +833,20 @@ function FullView({ title, roleKey, imgSrc, onClose, onUse, useHref, busy }: {
       <div ref={boxRef} className={s.full} role="dialog" aria-modal="true" aria-label={`${title} resume, full size`} onClick={(e) => e.stopPropagation()}>
         <div className={s.fullTop}>
           <strong className={s.fullTitle}>{title}</strong>
-          <div className={s.zoomBtns} role="group" aria-label="Zoom">
-            <button type="button" aria-label="Zoom out" onClick={() => setZoom(Math.max(0.3, Math.round((z - 0.15) * 100) / 100))}>−</button>
-            <button type="button" aria-pressed={zoom === null} onClick={() => setZoom(null)}>Fit</button>
-            <button type="button" aria-pressed={zoom === 1} onClick={() => setZoom(1)}>100%</button>
-            <button type="button" aria-label="Zoom in" onClick={() => setZoom(Math.min(2.5, Math.round((z + 0.15) * 100) / 100))}>+</button>
+          <div className={s.fullTools}>
+            <div className={s.zoomBtns} role="group" aria-label="Zoom">
+              <button type="button" aria-label="Zoom out" onClick={() => setZoom(Math.max(0.3, Math.round((z - 0.15) * 100) / 100))}>−</button>
+              <button type="button" aria-pressed={zoom === null} onClick={() => setZoom(null)}>Fit</button>
+              <button type="button" aria-pressed={zoom === 1} onClick={() => setZoom(1)}>100%</button>
+              <button type="button" aria-label="Zoom in" onClick={() => setZoom(Math.min(2.5, Math.round((z + 0.15) * 100) / 100))}>+</button>
+            </div>
+            {onUse ? (
+              <button type="button" className={s.use} onClick={onUse} disabled={busy}>{busy ? "Opening…" : "Use template"}</button>
+            ) : useHref ? (
+              <a className={s.use} href={useHref}>Use template</a>
+            ) : null}
+            <button ref={closeRef} type="button" className={s.fullClose} aria-label="Close full size view" onClick={onClose}>×</button>
           </div>
-          {onUse ? (
-            <button type="button" className={s.use} onClick={onUse} disabled={busy}>{busy ? "Opening…" : "Use template"}</button>
-          ) : useHref ? (
-            <a className={s.use} href={useHref}>Use template</a>
-          ) : null}
-          <button ref={closeRef} type="button" className={s.fullClose} aria-label="Close full size view" onClick={onClose}>×</button>
         </div>
         <div ref={scrollRef} className={s.fullScroll}>
           {roleKey ? (
@@ -810,7 +857,7 @@ function FullView({ title, roleKey, imgSrc, onClose, onUse, useHref, busy }: {
             </div>
           ) : imgSrc ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img className={s.fullImg} src={imgSrc} alt={`${title} resume`} style={{ width: PAGE_W * z, maxWidth: "none" }} />
+            <img className={s.fullImg} src={imgSrc} srcSet={`${imgSrc} 720w, ${preview2x(imgSrc)} 1588w`} sizes={`${Math.round(PAGE_W * z)}px`} alt={`${title} resume`} style={{ width: PAGE_W * z, maxWidth: "none" }} />
           ) : null}
         </div>
       </div>
