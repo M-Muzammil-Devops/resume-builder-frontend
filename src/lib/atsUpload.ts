@@ -18,6 +18,15 @@ export function sniffKind(bytes: Uint8Array, name: string): UploadKind | null {
   return null;
 }
 
+/** Message when the name or the first bytes are not a real PDF/DOCX (a renamed .txt must not look like a PDF). */
+export function invalidUploadMessage(bytes: Uint8Array, name: string): string {
+  const ext = name.toLowerCase().split(".").pop() ?? "";
+  const head = String.fromCharCode(...bytes.slice(0, 5));
+  if (ext === "pdf" && !head.startsWith("%PDF-")) return "This file isn't a valid PDF.";
+  if ((ext === "docx" || ext === "doc") && !head.startsWith("PK\u0003\u0004")) return "This file isn't a valid Word document (DOCX).";
+  return "Upload a PDF or DOCX file (.pdf or .docx).";
+}
+
 const unxml = (s: string) =>
   s
     .replace(/&lt;/g, "<")
@@ -93,7 +102,7 @@ export async function extractResumeText(file: File): Promise<ExtractedResume> {
   if (file.size < 200) throw new AtsFileError("That file looks empty.");
   const bytes = new Uint8Array(await file.arrayBuffer());
   const kind = sniffKind(bytes, file.name);
-  if (!kind) throw new AtsFileError("Upload a PDF or DOCX file (.pdf or .docx).");
+  if (!kind) throw new AtsFileError(invalidUploadMessage(bytes, file.name));
   const text = (kind === "pdf" ? await readPdf(bytes) : readDocx(bytes)).trim();
   const letters = text.replace(/[^A-Za-z]/g, "").length;
   if (letters < 80) {

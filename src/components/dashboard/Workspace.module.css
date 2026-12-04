@@ -67,6 +67,7 @@
   padding: 11px 18px; border-radius: 12px; background: var(--pop); border: 1px solid var(--line); color: var(--ink);
   font: 700 13px var(--head); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4);
 }
+.toastErr { border-color: rgba(244, 63, 94, 0.5); color: var(--red); }
 .danger { border-color: rgba(244, 63, 94, 0.35); }
 .danger h2 { color: var(--red); }
 .muted { color: var(--mute); font-size: 13px; }

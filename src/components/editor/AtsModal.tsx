@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { ApiError, apiFetch } from "@/lib/api";
 import { jobDescriptionRejection } from "@/lib/atsEngine";
+import { refineAtsReport, scoreAgainstLabel } from "@/lib/atsChecker";
 import {
   addSkillToDocument,
   getAtPath,
@@ -268,14 +269,19 @@ export function AtsModal() {
     window.setTimeout(() => setCopied(false), 1800);
   }
 
-  const issues = useMemo(() => (result?.issues ?? []).filter((i) => sevFilter === "all" || i.severity === sevFilter), [result, sevFilter]);
+  const refined = useMemo(
+    () => (result ? refineAtsReport(result, appliedJd, result.plainTextPreview) : null),
+    [result, appliedJd],
+  );
+  const view = refined ?? result;
+  const issues = useMemo(() => (view?.issues ?? []).filter((i) => sevFilter === "all" || i.severity === sevFilter), [view, sevFilter]);
   const counts = useMemo(() => {
     const c = { high: 0, medium: 0, low: 0 };
-    for (const i of result?.issues ?? []) c[i.severity] += 1;
+    for (const i of view?.issues ?? []) c[i.severity] += 1;
     return c;
-  }, [result]);
-  const kw = result?.keywords;
-  const target = kw ? (kw.mode === "jd" ? "your job description" : `the ${kw.benchmark} benchmark`) : "";
+  }, [view]);
+  const kw = view?.keywords;
+  const target = view ? scoreAgainstLabel(view, !!appliedJd.trim() || view.keywords.mode === "jd") : "";
 
   return (
     <div className={a.back} role="presentation" onClick={close}>
@@ -307,7 +313,7 @@ export function AtsModal() {
                     <div className={a.scoreMeta}>
                       <p className={a.grade} style={{ color: "var(--ink)" }}>{result.grade}</p>
                       <p>
-                        Scored against {target}. {result.stats.wordCount} words · {result.stats.bulletCount} bullets.
+                        Job-match ATS score, scored against {target}. {result.stats.wordCount} words · {result.stats.bulletCount} bullets. The dashboard badge is a separate readiness score for how complete the resume is.
                       </p>
                     </div>
                   </div>

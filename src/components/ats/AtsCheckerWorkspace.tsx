@@ -128,7 +128,7 @@ function AtsCheckerView() {
       recordCheck(localStorage, user.current);
       setLeft(checksLeft(localStorage, user.current));
       setDone({
-        report: buildAtsReport(res.result),
+        report: buildAtsReport(res.result, { jd: text, resumeText: source === "upload" ? file!.text : res.result.plainTextPreview }),
         plain: res.result.plainTextPreview,
         source,
         resumeId: source === "resume" ? selected!.id : undefined,
@@ -235,8 +235,8 @@ function AtsCheckerView() {
           ) : (
             <>
               <section className={w.panel} aria-labelledby="ats-score">
-                <h2 id="ats-score">Your ATS score · <span className={cx(a.grade, a[tone])}>{rep.grade}</span></h2>
-                <p className={w.panelSub}>{done?.label}{done?.jd ? " · against your job description" : ` · against the ${rep.keywordRole || "role"} benchmark`}</p>
+                <h2 id="ats-score">Your ATS job-match score · <span className={cx(a.grade, a[tone])}>{rep.grade}</span></h2>
+                <p className={w.panelSub}>{done?.label} · scored against {rep.against}. This is a job-match score, not the readiness score on your dashboard.</p>
                 <div className={a.scoreRow}>
                   <Ring score={rep.score} />
                   <div className={a.bars}>

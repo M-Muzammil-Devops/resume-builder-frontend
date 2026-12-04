@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ATS_DAILY_LIMIT, buildAtsReport, checksLeft, dayKey, recordCheck, scoreTone, userLabel } from "./atsChecker";
-import { docxXmlToText, sniffKind } from "./atsUpload";
+import { ATS_DAILY_LIMIT, buildAtsReport, checksLeft, dayKey, prettyKeyword, recordCheck, sanitizeSuggestedFix, scoreAgainstLabel, scoreTone, userLabel } from "./atsChecker";
+import { docxXmlToText, invalidUploadMessage, sniffKind } from "./atsUpload";
 import { normalizeLines, textToResumeContent } from "./atsParseText";
 import type { AdvancedAts } from "./atsAdvanced";
 
@@ -141,7 +141,7 @@ test("buildAtsReport maps layers, sections, keywords and fixes", () => {
   const r = buildAtsReport(fake());
   assert.equal(r.score, 78);
   assert.deepEqual(r.bars.map((b) => [b.id, b.pct]), [["keywords", 71], ["format", 80], ["impact", 40], ["boards", 100]]);
-  assert.deepEqual(r.missingRequired, ["ansible"]);
+  assert.deepEqual(r.missingRequired, ["Ansible"]);
   assert.deepEqual(r.fixes.map((f) => f.id), ["high1", "low1"]);
   const sec = Object.fromEntries(r.sectionChecks.map((c) => [c.id, c.status]));
   assert.equal(sec["sec-summary"], "ok");
@@ -152,4 +152,62 @@ test("buildAtsReport maps layers, sections, keywords and fixes", () => {
   assert.equal(scoreTone(80), "good");
   assert.equal(scoreTone(60), "mid");
   assert.equal(scoreTone(30), "low");
+  assert.equal(r.against, "your job description");
+  assert.equal(scoreAgainstLabel(fake({ keywords: { ...fake().keywords, mode: "role", benchmark: "QA Engineer" } }), false), "the QA Engineer benchmark");
 });
+
+test("prettyKeyword preserves acronyms and JD spelling", () => {
+  assert.equal(prettyKeyword("Api"), "API");
+  assert.equal(prettyKeyword("api", "QA Engineer. Playwright, Selenium, CI/CD, SQL, Jira, API testing"), "API");
+  assert.equal(prettyKeyword("ci/cd"), "CI/CD");
+  assert.equal(prettyKeyword("sql"), "SQL");
+});
+
+test("buildAtsReport drops found keywords that are not in the JD and pretty-prints the rest", () => {
+  const jd = "QA Engineer. Playwright, Selenium, CI/CD, SQL, Jira, API testing";
+  const r = buildAtsReport(
+    fake({
+      keywords: {
+        ...fake().keywords,
+        mode: "jd",
+        role: "Jane QA",
+        benchmark: "Job description",
+        matched: ["SQL", "Jira", "Quality Assurance"],
+        missing: ["CI/CD", "Playwright", "Selenium", "Api"],
+        missingRequired: ["Api"],
+        missingNiceToHave: [],
+      },
+    }),
+    { jd, resumeText: "Jane QA\nSkills: SQL, Jira, Quality Assurance" },
+  );
+  assert.deepEqual(r.found, ["SQL", "Jira"]);
+  assert.deepEqual(r.missing, ["CI/CD", "Playwright", "Selenium", "API"]);
+  assert.deepEqual(r.missingRequired, ["API"]);
+  assert.equal(r.against, "your job description");
+  assert.ok(!r.found.includes("Quality Assurance"));
+});
+
+test("sanitizeSuggestedFix only keeps skills that appear in the resume or the JD", () => {
+  const jd = "QA Engineer. Playwright, Selenium, CI/CD, SQL, Jira, API testing";
+  const resume = "Jane QA. Skills: SQL, Jira.";
+  const out = sanitizeSuggestedFix(
+    "QA engineer with five years of experience. Skilled in CI/CD, Playwright and Kubernetes.",
+    `${resume}\n${jd}`,
+  );
+  assert.equal(out, "QA engineer with five years of experience. Skilled in CI/CD and Playwright.");
+  const none = sanitizeSuggestedFix(
+    "A short summary. Skilled in Kubernetes and Terraform.",
+    `${resume}\n${jd}`,
+  );
+  assert.equal(none, "A short summary.");
+});
+
+test("a renamed text file with a .pdf name is not a valid PDF", () => {
+  const bytes = new TextEncoder().encode("QA-Test Resume\nJane QA\n");
+  assert.equal(sniffKind(bytes, "QA-fake.pdf"), null);
+  assert.equal(invalidUploadMessage(bytes, "QA-fake.pdf"), "This file isn't a valid PDF.");
+  assert.equal(invalidUploadMessage(bytes, "notes.docx"), "This file isn't a valid Word document (DOCX).");
+  const pdf = new TextEncoder().encode("%PDF-1.7 rest");
+  assert.equal(invalidUploadMessage(pdf, "cv.txt"), "Upload a PDF or DOCX file (.pdf or .docx).");
+});
+

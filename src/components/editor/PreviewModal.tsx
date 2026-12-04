@@ -101,7 +101,7 @@ export function PreviewModal() {
           ))}
           {ats && (
             <span className="ml-2 rounded-full bg-black/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
-              Parse score {ats.score}/100
+              Format parse score {ats.score}/100 · not a job-match ATS score
             </span>
           )}
         </div>

@@ -77,7 +77,7 @@ function ResumeCard({
           className={cx(s.pill, scoreTone(resume.score), s.badgeL)}
           title={missing ? `Readiness score from the sections you filled. Still missing: ${missing}` : "Readiness score: every key section is filled"}
         >
-          ATS {resume.score}
+          Readiness {resume.score}
         </span>
         <span className={cx(s.pill, resume.status === "ready" ? s.bl : s.gr, s.badgeR)}>{resume.status === "ready" ? "READY" : "DRAFT"}</span>
       </button>
@@ -178,7 +178,7 @@ export function ResumeGrid({
               [
                 ["recent", "Recent"],
                 ["name", "Name"],
-                ["score", "ATS score"],
+                ["score", "Readiness"],
               ] as const
             ).map(([key, label]) => (
               <button key={key} type="button" aria-pressed={sort === key} onClick={() => setSort(key)}>

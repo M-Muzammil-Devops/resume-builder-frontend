@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { takeAuthNotice, createResumeFromLandingTemplate } from "@/lib/continueAfterAuth";
 import { LANDING_TEMPLATES, type LandingTemplate } from "@/lib/landingTemplates";
@@ -20,6 +20,7 @@ import { sectionLimitBlocked } from "@/shared/sectionLimit";
 import { cx, fileSafe, firstName, greetingForHour } from "@/components/dashboard/format";
 import type { CoverLetterRow, DashResume, DashSummary } from "@/components/dashboard/types";
 import s from "@/components/dashboard/Dashboard.module.css";
+import w from "@/components/dashboard/Workspace.module.css";
 
 type Notice = { tone: "err" | "info" | "ok"; text: string } | null;
 
@@ -38,6 +39,8 @@ export default function DashboardPage() {
   const [deleting, setDeleting] = useState<DashResume | null>(null);
   const [plansOpen, setPlansOpen] = useState(false);
   const [upgrade, setUpgrade] = useState<{ resumeId: string; limit: number; count: number } | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<number | undefined>(undefined);
   const [active, setActive] = useState<SectionKey>("dashboard");
   const [greeting, setGreeting] = useState("Hello");
 
@@ -47,6 +50,15 @@ export default function DashboardPage() {
     const note = takeAuthNotice();
     if (note) setNotice({ tone: "info", text: note });
   }, []);
+
+  function showToast(text: string) {
+    setToast(text);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 6000);
+  }
+
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+
 
   const load = useCallback(
     async (quiet = false) => {
@@ -125,11 +137,26 @@ export default function DashboardPage() {
     }
     setPdfId(resumeId);
     setNotice(null);
+    setToast(null);
     try {
       const name = fileSafe(title);
+      // POST /export/:id requires content + design (editor download already sends them).
+      // Fetch the saved resume first so the dashboard PDF uses the same body as the editor.
+      const doc = await apiFetch<{ resume: { title?: string; content: unknown; design: unknown; layoutKey?: string | null } }>(`/resumes/${resumeId}`);
+      const resume = doc.resume;
+      if (!resume?.content || !resume.design) {
+        throw new Error("This resume could not be loaded for export.");
+      }
       const res = await apiFetch<Response>(`/export/${resumeId}`, {
         method: "POST",
-        body: JSON.stringify({ format: "pdf", filename: name }),
+        body: JSON.stringify({
+          format: "pdf",
+          filename: name,
+          title: resume.title || title,
+          content: resume.content,
+          design: resume.design,
+          layoutKey: resume.layoutKey ?? undefined,
+        }),
       });
       if (!(res instanceof Response) || !(res.headers.get("content-type") || "").includes("application/pdf")) {
         throw new Error("not a pdf");
@@ -151,7 +178,9 @@ export default function DashboardPage() {
         setUpgrade({ resumeId, ...blocked });
         return;
       }
-      setNotice({ tone: "err", text: friendlyError(err, "Could not create the PDF. Please try again.") });
+      const text = friendlyError(err, "Could not create the PDF. Please try again.");
+      setNotice({ tone: "err", text });
+      showToast(text);
     } finally {
       setPdfId(null);
     }
@@ -321,6 +350,11 @@ export default function DashboardPage() {
             <button type="button" onClick={() => setNotice(null)}>
               Dismiss
             </button>
+          </div>
+        )}
+        {toast && (
+          <div role="alert" className={cx(w.toast, w.toastErr)}>
+            {toast}
           </div>
         )}
 
