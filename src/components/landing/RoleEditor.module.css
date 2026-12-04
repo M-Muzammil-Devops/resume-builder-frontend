@@ -116,8 +116,11 @@
 .dchipOn { color: #06231f; background: linear-gradient(180deg, #9ad5cd, #4a8f86); border-color: transparent; }
 
 @media (max-width: 900px) {
+  .sec { padding-top: 28px; }
   .split { grid-template-columns: 1fr; }
   .h { max-width: none; }
+  .lead { margin-top: 8px; }
+  .prompt { margin-top: 16px; }
   /* BUG-1813: show the preview card under the intro, above the pill lists, so the card
      starts above the cookie banner in the natural section view. */
   .left { display: contents; }

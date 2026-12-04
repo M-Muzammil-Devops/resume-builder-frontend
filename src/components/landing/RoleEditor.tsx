@@ -236,11 +236,23 @@ export default function RoleEditor() {
     };
     const apply = () => {
       const floor = bannerFloor() - GAP;
+      const ceiling = navCeiling() + GAP;
       const bannerOn = floor + GAP < window.innerHeight;
       if (!bannerOn) { clear(); return; }
-      const top = el.getBoundingClientRect().top;
-      // Cap to the space between the card's current top and the banner. Nav overlap is avoided by scroll-margin / revealEditor.
-      const cap = Math.floor(floor - top);
+      let top = el.getBoundingClientRect().top;
+      const vis = el.getBoundingClientRect();
+      const inView = vis.bottom > ceiling && vis.top < floor;
+      let cap = Math.floor(floor - top);
+      // On a short mobile view the card would only have a thin paper strip. Slide it up
+      // so it fills the band between the sticky nav and the cookie banner.
+      if (inView && cap < 300) {
+        const dy = top - ceiling;
+        if (Math.abs(dy) > 4) {
+          window.scrollBy({ top: dy, behavior: "auto" });
+          top = el.getBoundingClientRect().top;
+          cap = Math.floor(floor - top);
+        }
+      }
       if (cap >= 160) {
         el.style.maxHeight = `${cap}px`;
         el.style.height = `${cap}px`;
