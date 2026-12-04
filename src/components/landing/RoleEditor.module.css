@@ -117,7 +117,7 @@
 
 @media (max-width: 900px) {
   .sec { padding-top: 28px; }
-  .split { grid-template-columns: 1fr; }
+  .split { grid-template-columns: minmax(0, 1fr); }
   .h { max-width: none; }
   .lead { margin-top: 8px; }
   .prompt { margin-top: 16px; }
