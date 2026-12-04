@@ -132,8 +132,8 @@ export function CookieConsent() {
     setModal(true);
   }
 
-  // Publish the banner size: compact (auth) pads the top; the default bar pads the bottom so the
-  // footer legal links and mobile tool lists stay above it (BUG-1802).
+  // Publish the banner size: compact (auth) pads the top; the default bar pads the footer so
+  // legal links and mobile tool lists stay above it after a viewport resize (BUG-1802).
   useEffect(() => {
     const root = document.documentElement;
     const clear = () => {
@@ -142,28 +142,46 @@ export function CookieConsent() {
       root.removeAttribute("data-consent-banner");
     };
     if (!bannerEl) { clear(); return; }
+    let alive = true;
     const isCompact = bannerEl.classList.contains(s.compact);
     const sync = () => {
+      if (!alive) return;
       const rect = bannerEl.getBoundingClientRect();
-      const height = Math.ceil(rect.height);
+      const height = Math.ceil(Math.max(rect.height, bannerEl.offsetHeight, 0));
+      const viewportH = Math.ceil(window.visualViewport?.height ?? window.innerHeight);
       if (isCompact) {
         root.style.setProperty(BAR_VAR, `${height}px`);
         root.style.removeProperty(FOOT_VAR);
         root.setAttribute("data-consent-banner", "top");
       } else {
-        const gap = Math.max(0, Math.ceil(window.innerHeight - rect.bottom));
+        // Use the space the banner actually covers (its top to the viewport bottom), not a
+        // one-shot height that can be stale mid-animation or mid-breakpoint switch.
+        const occupied = Math.max(height, Math.ceil(viewportH - rect.top), 0);
         root.style.removeProperty(BAR_VAR);
-        root.style.setProperty(FOOT_VAR, `${height + gap}px`);
+        root.style.setProperty(FOOT_VAR, `${occupied}px`);
         root.setAttribute("data-consent-banner", "bottom");
       }
     };
     sync();
-    const ro = new ResizeObserver(sync);
-    ro.observe(bannerEl);
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null;
+    ro?.observe(bannerEl);
+    const vv = window.visualViewport;
     window.addEventListener("resize", sync);
+    vv?.addEventListener("resize", sync);
+    vv?.addEventListener("scroll", sync);
+    bannerEl.addEventListener("animationend", sync);
+    document.fonts?.ready.then(sync).catch(() => undefined);
+    const raf = requestAnimationFrame(() => requestAnimationFrame(sync));
+    const later = window.setTimeout(sync, 350);
     return () => {
-      ro.disconnect();
+      ro?.disconnect();
       window.removeEventListener("resize", sync);
+      vv?.removeEventListener("resize", sync);
+      vv?.removeEventListener("scroll", sync);
+      bannerEl.removeEventListener("animationend", sync);
+      alive = false;
+      cancelAnimationFrame(raf);
+      window.clearTimeout(later);
       clear();
     };
   }, [bannerEl, compact]);
@@ -191,6 +209,12 @@ export function CookieConsent() {
             measure how the site is used. You can change this any time in{" "}
             <button type="button" className={s.inlineLink} onClick={openCustomize}>Cookie settings</button>. See our{" "}
             <a href="/privacy" className={s.inlineLink}>Privacy policy</a>.
+          </p>
+          <p className={s.textMobile}>
+            We use cookies to keep you signed in and remember your preferences.{" "}
+            <button type="button" className={s.inlineLink} onClick={openCustomize}>Cookie settings</button>
+            {" · "}
+            <a href="/privacy" className={s.inlineLink}>Privacy</a>.
           </p>
           <div className={s.actions}>
             <button type="button" className={s.ghost} onClick={openCustomize}>Customize</button>

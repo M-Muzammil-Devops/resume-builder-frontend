@@ -269,6 +269,9 @@
 
 .footerLink:hover { text-decoration: underline; text-underline-offset: 3px; }
 
+/* Short banner copy for phones (the long .text is hidden below 560px). */
+.textMobile { display: none; margin: 0; }
+
 /* Other pages (landing included), tablet and desktop: slim bar along the bottom edge, so it never covers the
    hero CTA (bottom-left) or the hero character (right). */
 @media (min-width: 561px) {
@@ -343,7 +346,9 @@
     border-radius: 16px 16px 0 0;
   }
   .banner:not(.compact) .bannerHead { display: none; }
-  .banner:not(.compact) .text { margin: 0 0 8px; font-size: 0.72rem; line-height: 1.4; }
+  .banner:not(.compact) .text { display: none; }
+  .banner:not(.compact) .textMobile { display: block; margin: 0 0 8px; font-size: 0.78rem; line-height: 1.4; }
+  .banner:not(.compact) { padding: 10px max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
   .banner:not(.compact) .actions { flex-wrap: nowrap; gap: 8px; }
   .banner:not(.compact) .actions > button { min-height: 34px; padding: 0 10px; font-size: 0.76rem; white-space: nowrap; }
   /* "Cookie settings" in the text opens the same dialog. */
@@ -361,11 +366,18 @@
   .dialogActions > button { flex: 1 1 100%; }
 }
 
-/* BUG-1802: when the bottom cookie banner is visible, keep page content (footer bar, mobile
-   tool lists) scrollable above it. Auth pages keep using --rb-consent-h on the compact top bar. */
+/* BUG-1802: pad the footer (and body only when there is no footer) by the live banner
+   height so the legal bar and last tool links stay above it, including after a desktop-to-
+   mobile viewport resize. Auth pages keep using --rb-consent-h on the compact top bar. */
 :global(html[data-consent-banner="bottom"]) {
   scroll-padding-bottom: var(--rb-consent-bottom, 0px);
 }
 :global(html[data-consent-banner="bottom"] body) {
   padding-bottom: var(--rb-consent-bottom, 0px);
+}
+:global(html[data-consent-banner="bottom"] body:has(footer)) {
+  padding-bottom: 0;
+}
+:global(html[data-consent-banner="bottom"] footer) {
+  padding-bottom: calc(28px + var(--rb-consent-bottom, 0px)) !important;
 }
