@@ -8,3 +8,5 @@
 .cvtb .cvtb-sz{display:flex;gap:4px}
 @media (max-width:860px){.cv-page{width:auto!important;max-width:210mm;padding:20px 16px!important;min-height:0!important}}
 @media print{.cvtb{display:none!important}}
+/* SEO: the page <h1> is visually hidden (the toolbar already shows the same title); it is removed from "Download HTML". */
+.cv-seo-h1{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
