@@ -55,14 +55,24 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, initial?: str
     const id = Symbol("dialog");
     stack.push(id);
     const modal = opts.modal !== false;
-    const box = ref.current;
+    let box = ref.current;
     const active = document.activeElement as HTMLElement | null;
     const prev = box && active && box.contains(active) ? (openers.get(box) ?? null) : active;
-    if (box && prev) openers.set(box, prev);
-    if (box) {
+    let raf = 0;
+    let tries = 0;
+    // BUG-1862: a dialog rendered through a portal after its first effect (Manage Photo) has no element yet; wait a few frames.
+    const focusIn = () => {
+      box = ref.current;
+      if (!box) {
+        if (tries++ < 30) raf = requestAnimationFrame(focusIn);
+        return;
+      }
+      if (prev && !box.contains(prev)) openers.set(box, prev);
+      box.addEventListener("focusout", onFocusOut);
+      if (box.contains(document.activeElement)) return;
       const target = (initial ? box.querySelector<HTMLElement>(initial) : null) ?? focusables(box)[0] ?? box;
       focusEl(target);
-    }
+    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Tab" || stack[stack.length - 1] !== id) return;
       const root = ref.current;
@@ -95,9 +105,10 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, initial?: str
         focusEl(focusables(root)[0] ?? root);
       }, 0);
     };
-    box?.addEventListener("focusout", onFocusOut);
+    focusIn();
     window.addEventListener("keydown", onKey, true);
     return () => {
+      cancelAnimationFrame(raf);
       box?.removeEventListener("focusout", onFocusOut);
       window.removeEventListener("keydown", onKey, true);
       const i = stack.indexOf(id);

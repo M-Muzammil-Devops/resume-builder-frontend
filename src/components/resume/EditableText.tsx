@@ -80,6 +80,14 @@ const REWRITE_ACTIONS: { mode: RewriteMode; label: string }[] = [
 ];
 
 
+
+/** Same words after dropping case, spacing and punctuation (a "rewrite" that only moves a comma is no change). */
+function sameRewrite(a: string, b: string) {
+  const n = (t: string) =>
+    t.toLowerCase().replace(/[\u2018\u2019\u201c\u201d'"`.,;:!?()\[\]\-\u2013\u2014•*]/g, " ").replace(/\s+/g, " ").trim();
+  return n(a) === n(b);
+}
+
 export function EditableText({
   value,
   onChange,
@@ -115,6 +123,7 @@ export function EditableText({
   const [ignored, setIgnored] = useState<Set<string>>(() => new Set());
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [rewriteError, setRewriteError] = useState<string | null>(null);
+  const [rewriteNote, setRewriteNote] = useState<string | null>(null);
   const { locked: aiLocked } = useAiAccess();
   const assistOff = useSyncExternalStore(subscribeAssist, assistDisabled, () => false);
   const proposalRef = useRef<Proposal | null>(null);
@@ -213,15 +222,17 @@ export function EditableText({
   }, [autoFocus]);
 
   useEffect(() => {
-    if (!assist && !proposal && !rewriteError) return;
+    if (!assist && !proposal && !rewriteError && !rewriteNote) return;
     function onDoc(e: MouseEvent) {
       const target = e.target as Node;
       if (wrapRef.current?.contains(target) || popRef.current?.contains(target)) return;
       setAssist(null);
+      setRewriteNote(null);
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
         setAssist(null);
+        setRewriteNote(null);
         if (proposalRef.current) rejectProposal();
       }
     }
@@ -231,7 +242,7 @@ export function EditableText({
       document.removeEventListener("mousedown", onDoc);
       document.removeEventListener("keydown", onKey);
     };
-  }, [assist, proposal, rewriteError]);
+  }, [assist, proposal, rewriteError, rewriteNote]);
 
   function commit() {
     if (proposalRef.current) return;
@@ -291,14 +302,20 @@ export function EditableText({
     if (!source || source.length < 3 || source.length > 2500) return;
     setBusy(true);
     setRewriteError(null);
+    setRewriteNote(null);
     try {
-      const res = await apiFetch<{ text: string }>("/ai/rewrite", {
+      const res = await apiFetch<{ text: string; unchanged?: boolean }>("/ai/rewrite", {
         method: "POST",
         body: JSON.stringify({ text: source, mode, variant: proposalRef.current ? 1 : 0 }),
       });
       const next = (res.text || "").trim();
       if (!next) {
         setRewriteError("Couldn’t rewrite that text. Try again.");
+        return;
+      }
+      if (res.unchanged || sameRewrite(next, source)) {
+        // Nothing to accept: say so instead of showing an Accept button that changes nothing.
+        setRewriteNote("Looks good already, no change needed.");
         return;
       }
       const pending: Proposal = { mode, before, text: next };
@@ -360,7 +377,7 @@ export function EditableText({
     plainNow.length >= 3 &&
     plainNow.length <= 2500;
   const showRewriteActions = canRewrite && assist?.kind !== "spell";
-  const showPop = Boolean(assist || proposal || rewriteError || showRewriteActions);
+  const showPop = Boolean(assist || proposal || rewriteError || rewriteNote || showRewriteActions);
   if (readOnly && isPlaceholder(value)) return null;
 
   return (
@@ -417,6 +434,7 @@ export function EditableText({
         onInput={() => {
           if (suppressInput.current) return;
           userEditedRef.current = true;
+          setRewriteNote(null);
           if (proposalRef.current) {
             proposalRef.current = null;
             setProposal(null);
@@ -496,6 +514,9 @@ export function EditableText({
               <p className="mb-2.5 text-[12px] leading-snug text-[#1f2430]">{proposal.text}</p>
               {rewriteError && (
                 <p className="mb-2 text-[11px] leading-snug text-amber-700">{rewriteError}</p>
+              )}
+              {rewriteNote && (
+                <p className="mb-2 text-[11px] leading-snug text-[#2f7a50]" role="status" data-testid="rewrite-no-change">{rewriteNote}</p>
               )}
               <div
                 className="pointer-events-auto flex flex-wrap gap-1.5"
@@ -589,6 +610,12 @@ export function EditableText({
               )}
               {busy && (
                 <p className="mt-2 text-[11px] text-[#6b7280]">Rewriting…</p>
+              )}
+              {rewriteNote && !busy && (
+                <p className="mt-2 flex items-center gap-1.5 text-[11.5px] font-medium leading-snug text-[#2f7a50]" role="status" aria-live="polite" data-testid="rewrite-no-change">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#5aaa7a]" aria-hidden="true" />
+                  {rewriteNote}
+                </p>
               )}
               {rewriteError && (
                 <p className="mt-2 text-[11px] leading-snug text-amber-700">

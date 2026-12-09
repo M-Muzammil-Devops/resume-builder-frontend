@@ -12,6 +12,7 @@ import type { SectionSettings, SectionType } from "@/shared";
 import { defaultSectionSettings } from "@/shared";
 import { sectionItemIds, selectAddedItem } from "@/lib/selectAddedItem";
 import { useEditorStore } from "@/store/editorStore";
+import { FocusGuard, EscClose } from "@/components/a11y/FocusGuard";
 
 /**
  * Section-head toolbar (click section title / empty section area).
@@ -32,6 +33,8 @@ export function SectionToolbar({
   selectedIcon?: string;
   variant?: "full" | "summary";
 }) {
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
+  const removeRef = useRef<HTMLDivElement>(null);
   const removeSection = useEditorStore((s) => s.removeSection);
   const setModal = useEditorStore((s) => s.setModal);
   const addItem = useEditorStore((s) => s.addItem);
@@ -116,13 +119,47 @@ export function SectionToolbar({
         type="button"
         title="Delete section"
         aria-label="Delete section"
-        onClick={() => {
-          if (confirm("Remove this section?")) removeSection(sectionId);
-        }}
+        aria-haspopup="dialog"
+        aria-expanded={confirmingRemove}
+        onClick={() => setConfirmingRemove(true)}
         className="rb-toolbar-btn rounded p-1 text-[#5a6470] hover:text-rose-500"
       >
         <Trash2 size={12} />
       </button>
+      {confirmingRemove && (
+        <div
+          ref={removeRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="rb-remove-section-title"
+          data-testid="remove-section-confirm"
+          onMouseDown={(e) => e.preventDefault()}
+          className="absolute right-0 top-full z-[80] mt-2 w-56 whitespace-normal rounded-xl border border-[#e4e7ec] bg-white p-3 text-left shadow-xl"
+        >
+          <FocusGuard boxRef={removeRef} />
+          <EscClose onClose={() => setConfirmingRemove(false)} />
+          <p id="rb-remove-section-title" className="text-[13px] font-semibold text-[#3a414a]">
+            Remove this section?
+          </p>
+          <p className="mt-1 text-[11.5px] leading-snug text-[#626b76]">You can bring it back with Undo.</p>
+          <div className="mt-3 flex justify-end gap-2">
+            <button type="button" className="rounded-md px-2 py-1 text-[12px]" onClick={() => setConfirmingRemove(false)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              data-primary
+              className="rounded-md bg-rose-600 px-2 py-1 text-[12px] font-semibold text-white"
+              onClick={() => {
+                setConfirmingRemove(false);
+                removeSection(sectionId);
+              }}
+            >
+              Remove
+            </button>
+          </div>
+        </div>
+      )}
       {!isSummary && (
         <button
           type="button"

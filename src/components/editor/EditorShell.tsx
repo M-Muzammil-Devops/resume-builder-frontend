@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog, noticeDialog } from "@/components/a11y/ConfirmDialog";
 import dynamic from "next/dynamic";
 
 import Link from "next/link";
@@ -323,7 +324,7 @@ export function EditorShell({ documentId }: Props) {
     const existing = useEditorStore.getState().document;
     if (!existing) return;
     if (existing.isComplete) {
-      if (!window.confirm("Move this resume back to Draft? Your cover letters stay saved.")) return;
+      if (!(await confirmDialog({ title: "Move this resume back to Draft?", body: "Your cover letters stay saved.", confirmLabel: "Move to Draft" }))) return;
       setCompleting(true);
       try {
         await apiFetch(`/resumes/${documentId}`, {
@@ -333,7 +334,7 @@ export function EditorShell({ documentId }: Props) {
         useEditorStore.getState().commitDocument({ ...useEditorStore.getState().document!, isComplete: false });
         useEditorStore.getState().markSaved();
       } catch (err) {
-        alert(err instanceof Error ? err.message : "Could not move the resume back to Draft");
+        void noticeDialog("Could not move the resume back to Draft", err instanceof Error ? err.message : undefined);
       } finally {
         setCompleting(false);
       }
@@ -381,7 +382,7 @@ export function EditorShell({ documentId }: Props) {
       // Batch 2: finalizing offers an automatic cover letter (optional, "Skip for now").
       setLetterDialog("finalized");
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Could not finalize the resume");
+      void noticeDialog("Could not finalize the resume", err instanceof Error ? err.message : undefined);
     } finally {
       pauseAutosave.current = false;
       setCompleting(false);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { FocusGuard } from "@/components/a11y/FocusGuard";
+import { EscClose, FocusGuard } from "@/components/a11y/FocusGuard";
 import {
   CalendarDays,
   ChevronDown,
@@ -323,6 +323,7 @@ export function EntryToolbar({
           }}
         >
           <FocusGuard boxRef={confirmRef} />
+          <EscClose onClose={() => setConfirming(false)} />
           <p id="rb-delete-entry-title" className="text-[13px] font-semibold text-[#3a414a]">
             {isSkills ? "Remove this group?" : "Remove this entry?"}
           </p>

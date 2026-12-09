@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/a11y/ConfirmDialog";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Download, FileText, Mail, RefreshCw, Save, Sparkles, Trash2 } from "lucide-react";
@@ -143,9 +144,9 @@ function CoverLettersView() {
     return () => window.removeEventListener("beforeunload", onBefore);
   }, [dirty]);
 
-  function select(id: string) {
+  async function select(id: string) {
     if (id === selectedId) return;
-    if (dirty && !window.confirm("You have unsaved changes. Discard them?")) return;
+    if (dirty && !(await confirmDialog({ title: "Discard unsaved changes?", body: "You have unsaved changes in this letter.", confirmLabel: "Discard", danger: true }))) return;
     setMsg(null);
     setSelectedId(id);
     setQuery(id);
@@ -184,7 +185,7 @@ function CoverLettersView() {
       setDialog({});
       return;
     }
-    if (dirty && !window.confirm("Regenerating replaces the letter text with a new version. Continue?")) return;
+    if (dirty && !(await confirmDialog({ title: "Regenerate this letter?", body: "Regenerating replaces the letter text with a new version.", confirmLabel: "Regenerate" }))) return;
     setBusy("regen");
     setMsg(null);
     try {
@@ -220,7 +221,7 @@ function CoverLettersView() {
 
   async function remove() {
     if (!letter) return;
-    if (!window.confirm(`Delete "${letter.title}"? This cannot be undone.`)) return;
+    if (!(await confirmDialog({ title: `Delete "${letter.title}"?`, body: "This cannot be undone.", confirmLabel: "Delete", danger: true }))) return;
     setBusy("delete");
     try {
       await apiFetch(`/cover-letters/${letter.id}`, { method: "DELETE" });
