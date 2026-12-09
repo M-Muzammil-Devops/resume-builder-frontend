@@ -3216,8 +3216,12 @@ html {
 @media print { .resume-page .rb-editable-wrap::after { display: none !important; } }
 
 /* BUG-1852: the writing-tip / rewrite popover sits above the next entry and the next section. */
+/* BUG-1853: the "Remove this entry?" confirm also sits above the "+ Entry" bar and the next section. */
 .resume-page .rb-entry:has(.rb-assist-pop),
-.resume-page .rb-section-hit:has(.rb-assist-pop) {
+.resume-page .rb-section-hit:has(.rb-assist-pop),
+.resume-page .rb-entry:has([aria-labelledby="rb-delete-entry-title"]),
+.resume-page .rb-section-hit:has([aria-labelledby="rb-delete-entry-title"]),
+.resume-page [data-rb-type]:has([aria-labelledby="rb-delete-entry-title"]) {
   position: relative;
   z-index: 60 !important;
 }

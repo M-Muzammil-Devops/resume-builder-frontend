@@ -212,8 +212,13 @@ export function EntryToolbar({
   return (
     <div
       ref={ref}
-      className="rb-toolbar absolute -top-9 left-1/2 z-50 flex -translate-x-1/2 items-center gap-px rounded-lg border border-[#e4e7ec] bg-white px-0.5 py-0.5 shadow-md"
+      className="rb-toolbar absolute -top-9 left-1/2 z-50 flex w-max max-w-[92vw] -translate-x-1/2 items-center whitespace-nowrap gap-px rounded-lg border border-[#e4e7ec] bg-white px-0.5 py-0.5 shadow-md"
       onClick={(e) => e.stopPropagation()}
+      // Pressing a toolbar button must not blur the text being edited: the blur re-flows the page and the
+      // button moves out from under the pointer before the click lands (Skills group Delete at 768px).
+      onMouseDown={(e) => {
+        if (!(e.target as HTMLElement).closest("input,textarea,select,label,[contenteditable]")) e.preventDefault();
+      }}
     >
       <button
         type="button"

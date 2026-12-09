@@ -67,6 +67,8 @@ export function JobTailor() {
   const [addedSkills, setAddedSkills] = useState<Set<string>>(() => new Set());
   const [after, setAfter] = useState<{ score: number; loading: boolean; error?: string } | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
+  const [cached, setCached] = useState(false);
+  const over = Math.max(0, jd.trim().length - JD_MAX);
 
   const open = useMemo(() => (result ? result.changes.filter((c) => !status[c.id]) : []), [result, status]);
 
@@ -75,6 +77,11 @@ export function JobTailor() {
     if (!doc || loading) return;
     if (text.length < 80) {
       setError("Paste the full job description (at least a few lines).");
+      return;
+    }
+    if (text.length > JD_MAX) {
+      // BUG-1856: never cut the text silently and never spend a run on it.
+      setError(`This job description is ${text.length.toLocaleString("en-US")} characters. The limit is 12,000. Shorten it by ${(text.length - JD_MAX).toLocaleString("en-US")} characters (the role, responsibilities and requirements are enough).`);
       return;
     }
     setLoading(true);
@@ -95,12 +102,17 @@ export function JobTailor() {
       setResult(res.result);
       setStatus({});
       setAddedSkills(new Set());
-      setRemaining(res.remaining);
+      setRemaining(typeof res.remaining === "number" ? res.remaining : null);
+      setCached(Boolean(res.cached));
     } catch (err) {
-      const body = err instanceof ApiError ? (err.body as { result?: Result } | undefined) : undefined;
+      const body = err instanceof ApiError ? (err.body as { result?: Result; error?: unknown; remaining?: unknown } | undefined) : undefined;
       if (body?.result) setResult(body.result);
-      if (err instanceof ApiError && (err.status === 402 || err.status === 429 || err.status === 422 || err.status === 400)) setError(err.message);
-      else if (err instanceof ApiError && err.status === 401) setError("Sign in again to use AI tailoring.");
+      if (typeof body?.remaining === "number") setRemaining(body.remaining);
+      // BUG-1855: show the server's own words for every error code (apiFetch shortens long ones to "Request failed (N)").
+      const serverMessage = typeof body?.error === "string" && body.error !== "Internal Server Error" ? body.error.slice(0, 400) : null;
+      if (err instanceof ApiError && err.status === 401) setError("Sign in again to use AI tailoring.");
+      else if (err instanceof ApiError && err.status < 500 && serverMessage) setError(serverMessage);
+      else if (err instanceof ApiError && err.status < 500) setError(`${err.message}. Please try again.`);
       else setError("AI tailoring is not available right now. Please try again in a minute.");
     } finally {
       setLoading(false);
@@ -169,23 +181,35 @@ export function JobTailor() {
       <textarea
         data-testid="jd-input"
         value={jd}
-        maxLength={JD_MAX}
+        aria-invalid={over > 0}
+        aria-describedby="jd-count"
         onChange={(e) => setJd(e.target.value)}
         rows={5}
         placeholder="Paste the full job description here…"
         aria-label="Job description"
         className="mt-2 w-full resize-y rounded-lg border border-[#d8dee6] bg-white px-2.5 py-2 text-[12.5px] text-[#2b313a] outline-none focus:border-[#5aaa7a] focus:ring-2 focus:ring-[#5aaa7a]/20"
       />
-      <div className="mt-1 flex items-center justify-between text-[10.5px] text-[#8b939e]">
-        <span>{jd.length.toLocaleString()} / 12,000</span>
-        {remaining !== null && <span data-testid="jd-remaining">{remaining} AI runs left today</span>}
+      <div className="mt-1 flex items-center justify-between gap-2 text-[10.5px] text-[#626b76]">
+        <span id="jd-count" data-testid="jd-count" className={over > 0 ? "font-semibold text-red-700" : ""}>
+          {jd.trim().length.toLocaleString("en-US")} / 12,000
+        </span>
+        {remaining !== null && (
+          <span data-testid="jd-remaining">
+            {remaining} AI run{remaining === 1 ? "" : "s"} left today{cached ? " (this one was free)" : ""}
+          </span>
+        )}
       </div>
+      {over > 0 && (
+        <p data-testid="jd-over" role="alert" className="mt-1 rounded-md bg-red-50 px-2 py-1.5 text-[11px] leading-snug text-red-700">
+          {over.toLocaleString("en-US")} characters too long. Remove some text (keep the role, responsibilities and requirements). Nothing is cut for you and no run is used.
+        </p>
+      )}
       <button
         type="button"
         data-testid="jd-run"
         onClick={run}
-        disabled={loading || !doc}
-        className="mt-2 w-full rounded-lg bg-[#5aaa7a] px-3 py-2.5 text-[13px] font-semibold text-white transition hover:bg-[#4d966b] disabled:cursor-not-allowed disabled:opacity-60"
+        disabled={loading || !doc || over > 0}
+        className="mt-2 w-full rounded-lg bg-[#2f7a53] px-3 py-2.5 text-[13px] font-semibold text-white transition hover:bg-[#256944] disabled:cursor-not-allowed disabled:opacity-60"
       >
         {loading ? "Reading the job…" : result ? "Tailor again" : "Tailor with AI"}
       </button>
@@ -228,12 +252,12 @@ export function JobTailor() {
                   return (
                     <li key={c.id} data-testid={`jd-change-${c.id}`} className={clsx("rounded-lg border bg-white p-2.5", st === "accepted" ? "border-[#5aaa7a]" : "border-[#e4e7ec]", st === "rejected" && "opacity-60")}>
                       <p className="text-[10.5px] font-medium text-[#6b5b95]">{c.label}</p>
-                      <p className="mt-1 text-[12px] text-[#8b939e] line-through decoration-[#c5cbd3]">{c.original}</p>
+                      <p className="mt-1 text-[12px] text-[#626b76] line-through decoration-[#c5cbd3]">{c.original}</p>
                       <p className="mt-0.5 text-[12.5px] font-medium text-[#2b313a]">{c.suggestion}</p>
                       <div className="mt-2 flex items-center gap-2">
                         {!st && (
                           <>
-                            <button type="button" data-testid={`jd-accept-${c.id}`} onClick={() => accept(c)} className="rounded-md bg-[#5aaa7a] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#4d966b]">
+                            <button type="button" data-testid={`jd-accept-${c.id}`} onClick={() => accept(c)} className="rounded-md bg-[#2f7a53] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#256944]">
                               Accept
                             </button>
                             <button type="button" data-testid={`jd-reject-${c.id}`} onClick={() => setStatus((p) => ({ ...p, [c.id]: "rejected" }))} className="rounded-md border border-[#d8dee6] px-2.5 py-1 text-[11px] font-semibold text-[#4b5563] hover:bg-[#f5f6f8]">
@@ -288,6 +312,9 @@ export function JobTailor() {
             </div>
           )}
 
+          {result.tips.length > 0 && (
+            <h4 className="-mb-2 text-[11px] font-bold uppercase tracking-wide text-[#4b5563]">Ideas from the job post (add only if true)</h4>
+          )}
           {result.tips.length > 0 && (
             <ul className="list-disc space-y-1 pl-4 text-[11.5px] leading-snug text-[#4b5563]" data-testid="jd-tips">
               {result.tips.map((t) => (

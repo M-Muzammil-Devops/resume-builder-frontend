@@ -659,7 +659,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     updateSection(sectionId, (s) => {
       if (s.type === "skills") {
         const categories = s.categories.filter((c) => c.id !== itemId);
-        if (!categories.length) return s;
+        // The last group is cleared instead of silently kept, so "Delete" always does what it says.
+        if (!categories.length) return { ...s, categories: [{ id: createId("cat"), name: "", skills: [] }] };
         return { ...s, categories };
       }
       if (!("items" in s) || !Array.isArray(s.items)) return s;
