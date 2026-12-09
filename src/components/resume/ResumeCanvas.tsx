@@ -701,7 +701,8 @@ function ExperienceEntry({
             )}
             {/* Company + date + location on ONE row (Enhancv-style) */}
             <div className={clsx("mt-0.5 flex min-w-0 items-center", metaAligned ? "rb-company-line-aligned gap-0" : "rb-company-line gap-x-2")}>
-              {st.subtitle !== false && (
+              {/* A role with no company exports cleanly: no empty field, no leading dot. */}
+              {st.subtitle !== false && (!readOnly || Boolean(item.company?.trim())) && (
                 <CompanyAutocomplete
                   value={item.company}
                   accent={accent}
@@ -731,7 +732,7 @@ function ExperienceEntry({
                   onDateChange={(startDate, endDate) => patch({ startDate, endDate })}
                   onLocationChange={(location) => patch({ location })}
                   onDateOpenChange={setDateOpen}
-                  leadingDot={metaAligned && st.subtitle !== false}
+                  leadingDot={metaAligned && st.subtitle !== false && (!readOnly || Boolean(item.company?.trim()))}
                 />
               </div>
             </div>
