@@ -56,9 +56,35 @@ export function clearPendingRole(): void {
   }
 }
 
-const LEVEL_TEXT: Record<string, string> = { junior: "Junior", mid: "Mid-level", senior: "Senior" };
+const LEVEL_TEXT: Record<string, string> = {
+  junior: "Junior",
+  mid: "Mid-level",
+  senior: "Senior",
+  "team-lead": "Team Lead",
+  manager: "Manager",
+  director: "Director",
+  vp: "VP",
+  "c-level": "C-level",
+};
+const SMALL_WORDS = new Set(["and", "of", "the", "for", "in", "to", "a"]);
+const UPPER_WORDS = new Set(["qa", "ui", "ux", "it", "hr", "ai", "ml", "seo", "sre", "devops", "ios", "erp", "crm", "bi", "cto", "cfo", "ceo", "vp"]);
+
+/** BUG-1848: "backend" → "Backend", "ui-ux" → "UI UX". Data-free; keys are already validated by the regex. */
+export function roleNameFromKey(key: string): string {
+  const field = key.split("--")[1] ?? "";
+  return field
+    .split("-")
+    .filter(Boolean)
+    .map((w, i) => (UPPER_WORDS.has(w) ? (w === "devops" ? "DevOps" : w === "ios" ? "iOS" : w.toUpperCase()) : i > 0 && SMALL_WORDS.has(w) ? w : w[0].toUpperCase() + w.slice(1)))
+    .join(" ")
+    .slice(0, 80);
+}
+
+/** The template's display name, or "" when nothing reliable is known (callers then use neutral text). */
 export function pendingRoleLabel(p: PendingRole): string {
-  if (p.source === "library") return p.role || "Your";
+  const role = p.role.trim() || roleNameFromKey(p.key);
+  if (!role) return "";
+  if (p.source === "library" && p.role.trim()) return role;
   const level = LEVEL_TEXT[p.level] ?? "";
-  return [p.role || "Your", level ? `(${level})` : ""].filter(Boolean).join(" ");
+  return level ? `${role} (${level})` : role;
 }

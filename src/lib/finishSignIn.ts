@@ -1,6 +1,8 @@
 import { apiFetch, setSession } from "@/lib/api";
 import { continueAfterAuth, readPendingTemplate } from "@/lib/continueAfterAuth";
 import { parseLoginNext } from "@/lib/loginNext";
+import { readPendingRole, savePendingRole } from "@/lib/pendingRole";
+import { isLibraryKey, isRoleTemplateKey } from "@/lib/roleTemplates/keys";
 import { LANDING_TEMPLATES, PENDING_TEMPLATE_KEY, type LandingTemplate } from "@/lib/landingTemplates";
 
 /** Query string of /login or /register saved before an SSO redirect, so ?next=… survives the round trip. */
@@ -17,6 +19,7 @@ export async function finishSignIn(
   refreshToken?: string
 ) {
   setSession(token, refreshToken);
+  keepPendingRoleFromQuery(search);
   const next = parseLoginNext(search);
   if (next.kind === "template") {
     let pending = readPendingTemplate();
@@ -37,4 +40,18 @@ export async function finishSignIn(
     return;
   }
   await continueAfterAuth(push);
+}
+
+/**
+ * BUG-1848: Google/Facebook come back on /auth/callback with no query string, so a role/library pick that only
+ * lived in ?next=library&lib=… (no localStorage entry: other profile, storage cleared) would be lost.
+ * The saved /register query is passed in as `search`; turn it back into a pending entry before continueAfterAuth.
+ */
+function keepPendingRoleFromQuery(search: { get(name: string): string | null }) {
+  if (readPendingRole()) return;
+  const next = search.get("next");
+  const lib = search.get("lib");
+  const role = search.get("role");
+  if (next === "library" && isLibraryKey(lib)) savePendingRole({ key: lib, role: "", level: lib.split("--")[2] ?? "", source: "library" });
+  else if (next === "role" && isRoleTemplateKey(role)) savePendingRole({ key: role, role: "", level: role.split("--")[2] ?? "" });
 }
