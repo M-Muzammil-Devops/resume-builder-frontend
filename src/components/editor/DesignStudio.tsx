@@ -177,6 +177,11 @@ export function DesignStudio({ startOn }: { startOn?: "templates" | "design" }) 
       changes: editedCount(document),
       summary: designSummary(document),
       differsFromTemplate: JSON.stringify(document.design) !== JSON.stringify(templateDefaultDesign(document)),
+      templateColours: (() => {
+        const base = templateDefaultDesign(document);
+        const same = (a?: string, b?: string) => (a || "").toLowerCase() === (b || "").toLowerCase();
+        return same(document.design.accentColor, base.accentColor) && same(document.design.inkColor || "#343334", base.inkColor || "#343334");
+      })(),
     };
   }, [document]);
 
@@ -190,6 +195,9 @@ export function DesignStudio({ startOn }: { startOn?: "templates" | "design" }) 
     LANDING_TEMPLATES.find((t) => t.templateId === document.templateId || t.id === document.templateId)?.name ??
     "Your template";
   const spacing = SPACING.find((s) => s.lineHeight === d.lineHeight && s.sectionSpacing === d.sectionSpacing);
+  const lookSpacing =
+    look && look.patch.lineHeight === d.lineHeight && look.patch.sectionSpacing === d.sectionSpacing ? `${look.name} spacing` : null;
+  const spacingLabel = spacing?.label ?? lookSpacing ?? (d.lineHeight > 2 ? "Roomy · custom" : d.lineHeight < 1 ? "Tight · custom" : "Normal · custom");
   const margins = pageMarginsIn(d);
   const headerAlign = d.headerAlign || (d.headerStyle === "centered" ? "center" : "left");
   const stacked = d.entryLayout === "stacked" || d.entryLayout === "date-left";
@@ -271,13 +279,15 @@ export function DesignStudio({ startOn }: { startOn?: "templates" | "design" }) 
                       <Check size={11} strokeWidth={3} aria-hidden />
                     </span>
                   )}
-                  <span className="block aspect-[4/3] overflow-hidden rounded-md border border-slate-100 bg-white">
+                  <span className="relative block aspect-[4/3] overflow-hidden rounded-md border border-slate-100 bg-white">
                     <LookThumb id={l.id} />
+                    {on && (
+                      <span data-testid="look-in-use" className="absolute bottom-1 left-1 rounded bg-emerald-50 px-1 text-[8.5px] font-bold uppercase leading-[14px] text-emerald-700 ring-1 ring-emerald-200">
+                        In use
+                      </span>
+                    )}
                   </span>
-                  <span className="mt-1 flex items-center gap-1 truncate text-[12px] font-bold text-slate-900">
-                    {l.name}
-                    {on && <span className="rounded bg-emerald-50 px-1 text-[8.5px] font-bold uppercase text-emerald-700">In use</span>}
-                  </span>
+                  <span className="mt-1 truncate text-[12px] font-bold text-slate-900">{l.name}</span>
                   <span className="line-clamp-2 text-[10.5px] leading-tight text-slate-500">{l.note}</span>
                 </button>
               );
@@ -291,7 +301,7 @@ export function DesignStudio({ startOn }: { startOn?: "templates" | "design" }) 
           onToggle={() => toggle("template")}
           icon={<Palette size={15} aria-hidden />}
           title="Template & colour"
-          summary={`${templateName} · ${pair?.label ?? "Custom colour"}`}
+          summary={`${templateName} · ${pair?.label ?? (state.templateColours ? "Template colours" : "Custom colour")}`}
           question="Which design and which colours?"
           canReset={isEdited("template")}
           onReset={() => updateDesign(resetSectionDesign(document, "template"))}
@@ -374,7 +384,7 @@ export function DesignStudio({ startOn }: { startOn?: "templates" | "design" }) 
           onToggle={() => toggle("font")}
           icon={<Type size={15} aria-hidden />}
           title="Font & spacing"
-          summary={`${d.fontFamily} · ${spacing?.label ?? "Custom spacing"}`}
+          summary={`${d.fontFamily} · ${spacingLabel}`}
           question="Which font, and how tight should it be?"
           canReset={isEdited("font")}
           onReset={() => updateDesign(resetSectionDesign(document, "font"))}

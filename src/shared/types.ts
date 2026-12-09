@@ -412,6 +412,8 @@ export interface ResumeContent {
   sections: ResumeSection[];
   /** BUG-1240b: field path -> untouched sample value (see sampleMarks.ts). */
   sampleFields?: Record<string, string>;
+  /** Plan A2 (Rearrange): sections kept but not shown on the page or in any export. */
+  hiddenSectionIds?: string[];
   leftColumnIds: string[];
   rightColumnIds: string[];
 }

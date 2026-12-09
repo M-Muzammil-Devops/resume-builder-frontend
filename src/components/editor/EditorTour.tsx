@@ -7,9 +7,9 @@ import { useEditorStore } from "@/store/editorStore";
 export const TOUR_EVENT = "rb-start-tour";
 
 const STEPS = [
-  { target: "[data-testid=tool-guided]", title: "Your sections live here", body: "Work top to bottom. A check mark tells you a section is done." },
-  { target: "[data-testid=tool-improve]", title: "Make a line stronger", body: "Pick a line on the page, then Improve Text suggests a better version. You choose what to keep." },
-  { target: ".editor-canvas-frame", title: "Click to edit", body: "Click any text on the page to change it. Changes save automatically." },
+  { target: "[data-testid=tool-guided]", title: "Start with Guided edit", body: "It asks one simple question at a time, so you never stare at a blank page." },
+  { target: ".editor-canvas-frame", title: "Click any text to edit", body: "Sample text from the template is only a hint. Click it and type your own. Changes save automatically." },
+  { target: "[data-testid=tool-design]", title: "Pick a look", body: "Design & Font opens on six ready looks. One tap changes the style, never your text." },
   { target: "[data-testid=tool-ats]", title: "Check your ATS score", body: "See how job portals read your resume, and what to fix first." },
 ] as const;
 
@@ -104,29 +104,35 @@ export function EditorTour() {
           style={{ top: box.top - 4, left: box.left - 4, width: box.width + 8, height: Math.min(box.height + 8, canvas ? 120 : 9999), boxShadow: "0 0 0 9999px rgba(15,23,42,0.35)" }}
         />
       )}
-      <div className="absolute rounded-xl bg-white p-4 shadow-2xl" style={{ top, left, width: W }}>
-        <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#4d9d92]" data-testid="tour-count">
-          Tour {step + 1} of {STEPS.length}
+      <div className="rb-studio absolute rounded-xl bg-white p-4 shadow-2xl" style={{ top, left, width: W }}>
+        <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#4338ca]" data-testid="tour-count">
+          Tour · step {step + 1} of {STEPS.length}
         </div>
         <div className="mt-1 text-[15px] font-bold text-slate-900">{s.title}</div>
         <p className="mt-1 text-[12.5px] leading-snug text-slate-600">{s.body}</p>
-        <div className="mt-3 flex items-center justify-between">
-          <button type="button" data-testid="tour-skip" onClick={finish} className="text-[12px] text-slate-500 hover:text-slate-800">
-            Skip
-          </button>
-          <div className="flex items-center gap-2">
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1" aria-hidden>
+            {STEPS.map((_, i) => (
+              <span key={i} className={i === step ? "h-1.5 w-1.5 rounded-full bg-[#4338ca]" : "h-1.5 w-1.5 rounded-full bg-slate-300"} />
+            ))}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button type="button" data-testid="tour-skip" onClick={finish} className="rounded-lg px-2 py-1.5 text-[12px] font-semibold text-slate-600 hover:bg-slate-100">
+              Skip tour
+            </button>
             {step > 0 && (
-              <button type="button" onClick={() => setStep(step - 1)} className="rounded-lg px-2 py-1.5 text-[12px] font-semibold text-slate-600 hover:bg-slate-100">
+              <button type="button" data-testid="tour-back" onClick={() => setStep(step - 1)} className="rounded-lg px-2 py-1.5 text-[12px] font-semibold text-slate-600 hover:bg-slate-100">
                 Back
               </button>
             )}
             <button
               type="button"
               data-testid="tour-next"
+              autoFocus
               onClick={() => (last ? finish() : setStep(step + 1))}
-              className="rounded-lg bg-slate-900 px-3 py-1.5 text-[12px] font-semibold text-white"
+              className="rounded-lg bg-[#16a34a] px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-[#15803d]"
             >
-              {last ? "Done" : "Next"}
+              {last ? "Done" : "Next →"}
             </button>
           </div>
         </div>

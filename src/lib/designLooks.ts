@@ -236,3 +236,25 @@ export function designSummary(doc: ResumeDocument): string {
   const m = pageMarginsIn(doc.design);
   return `${look} · ${isLetterPage(doc.design.pageSize) ? "Letter" : "A4"} · ${m.x.toFixed(2)} in`;
 }
+
+/** Rearrange "Reset section order": the column order the current template gives these sections. */
+export function templateSectionOrder(doc: ResumeDocument): { leftColumnIds: string[]; rightColumnIds: string[] } {
+  const { content } = templateDesignFor(doc, currentMeta(doc));
+  const sections = doc.content.sections.filter((s) => s.type !== "header");
+  const used = new Set<string>();
+  // Template orders name section ids or types ("experience"); map each to one of this resume's sections.
+  const pick = (ref: string) => {
+    const hit = sections.find((s) => s.id === ref && !used.has(s.id)) ?? sections.find((s) => s.type === ref && !used.has(s.id));
+    if (!hit) return null;
+    used.add(hit.id);
+    return hit.id;
+  };
+  const left = content.leftColumnIds.map(pick).filter((id): id is string => Boolean(id));
+  const right = content.rightColumnIds.map(pick).filter((id): id is string => Boolean(id));
+  // Sections the template doesn't know keep their current column, after the template's own.
+  for (const s of sections) {
+    if (used.has(s.id)) continue;
+    (doc.content.rightColumnIds.includes(s.id) && right.length ? right : left).push(s.id);
+  }
+  return { leftColumnIds: left, rightColumnIds: right };
+}

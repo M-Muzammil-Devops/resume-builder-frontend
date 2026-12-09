@@ -121,6 +121,11 @@ export function resumeStrength(doc: ResumeDocument): number {
   return Math.round((100 * (done + quantified)) / (steps.length + 1));
 }
 
+/** Plain word next to the strength %. */
+export function strengthLabel(n: number): string {
+  return n < 40 ? "Needs work" : n < 70 ? "Getting there" : n < 90 ? "Good" : "Strong";
+}
+
 /* ---------- inputs ---------- */
 
 function useDraft(value: string, commit: (v: string) => void, delay = 400) {
@@ -388,7 +393,7 @@ function ExperienceForm({ s }: { s: Exp }) {
                         sample={sample}
                         onCommit={(v) => setBullets(it.id, (list) => list.map((x, i) => (i === bi ? v : x)))}
                         placeholder="Action + what you did + the result, with a number."
-                        hint={!sample && vagueBullet(b) ? <p className="mt-1 text-[11px] font-medium text-amber-700">Vague: add a number or a result.</p> : null}
+                        hint={!sample && vagueBullet(b) ? <p data-testid="guide-tip" className="mt-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-800">💡 Add a number or result to make it stronger.</p> : null}
                       />
                       <div className="pt-6">
                         <IconBtn label={`Remove bullet ${bi + 1}`} onClick={() => setBullets(it.id, (list) => list.filter((_, i) => i !== bi))}><X size={14} /></IconBtn>
@@ -549,10 +554,12 @@ export function GuidePanel({ onClose }: { onClose?: () => void } = {}) {
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
             <span>Resume strength</span>
-            <span data-testid="guide-strength" className="text-slate-800 dark:text-slate-100">{strength}%</span>
+            <span data-testid="guide-strength" className="text-slate-800 dark:text-slate-100">
+              {strength}% · <span data-testid="guide-strength-label" className={strength < 40 ? "text-amber-700" : strength < 70 ? "text-slate-700" : "text-emerald-700"}>{strengthLabel(strength)}</span>
+            </span>
           </div>
           <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700" role="progressbar" aria-label="Resume strength" aria-valuenow={strength} aria-valuemin={0} aria-valuemax={100}>
-            <div className="h-full rounded-full bg-[#0f5f59] transition-all dark:bg-emerald-400" style={{ width: `${strength}%` }} />
+            <div className={clsx("h-full rounded-full transition-all", strength < 40 ? "bg-amber-500" : "bg-[#0f5f59] dark:bg-emerald-400")} style={{ width: `${strength}%` }} />
           </div>
         </div>
         <button type="button" aria-label="Close guided editing" onClick={() => (onClose ? onClose() : setActivePanel(null))} className="rounded-md p-1 text-[#9aa3ad] hover:bg-[#f1f3f5] hover:text-[#4b5563]">
@@ -622,6 +629,7 @@ export function GuidePanel({ onClose }: { onClose?: () => void } = {}) {
                   </div>
                 )}
               </div>
+              {current.type !== "header" && <ResetSectionButton sectionId={current.id} name={sectionTitle(current)} />}
               <div className="mt-5 flex items-center justify-between gap-2 pb-6">
                 <button
                   type="button"
@@ -655,6 +663,40 @@ export function GuidePanel({ onClose }: { onClose?: () => void } = {}) {
             </>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** "Reset this section": back to starter text for this one section only, after a confirm. Undo (↶) restores it. */
+function ResetSectionButton({ sectionId, name }: { sectionId: string; name: string }) {
+  const [ask, setAsk] = useState(false);
+  const resetSection = useEditorStore((s) => s.resetSection);
+  if (!ask) {
+    return (
+      <button type="button" data-testid="guide-reset-section" onClick={() => setAsk(true)} className="mt-4 text-[12px] font-semibold text-red-700 hover:underline">
+        ↺ Reset this section
+      </button>
+    );
+  }
+  return (
+    <div role="alertdialog" aria-label={`Reset ${name}`} className="mt-4 rounded-lg border border-red-200 bg-red-50 p-2.5 text-[12px] text-red-800">
+      <p>Clear the text in {name} only? You can undo with ↶ right after.</p>
+      <div className="mt-2 flex justify-end gap-2">
+        <button type="button" onClick={() => setAsk(false)} className="rounded-md px-2.5 py-1 font-semibold text-slate-600 hover:bg-white">
+          Cancel
+        </button>
+        <button
+          type="button"
+          data-testid="guide-reset-section-yes"
+          onClick={() => {
+            resetSection(sectionId);
+            setAsk(false);
+          }}
+          className="rounded-md bg-red-600 px-2.5 py-1 font-semibold text-white"
+        >
+          Reset section
+        </button>
       </div>
     </div>
   );

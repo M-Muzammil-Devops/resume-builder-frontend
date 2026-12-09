@@ -11,6 +11,7 @@ import {
   defaultSectionSettings,
   markNewEntries,
   pruneSampleMarks,
+  markSampleContent,
   touchSampleValue,
   resolveLandingPreset,
   type ResumeDesign,
@@ -21,7 +22,7 @@ import {
 } from "@/shared";
 
 export type SaveStatus = "idle" | "saving" | "saved" | "error";
-export type ActivePanel = null | "improve" | "templates" | "design" | "share" | "guide" | "ats";
+export type ActivePanel = null | "improve" | "templates" | "design" | "share" | "guide" | "ats" | "rearrange";
 export type EditorModal = null | "ats" | "rearrange" | "addSection" | "preview" | "download";
 
 export type ImproveFocus = {
@@ -61,6 +62,8 @@ type EditorState = {
   removeItem: (sectionId: string, itemId: string) => void;
   moveItem: (sectionId: string, itemId: string, delta: -1 | 1) => void;
   removeSection: (sectionId: string) => void;
+  /** Guided edit "Reset this section": starter text again (marked sample, so it never exports). Undo restores. */
+  resetSection: (sectionId: string) => void;
   setSaveStatus: (status: SaveStatus) => void;
   setActivePanel: (panel: ActivePanel) => void;
   setModal: (modal: EditorModal) => void;
@@ -434,6 +437,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     if (current.content.sampleFields && next.content && !next.content.sampleFields) {
       next = { ...next, content: { ...next.content, sampleFields: current.content.sampleFields } };
     }
+    // Rearrange: hidden sections stay hidden across edits that rebuild the content object.
+    if (current.content.hiddenSectionIds && next.content && !("hiddenSectionIds" in next.content)) {
+      next = { ...next, content: { ...next.content, hiddenSectionIds: current.content.hiddenSectionIds } };
+    }
     next = { ...next, content: pruneSampleMarks(next.content) };
     const unchanged =
       JSON.stringify({ ...current, updatedAt: "" }) === JSON.stringify({ ...next, updatedAt: "" });
@@ -591,6 +598,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     get().commitDocument({
       ...document,
       content: {
+        ...document.content,
         sections: [...document.content.sections, section],
         leftColumnIds,
         rightColumnIds,
@@ -607,12 +615,33 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     get().commitDocument({
       ...document,
       content: {
+        ...document.content,
+        ...(document.content.hiddenSectionIds ? { hiddenSectionIds: document.content.hiddenSectionIds.filter((id) => id !== sectionId) } : {}),
         sections: document.content.sections.filter((s) => s.id !== sectionId),
         leftColumnIds: document.content.leftColumnIds.filter((id) => id !== sectionId),
         rightColumnIds: document.content.rightColumnIds.filter((id) => id !== sectionId),
       },
     });
     set({ selectedSectionId: null });
+  },
+
+  resetSection: (sectionId) => {
+    const { document } = get();
+    if (!document) return;
+    const current = document.content.sections.find((s) => s.id === sectionId);
+    if (!current || current.type === "header") return;
+    const starter = emptySection(current.type as Exclude<SectionType, "header">);
+    const fresh = { ...starter, id: current.id, title: current.title, ...("settings" in current && current.settings ? { settings: current.settings } : {}) } as ResumeSection;
+    const marks = (markSampleContent({ sections: [fresh], leftColumnIds: [], rightColumnIds: [] } as ResumeDocument["content"]) as ResumeDocument["content"]).sampleFields ?? {};
+    get().commitDocument({
+      ...document,
+      content: {
+        ...document.content,
+        sections: document.content.sections.map((s) => (s.id === sectionId ? fresh : s)),
+        sampleFields: { ...(document.content.sampleFields ?? {}), ...marks },
+      },
+    });
+    set({ selectedItemId: null });
   },
 
   removeItem: (sectionId, itemId) => {

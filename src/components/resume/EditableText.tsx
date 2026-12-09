@@ -53,7 +53,12 @@ type AssistState = {
   kind: AssistKind;
   original: string;
   suggestion?: string;
+  /** Wording tip text (Plan A2 writing tip); default is the hard-to-read hint. */
+  tip?: string;
 } | null;
+
+/** Plan A2 writing tip: a bullet that opens with a weak phrase instead of an action verb. */
+const WEAK_START = /^(responsible for|worked on|helped( with| to)?|duties included|tasked with|in charge of|involved in)\b/i;
 
 const OFF_KEY = "rb_field_assist_off";
 
@@ -172,7 +177,15 @@ export function EditableText({
       if (wordingAssist && isHardToReadBullet(plain)) {
         const key = `wording:${plain.slice(0, 40).toLowerCase()}`;
         if (!ignored.has(key)) {
-          setAssist({ kind: "wording", original: plain });
+          setAssist({ kind: "wording", original: plain, tip: "This sentence is hard to read. Try splitting it in two." });
+          return;
+        }
+      }
+
+      if (wordingAssist && WEAK_START.test(plain)) {
+        const key = `wording:${plain.slice(0, 40).toLowerCase()}`;
+        if (!ignored.has(key)) {
+          setAssist({ kind: "wording", original: plain, tip: "Start with a strong verb, like Led, Built or Cut, then add the result." });
           return;
         }
       }
@@ -528,9 +541,8 @@ export function EditableText({
                     <span className="h-1.5 w-1.5 rounded-full bg-[#f59e0b]" />
                     Wording &amp; Readability
                   </div>
-                  <p className="mb-2.5 text-[12px] leading-snug text-[#4b5563]">
-                    This sentence is hard to read. Split it and use one sentence per
-                    bullet.
+                  <p className="mb-2.5 text-[12px] leading-snug text-[#4b5563]" data-testid="writing-tip">
+                    {assist.tip ?? "This sentence is hard to read. Try splitting it in two."}
                   </p>
                 </>
               )}
@@ -599,7 +611,7 @@ export function EditableText({
                       setAssist(null);
                     }}
                   >
-                    Turn Off
+                    Turn off tips
                   </button>
                   <button
                     type="button"

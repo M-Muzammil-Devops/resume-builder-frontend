@@ -29,7 +29,6 @@ import { SiteLogo } from "@/components/brand/SiteLogo";
 import { TextFormatToolbar } from "@/components/resume/TextFormatToolbar";
 import { ImproveTextPanel } from "@/components/editor/ImproveTextPanel";
 import { AtsModal } from "@/components/editor/AtsModal";
-import { RearrangeModal } from "@/components/editor/RearrangeModal";
 import { GuidePanel } from "@/components/editor/GuidePanel";
 import { AtsPanel, useAtsScore } from "@/components/editor/AtsPanel";
 import { ColourDock } from "@/components/editor/ColourDock";
@@ -51,6 +50,13 @@ const DesignStudio = dynamic(() => import("@/components/editor/DesignStudio").th
   ssr: false,
   loading: () => <div className="h-full w-full bg-white" aria-busy="true" />,
 });
+
+const RearrangePanel = dynamic(() => import("@/components/editor/RearrangePanel").then((m) => m.RearrangePanel), {
+  ssr: false,
+  loading: () => <div className="h-full w-full bg-white" aria-busy="true" />,
+});
+// The visual two-column layout dialog is only needed when opened from the Rearrange panel.
+const RearrangeModal = dynamic(() => import("@/components/editor/RearrangeModal").then((m) => m.RearrangeModal), { ssr: false });
 
 type Props = {
   documentId: string;
@@ -410,6 +416,8 @@ export function EditorShell({ documentId }: Props) {
       <GuidePanel />
     ) : activePanel === "ats" ? (
       <AtsPanel />
+    ) : activePanel === "rearrange" ? (
+      <RearrangePanel />
     ) : null;
 
   const frameW = canvasSize.w * canvasZoom;
@@ -549,7 +557,7 @@ export function EditorShell({ documentId }: Props) {
           <aside
             className={clsx(
               "editor-side-panel relative z-30 flex h-full shrink-0 flex-col overflow-hidden border-r border-[#e4e7ec] bg-white shadow-[4px_0_24px_rgba(30,35,42,0.06)]",
-              activePanel === "guide" ? "editor-side-panel--guide" : activePanel === "ats" ? "editor-side-panel--ats" : activePanel === "design" || activePanel === "templates" ? "editor-side-panel--studio" : "w-[300px]"
+              activePanel === "guide" ? "editor-side-panel--guide" : activePanel === "ats" ? "editor-side-panel--ats" : activePanel === "design" || activePanel === "templates" || activePanel === "rearrange" ? "editor-side-panel--studio" : "w-[300px]"
             )}
           >
             {sidePanel}
@@ -631,8 +639,15 @@ export function EditorShell({ documentId }: Props) {
               </button>
               <button
                 type="button"
-                onClick={() => setModal("rearrange")}
-                className="editor-tool-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-white"
+                data-testid="tool-rearrange"
+                onClick={() => setActivePanel(activePanel === "rearrange" ? null : "rearrange")}
+                aria-pressed={activePanel === "rearrange"}
+                className={clsx(
+                  "editor-tool-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
+                  activePanel === "rearrange"
+                    ? "bg-[#dce8e6] text-[var(--rb-teal-dark)] ring-1 ring-[#a8c9c4]"
+                    : "text-slate-600 hover:bg-white"
+                )}
               >
                 <ListOrdered size={14} />
                 Rearrange

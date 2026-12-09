@@ -2454,6 +2454,31 @@ function columnWidth(layout: "single" | "wide-left" | "equal" | "wide-right") {
   }
 }
 
+/** Plan A2: a section with no entries shows a dashed "click to add one" box in the editor (never in exports). */
+function hasNoEntries(section: ResumeSection): boolean {
+  if (section.type === "skills") return !section.categories?.length;
+  return "items" in section && Array.isArray(section.items) && section.items.length === 0;
+}
+
+function EmptySectionCard({ section }: { section: ResumeSection }) {
+  const name = String(("title" in section && section.title) || section.type).replace(/<[^>]+>/g, "").trim();
+  const label = name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
+  return (
+    <button
+      type="button"
+      data-testid={`empty-section-${section.type}`}
+      data-rb-ui
+      onClick={(e) => {
+        e.stopPropagation();
+        useEditorStore.getState().addItem(section.id);
+      }}
+      className="rb-empty-section mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-slate-300 px-3 py-3 text-[12px] font-semibold text-slate-500 hover:border-slate-400 hover:bg-slate-50 hover:text-slate-700 print:hidden"
+    >
+      + {label} · empty section. Click to add one
+    </button>
+  );
+}
+
 export function ResumeCanvas({
   readOnly = false,
   floatActions,
@@ -2621,7 +2646,12 @@ export function ResumeCanvas({
             const section = byId[id];
             if (!section || section.type === "header") return null;
             if (readOnly && sectionIsEmpty(section)) return null;
-            return <div key={id}>{renderBody(section, accent, updateSection, chrome, readOnly)}</div>;
+            return (
+                <div key={id}>
+                  {renderBody(section, accent, updateSection, chrome, readOnly)}
+                  {!readOnly && hasNoEntries(section) && <EmptySectionCard section={section} />}
+                </div>
+              );
           })}
         </div>
       ) : (
@@ -2634,7 +2664,12 @@ export function ResumeCanvas({
               const section = byId[id];
               if (!section || section.type === "header") return null;
               if (readOnly && sectionIsEmpty(section)) return null;
-              return <div key={id}>{renderBody(section, accent, updateSection, chrome, readOnly)}</div>;
+              return (
+                <div key={id}>
+                  {renderBody(section, accent, updateSection, chrome, readOnly)}
+                  {!readOnly && hasNoEntries(section) && <EmptySectionCard section={section} />}
+                </div>
+              );
             })}
           </div>
           <div
@@ -2656,7 +2691,12 @@ export function ResumeCanvas({
               const section = byId[id];
               if (!section || section.type === "header") return null;
               if (readOnly && sectionIsEmpty(section)) return null;
-              return <div key={id}>{renderBody(section, accent, updateSection, chrome, readOnly)}</div>;
+              return (
+                <div key={id}>
+                  {renderBody(section, accent, updateSection, chrome, readOnly)}
+                  {!readOnly && hasNoEntries(section) && <EmptySectionCard section={section} />}
+                </div>
+              );
             })}
           </div>
         </div>

@@ -128,7 +128,7 @@ export function SectionToolbar({
           type="button"
           title="Move section"
           aria-label="Move section"
-          onClick={() => setModal("rearrange")}
+          onClick={() => useEditorStore.getState().setActivePanel("rearrange")}
           className="rb-toolbar-btn rounded p-1 text-[#5a6470] hover:text-[var(--rb-teal-dark)]"
         >
           <ArrowUpDown size={12} />
