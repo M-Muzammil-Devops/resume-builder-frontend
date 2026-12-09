@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ResumeCanvas } from "@/components/resume/ResumeCanvas";
 import clsx from "clsx";
 import { AlertTriangle, Check, Download, X } from "lucide-react";
 import { flattenResumeText } from "@/lib/atsEngine";
@@ -12,7 +13,8 @@ import { useEscapeClose } from "@/hooks/useEscapeClose";
 import { countResumeSections, sectionLimitBlocked } from "@/shared/sectionLimit";
 import { UpgradeSectionsDialog, sectionLimitFromBody } from "@/components/plan/UpgradeSectionsDialog";
 import { countUneditedSamples } from "@/lib/sampleReminder";
-import { isLetterPage, type ResumeDocument } from "@/shared";
+import { isLetterPage } from "@/shared";
+import { atsVersion } from "@/lib/atsVersion";
 import { useAtsScore } from "@/components/editor/AtsPanel";
 
 type Format = "pdf" | "ats" | "docx" | "txt";
@@ -23,40 +25,6 @@ const FORMATS: { id: Format; badge: string; title: string; note: string; tag?: s
   { id: "txt", badge: "TXT", title: "Text (TXT)", note: "Plain text for pasting into forms." },
 ];
 const EXT: Record<Format, string> = { pdf: ".pdf", ats: ".pdf", docx: ".docx", txt: ".txt" };
-
-/** One simple column for strict portals: every section in reading order, no photo, plain header. */
-export function atsVersion(doc: ResumeDocument): Pick<ResumeDocument, "content" | "design"> {
-  const ids = [...(doc.content.leftColumnIds || []), ...(doc.content.rightColumnIds || [])];
-  return {
-    content: {
-      ...doc.content,
-      leftColumnIds: ids,
-      rightColumnIds: [],
-      sections: doc.content.sections.map((s) =>
-        s.type === "header" ? ({ ...s, settings: { ...(s.settings || {}), photo: false } } as typeof s) : s
-      ),
-    },
-    design: {
-      ...doc.design,
-      columnLayout: "single",
-      headerStyle: "default",
-      headerAlign: "left",
-      background: "white",
-      sectionHeadingStyle: "underline",
-      entryLayout: doc.design.entryLayout === "date-left" ? "side-meta" : doc.design.entryLayout,
-      skillsArrangement: "comma",
-    },
-  };
-}
-
-/** Pages the live page needs, measured from the editor canvas (unscaled height / sheet height). */
-function measurePages(letter: boolean): number | null {
-  if (typeof window === "undefined") return null;
-  const el = window.document.querySelector(".editor-canvas-scale .resume-page") as HTMLElement | null;
-  if (!el) return null;
-  const sheet = letter ? 1056 : 1123;
-  return Math.max(1, Math.ceil((el.scrollHeight - 4) / sheet));
-}
 
 function snapshotHtml(): string {
   if (typeof window === "undefined") return "";
@@ -82,14 +50,25 @@ export function DownloadModal({ documentId }: { documentId: string }) {
   const letter = isLetterPage(document?.design.pageSize);
   const [pages, setPages] = useState<number | null>(null);
   const [snap, setSnap] = useState("");
+  const measureRef = useRef<HTMLDivElement>(null);
+  // BUG-1839: pages are counted on a hidden print-equivalent render of the export copy (sample text removed),
+  // not on the editor canvas, which still shows sample text and editing hints.
+  const exportDoc = useMemo(() => (document ? scrubPlaceholders(document) : undefined), [document]);
   useEffect(() => {
-    // Measured after the paper size settles on the canvas.
-    const t = window.setTimeout(() => {
-      setPages(measurePages(letter));
+    const read = () => {
+      const root = measureRef.current;
+      const n = root?.querySelectorAll(".resume-sheet").length || 0;
+      if (n) setPages(n);
       setSnap(snapshotHtml());
-    }, 120);
-    return () => window.clearTimeout(t);
-  }, [letter]);
+    };
+    const t1 = window.setTimeout(read, 150);
+    const t2 = window.setTimeout(read, 600);
+    void window.document.fonts?.ready.then(() => window.setTimeout(read, 50));
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [exportDoc, letter]);
   const plain = useMemo(
     () => (document ? withProvenance(document.content, () => flattenResumeText(scrubPlaceholders(document))) : ""),
     [document]
@@ -251,6 +230,9 @@ export function DownloadModal({ documentId }: { documentId: string }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2a2438]/55 p-4 backdrop-blur-[1px] max-[720px]:items-end max-[720px]:p-0">
+      <div ref={measureRef} aria-hidden inert className="rb-print-measure pointer-events-none fixed left-[-30000px] top-0 overflow-hidden" style={{ visibility: "hidden" }}>
+        {exportDoc && <ResumeCanvas readOnly documentOverride={exportDoc} />}
+      </div>
       <div
         role="dialog"
         aria-modal="true"

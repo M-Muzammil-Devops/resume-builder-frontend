@@ -187,7 +187,7 @@ export function AtsPanel() {
     }
     useEditorStore.getState().commitDocument(doc);
     // BUG-1837: added keywords are re-scored right away, not after the typing debounce.
-    window.setTimeout(() => void analyze(appliedJd), 150);
+    window.setTimeout(() => void analyze(appliedJd), 0);
     showToast(added.length === 1 ? `Added "${added[0]}" to Skills` : `Added ${added.length} skills. Review each one.`);
   }
 

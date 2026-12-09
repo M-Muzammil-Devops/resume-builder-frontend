@@ -34,15 +34,15 @@ export default function NewResumeWizard() {
 
   const roles = useMemo(() => POSITIONS.filter((p) => p.group === dept), [dept]);
   const role = roles.find((r) => r.title === roleTitle) ?? null;
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const resumeName = nameDraft ?? (role ? `${role.title} Resume` : "");
   const step = !dept ? 1 : !role ? 2 : 3;
 
   function pickDept(name: string) {
     setDept(name);
-    const first = POSITIONS.find((p) => p.group === name);
-    if (first) {
-      setRoleTitle(first.title);
-      setLevel(first.lv ?? "mid");
-    }
+    // BUG-1843: the user picks the role; nothing is chosen for them.
+    setRoleTitle("");
+    setLevel("mid");
     setTplId((cur) => cur ?? templates[0]?.id ?? null);
   }
 
@@ -58,7 +58,7 @@ export default function NewResumeWizard() {
     setBusy(true);
     setError(null);
     try {
-      const id = await createWizardResume({ dept: role.dept, field: role.field, role: role.title, level, templateId: tplId });
+      const id = await createWizardResume({ dept: role.dept, field: role.field, role: role.title, level, templateId: tplId, name: resumeName });
       router.push(`/user/editor/${id}`);
     } catch (err) {
       setError(friendlyError(err, "Could not create your resume. Please try again."));
@@ -139,6 +139,9 @@ export default function NewResumeWizard() {
                 onChange={(e) => pickRole(e.target.value)}
                 className="min-w-[240px] max-w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-[14px] text-slate-800 outline-none focus:ring-2 focus:ring-[#4d9d92]"
               >
+                <option value="" disabled>
+                  Choose a role
+                </option>
                 {roles.map((r) => (
                   <option key={r.title} value={r.title}>
                     {r.title}
@@ -170,6 +173,17 @@ export default function NewResumeWizard() {
         {dept && role && (
           <section className="mt-6" aria-label="Template">
             <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#4d9d92]">Step 3 · Template</div>
+            <label htmlFor="wizard-name" className="mt-2 block text-[12px] font-semibold text-slate-700">
+              Resume name
+            </label>
+            <input
+              id="wizard-name"
+              data-testid="wizard-name"
+              value={resumeName}
+              maxLength={80}
+              onChange={(e) => setNameDraft(e.target.value)}
+              className="mt-1 w-full max-w-[420px] rounded-lg border border-slate-300 px-3 py-2 text-[14px] text-slate-800 outline-none focus:ring-2 focus:ring-[#4d9d92]"
+            />
             <div className="mt-2 grid grid-cols-3 gap-3 max-[560px]:grid-cols-2">
               {templates.map((t) => {
                 const on = tplId === t.id;

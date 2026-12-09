@@ -149,6 +149,10 @@ function stripNode(node: unknown, path: string, marks: SampleFields): unknown {
     if (typeof node.endDate === "string" && /^present$/i.test(node.endDate.trim()) && out.endDate === "" && typeof out.startDate === "string" && out.startDate.trim()) {
       out.endDate = node.endDate;
     }
+    // BUG-1838: a skill group the user filled in keeps its (sample) group name, so exports never print ": TypeScript".
+    if (typeof node.name === "string" && out.name === "" && Array.isArray(out.skills) && out.skills.some((x) => typeof x === "string" && x.trim())) {
+      out.name = node.name;
+    }
     return out;
   }
   return node;

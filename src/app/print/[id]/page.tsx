@@ -97,8 +97,9 @@ function PrintView({ id }: { id: string }) {
         /* BUG-1824: a page's text is emitted page by page, so the side column can never come after a main column
            that runs onto page 2. The main column paints last instead: Header, side column, then the whole main
            column (the DOCX uses the same order). */
-        [data-print-ready] .resume-page .rb-col-main { z-index: 1 !important; }
-        [data-print-ready] .resume-page .rb-branding { z-index: 2 !important; }
+        [data-print-ready] .resume-page .rb-col-main, [data-print-ready] .resume-page .rb-col-side { position: relative !important; }
+        [data-print-ready] .resume-page .rb-col-main.rb-col-main.rb-col-main { z-index: 1 !important; }
+        [data-print-ready] .resume-page .rb-branding.rb-branding.rb-branding { z-index: 2 !important; }
         /* BUG-1829: the branding line takes no height, so it can never start a page of its own. */
         [data-print-ready] .rb-branding { height: 0; margin-top: -16px !important; overflow: visible; top: 22px; line-height: 12px; break-before: avoid; page-break-before: avoid; }
         [data-page-push] { margin-top: var(--rb-base-mt, 0px) !important; }

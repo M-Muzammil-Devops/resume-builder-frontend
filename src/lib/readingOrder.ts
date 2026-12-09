@@ -15,3 +15,19 @@ export function mainColumn(
   }
   return columnLayout === "wide-right" ? "right" : "left";
 }
+
+/**
+ * One reading order for every export (PDF text layer, DOCX, TXT, ATS PDF): header first, then the side column,
+ * then the whole main column. Single column layouts read left then right.
+ */
+export function exportOrderIds(
+  sections: { id: string; type: string }[],
+  columns: { left: string[]; right: string[] },
+  columnLayout: string | undefined,
+  twoCol: boolean
+): string[] {
+  if (!twoCol || columns.right.length === 0) return [...columns.left, ...columns.right];
+  return mainColumn(sections, columns, columnLayout) === "right"
+    ? [...columns.left, ...columns.right]
+    : [...columns.right, ...columns.left];
+}

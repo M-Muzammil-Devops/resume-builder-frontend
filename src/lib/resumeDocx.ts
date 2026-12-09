@@ -1,4 +1,4 @@
-import { mainColumn } from "@/lib/readingOrder";
+import { exportOrderIds } from "@/lib/readingOrder";
 import {
   AlignmentType,
   BorderStyle,
@@ -58,8 +58,8 @@ type Ctx = {
   locSide: "left" | "right";
 };
 
-function run(text: string, ctx: Ctx, opts: { bold?: boolean; size?: number; italics?: boolean } = {}) {
-  return new TextRun({ text, font: ctx.font, size: opts.size ?? SIZE, bold: opts.bold, italics: opts.italics });
+function run(text: string, ctx: Ctx, opts: { bold?: boolean; size?: number; italics?: boolean; color?: string } = {}) {
+  return new TextRun({ text, font: ctx.font, size: opts.size ?? SIZE, bold: opts.bold, italics: opts.italics, ...(opts.color ? { color: opts.color } : {}) });
 }
 
 function para(text: string, ctx: Ctx, opts: { bold?: boolean; size?: number; after?: number; bullet?: boolean } = {}) {
@@ -70,21 +70,27 @@ function para(text: string, ctx: Ctx, opts: { bold?: boolean; size?: number; aft
   });
 }
 
-/** BUG-1836: the chosen colour (swatch) carries into the DOCX headings and their rule. */
-function accentHex(design: ResumeDesign): string {
-  const raw = String(design.accentColor || "").trim().replace(/^#/, "");
+/** BUG-1840: same colour roles as the PDF: headings and role titles use the ink colour, the company uses the accent. */
+function hexOf(value: unknown, fallback: string): string {
+  const raw = String(value || "").trim().replace(/^#/, "");
   if (/^[0-9a-f]{6}$/i.test(raw)) return raw.toUpperCase();
   if (/^[0-9a-f]{3}$/i.test(raw)) return raw.split("").map((c) => c + c).join("").toUpperCase();
-  return "333333";
+  return fallback;
+}
+function accentHex(design: ResumeDesign): string {
+  return hexOf(design.accentColor, "333333");
+}
+function inkHex(design: ResumeDesign): string {
+  return hexOf(design.inkColor, "0F172A");
 }
 
 function heading(title: string, ctx: Ctx) {
-  const accent = accentHex(ctx.design);
+  const ink = inkHex(ctx.design);
   return new Paragraph({
     spacing: { before: 200, after: 80 },
-    border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: accent, space: 1 } },
+    border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: ink, space: 1 } },
     keepNext: true,
-    children: [new TextRun({ text: title.toUpperCase(), font: ctx.font, size: 23, bold: true, color: accent })],
+    children: [new TextRun({ text: title.toUpperCase(), font: ctx.font, size: 23, bold: true, color: ink })],
   });
 }
 
@@ -96,7 +102,7 @@ function metaLine(lead: string, date: string, location: string, ctx: Ctx, leadBo
   if (location) (ctx.locSide === "left" ? left : right).push(location);
   if (!lead && !left.length && !right.length) return null;
   const children: TextRun[] = [];
-  if (lead) children.push(run(lead, ctx, { bold: leadBold }));
+  if (lead) children.push(run(lead, ctx, { bold: leadBold, color: accentHex(ctx.design) }));
   if (left.length) children.push(run(`${lead ? " • " : ""}${left.join(" • ")}`, ctx, { size: SMALL }));
   if (right.length) {
     children.push(new TextRun({ text: "\t", font: ctx.font, size: SMALL }));
@@ -208,7 +214,7 @@ function sectionBlock(section: ResumeSection, doc: ResumeDocument, ctx: Ctx): Pa
     case "experience":
       for (const it of section.items) {
         const role = st.title !== false ? real(it.title) : "";
-        if (role) out.push(new Paragraph({ keepNext: true, spacing: { after: 20 }, children: [run(role, ctx, { bold: true, size: 22 })] }));
+        if (role) out.push(new Paragraph({ keepNext: true, spacing: { after: 20 }, children: [run(role, ctx, { bold: true, size: 22, color: inkHex(ctx.design) })] }));
         const line = metaLine(
           st.subtitle !== false ? real(it.company) : "",
           showDate ? dateText(it.startDate, it.endDate) : "",
@@ -230,7 +236,7 @@ function sectionBlock(section: ResumeSection, doc: ResumeDocument, ctx: Ctx): Pa
     case "education":
       for (const it of section.items) {
         const degree = st.title !== false ? real(it.degree) : "";
-        if (degree) out.push(new Paragraph({ keepNext: true, spacing: { after: 20 }, children: [run(degree, ctx, { bold: true, size: 22 })] }));
+        if (degree) out.push(new Paragraph({ keepNext: true, spacing: { after: 20 }, children: [run(degree, ctx, { bold: true, size: 22, color: inkHex(ctx.design) })] }));
         const line = metaLine(
           st.institution !== false ? real(it.school) : "",
           showDate ? dateText(it.startDate, it.endDate) : "",
@@ -289,11 +295,7 @@ export async function resumeToDocxBlob(doc: ResumeDocument): Promise<Blob> {
   if (header && header.type === "header") children.push(...headerBlock(header, ctx));
   // BUG-1824: same reading order as the PDF. Two columns read side column first, then the main column.
   const twoCol = !isSingleColumnLayout(doc.layoutKey, doc.design.columnLayout, cols.right.length);
-  const order = !twoCol
-    ? [...cols.left, ...cols.right]
-    : mainColumn(sections, cols, doc.design.columnLayout) === "right"
-      ? [...cols.left, ...cols.right]
-      : [...cols.right, ...cols.left];
+  const order = exportOrderIds(sections, cols, doc.design.columnLayout, twoCol);
   for (const id of order) {
     const section = byId.get(id);
     if (!section || section.type === "header" || sectionIsEmpty(section)) continue;
