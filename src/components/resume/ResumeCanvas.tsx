@@ -33,7 +33,7 @@ import type {
   SectionSettings,
   SectionType,
 } from "@/shared";
-import { defaultSectionSettings, isLetterPage, isSingleColumnLayout, resolveColumns } from "@/shared";
+import { defaultSectionSettings, isLetterPage, isSingleColumnLayout, pageMarginsPx, resolveColumns } from "@/shared";
 import { EditableText } from "@/components/resume/EditableText";
 import { LocationAutocomplete } from "@/components/resume/LocationAutocomplete";
 import { DateRangePicker } from "@/components/resume/DateRangePicker";
@@ -56,6 +56,13 @@ import { ReadOnlyCtx } from "./readOnlyContext";
 import { fontStack } from "@/lib/fontStack";
 /** entryLayout "date-left": dates/location sit in a left column beside each entry. */
 const DateLeftCtx = createContext(false);
+/** Alignments & Layouts: where dates and locations sit on an entry's company line (unset = template default). */
+const MetaAlignCtx = createContext<{ date?: "left" | "right"; loc?: "left" | "right" }>({});
+function useMetaAligned() {
+  const align = useContext(MetaAlignCtx);
+  const dateLeft = useContext(DateLeftCtx);
+  return !dateLeft && Boolean(align.date || align.loc);
+}
 
 const PAPER_BG = PAPER_COLORS;
 
@@ -432,6 +439,7 @@ function MetaDateLocation({
   onDateChange,
   onLocationChange,
   onDateOpenChange,
+  leadingDot = false,
 }: {
   startDate: string;
   endDate: string;
@@ -442,14 +450,70 @@ function MetaDateLocation({
   onDateChange: (start: string, end: string) => void;
   onLocationChange: (location: string) => void;
   onDateOpenChange?: (open: boolean) => void;
+  /** Inline items follow the company on the same line, so they start with a " • " separator. */
+  leadingDot?: boolean;
 }) {
   const readOnly = useContext(ReadOnlyCtx);
   const showLoc = showLocation && !(readOnly && isPlaceholder(location));
   const datesEmpty = isPlaceholder(startDate) && isPlaceholder(endDate);
   const showDateRow = showDate && !(readOnly && datesEmpty);
   const dateLeft = useContext(DateLeftCtx);
+  const align = useContext(MetaAlignCtx);
   if (!showDateRow && !showLoc) return null;
   const locEmpty = isPlaceholder(location) || location === "Location";
+  if (!dateLeft && (align.date || align.loc)) {
+    // The " • " separator lives inside its item, so it hides together with an empty-field hint.
+    const dot = <span className="rb-meta-dot px-1 text-slate-400">•</span>;
+    const dateNode = (withDot: boolean) =>
+      showDateRow ? (
+        <span key="date" data-rb-meta="date" className={clsx("inline-flex items-center whitespace-nowrap", datesEmpty && "rb-hint")}>
+          {withDot && dot}
+          <DateRangePicker
+            startDate={startDate}
+            endDate={endDate}
+            onChange={onDateChange}
+            accent={accent}
+            onOpenChange={onDateOpenChange}
+            readOnly={readOnly}
+          />
+        </span>
+      ) : null;
+    const locNode = (withDot: boolean) =>
+      showLoc ? (
+        <span key="loc" data-rb-meta="loc" className={clsx("inline-flex items-center whitespace-nowrap", locEmpty && "rb-hint")}>
+          {withDot && dot}
+          <LocationAutocomplete
+            value={location === "Location" ? "" : location}
+            onChange={onLocationChange}
+            placeholder="Location"
+            className="min-w-[60px] max-w-[160px]"
+          />
+        </span>
+      ) : null;
+    const dateSide = align.date || "right";
+    const locSide = align.loc || "right";
+    // Date first, then location, on each side.
+    const dateLeftSide = dateSide === "left" && showDateRow;
+    const left = [
+      dateSide === "left" ? dateNode(leadingDot) : null,
+      locSide === "left" ? locNode(leadingDot || dateLeftSide) : null,
+    ];
+    const dateRightSide = dateSide === "right" && showDateRow;
+    const right = [dateSide === "right" ? dateNode(false) : null, locSide === "right" ? locNode(dateRightSide) : null];
+    const hasRight = right.some(Boolean);
+    return (
+      <div
+        className="rb-meta-aligned relative z-[5] flex min-w-0 flex-1 flex-wrap items-center text-[10.5px] text-slate-500"
+        data-date-align={dateSide}
+        data-loc-align={locSide}
+      >
+        {left}
+        {hasRight && (
+          <span className="rb-meta-right ml-auto inline-flex items-center whitespace-nowrap pl-2">{right}</span>
+        )}
+      </div>
+    );
+  }
   return (
     <div
       className={clsx(
@@ -518,6 +582,7 @@ function ExperienceEntry({
   const raised = companyMenuOpen || dateOpen;
   const ink = useEditorStore((s) => s.document?.design.inkColor) || "#343334";
   const overlaps = !readOnly && jobOverlaps(ranges, item.id);
+  const metaAligned = useMetaAligned();
 
   const patch = (partial: Partial<typeof item>) =>
     updateSection(sectionId, (s) => {
@@ -633,7 +698,7 @@ function ExperienceEntry({
               />
             )}
             {/* Company + date + location on ONE row (Enhancv-style) */}
-            <div className="mt-0.5 flex min-w-0 items-center gap-2">
+            <div className={clsx("mt-0.5 flex min-w-0 items-center", metaAligned ? "rb-company-line-aligned gap-0" : "gap-2")}>
               {st.subtitle !== false && (
                 <CompanyAutocomplete
                   value={item.company}
@@ -653,7 +718,7 @@ function ExperienceEntry({
                   }
                 />
               )}
-              <div className="relative ml-auto shrink-0">
+              <div className={metaAligned ? "relative flex min-w-0 flex-1" : "relative ml-auto shrink-0"}>
                 <MetaDateLocation
                   startDate={item.startDate}
                   endDate={item.endDate}
@@ -664,6 +729,7 @@ function ExperienceEntry({
                   onDateChange={(startDate, endDate) => patch({ startDate, endDate })}
                   onLocationChange={(location) => patch({ location })}
                   onDateOpenChange={setDateOpen}
+                  leadingDot={metaAligned && st.subtitle !== false}
                 />
               </div>
             </div>
@@ -936,6 +1002,7 @@ function renderBody(
     entryLayout: NonNullable<ResumeDesign["entryLayout"]>;
     ink: string;
     numbers?: Record<string, string>;
+    skillsArrangement?: ResumeDesign["skillsArrangement"];
   },
   readOnly = false
 ) {
@@ -1033,6 +1100,111 @@ function renderBody(
     case "skills": {
       const st = getSettings(section);
       const layout = st.skillsLayout || "tags";
+      const arrangement = chrome.skillsArrangement;
+      const setCategory = (idx: number, patchCat: { name?: string; skills?: string[] }) =>
+        updateSection(section.id, (s) => {
+          if (s.type !== "skills") return s;
+          const categories = [...s.categories];
+          categories[idx] = { ...categories[idx], ...patchCat };
+          return { ...s, categories };
+        });
+      const splitSkills = (raw: string) =>
+        raw
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean);
+      if (arrangement) {
+        return (
+          <SectionChrome section={section} canAddItem>
+            <Heading
+              value={section.title}
+              onChange={(title) =>
+                updateSection(section.id, (s) => (s.type === "skills" ? { ...s, title } : s))
+              }
+            />
+            <div
+              className={clsx("rb-entry-list", arrangement === "columns" && "rb-skill-cols")}
+              data-skills-arrangement={arrangement}
+            >
+              {section.categories.map((cat, idx) => {
+                const skills = cat.skills.filter((sk) => !isBlankText(sk) && !(readOnly && isPlaceholder(sk)));
+                const showName = st.groupName !== false && !(readOnly && isPlaceholder(cat.name));
+                const nameField = (
+                  <EditableText
+                    value={cat.name}
+                    onChange={(name) => setCategory(idx, { name })}
+                    className="text-[11.5px] font-semibold"
+                    style={{ color: ink }}
+                    placeholder="Category"
+                  />
+                );
+                return (
+                  <EntryChrome
+                    key={cat.id}
+                    sectionId={section.id}
+                    itemId={cat.id}
+                    sectionType="skills"
+                    settings={st}
+                    isLast={idx === section.categories.length - 1}
+                  >
+                    {arrangement === "columns" ? (
+                      <div className="rb-skill-col min-w-0">
+                        {showName && <div className="mb-0.5">{nameField}</div>}
+                        {(readOnly ? skills : cat.skills.length ? cat.skills : [""]).map((sk, sIdx) => (
+                          <div key={`${cat.id}-${sIdx}`} className="text-[11.5px] leading-snug text-slate-700">
+                            <EditableText
+                              value={sk}
+                              autoFocus={skillShouldFocus(cat.id, sIdx)}
+                              onAutoFocused={clearSkillFocus}
+                              onEnter={() => {
+                                const list = [...cat.skills];
+                                list.splice(sIdx + 1, 0, "");
+                                markSkillFocus(cat.id, sIdx + 1);
+                                setCategory(idx, { skills: list });
+                              }}
+                              onChange={(next) => {
+                                const list = [...cat.skills];
+                                const parts = splitSkills(next);
+                                if (parts.length > 1) list.splice(sIdx, 1, ...parts);
+                                else if (isBlankText(next)) list.splice(sIdx, 1);
+                                else list[sIdx] = next;
+                                setCategory(idx, { skills: list });
+                              }}
+                              placeholder="Skill"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="rb-skill-row flex min-w-0 items-baseline text-[11.5px] leading-snug">
+                        {arrangement === "comma-list" && (
+                          <span className="rb-skill-bullet mr-1.5 shrink-0 text-slate-500">•</span>
+                        )}
+                        {showName && (
+                          <span className="rb-skill-name inline-flex shrink-0 items-baseline">
+                            {nameField}
+                            <span className="pr-1 font-semibold" style={{ color: ink }}>
+                              :
+                            </span>
+                          </span>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <EditableText
+                            value={readOnly ? skills.join(", ") : cat.skills.join(", ")}
+                            onChange={(next) => setCategory(idx, { skills: splitSkills(next) })}
+                            className="text-slate-700"
+                            placeholder="Skill, Skill, Skill"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </EntryChrome>
+                );
+              })}
+            </div>
+          </SectionChrome>
+        );
+      }
       return (
         <SectionChrome section={section} canAddItem>
           <Heading
@@ -2296,9 +2468,9 @@ export function ResumeCanvas({
   const selectedItemId = useEditorStore((s) => s.selectedItemId);
   const pageRef = useRef<HTMLDivElement>(null);
   const [sheetCount, setSheetCount] = useState(1);
-  const pagePad = document
-    ? Math.round(48 + (Math.min(8, Math.max(0, document.design.pageMargins)) / 8) * 48)
-    : 72;
+  const margins = pageMarginsPx(document?.design);
+  const pagePad = margins.y;
+  const padX = margins.x;
   const letterPage = isLetterPage(document?.design.pageSize);
 
   useLayoutEffect(() => {
@@ -2317,7 +2489,7 @@ export function ResumeCanvas({
     };
   }, [document, pagePad]);
 
-  useDocumentCss(document ? `@media print { @page { size: ${letterPage ? "letter" : "A4"}; margin: ${pagePad}px; } }` : "");
+  useDocumentCss(document ? `@media print { @page { size: ${letterPage ? "letter" : "A4"}; margin: ${pagePad}px ${padX}px; } }` : "");
 
   if (!document) return null;
 
@@ -2341,6 +2513,7 @@ export function ResumeCanvas({
   const paperBg = PAPER_BG[design.background || "white"] || "#ffffff";
   const focusMode = !readOnly && Boolean(selectedSectionId || selectedItemId);
   const allSectionIds = isSingleColumn ? [...columns.left, ...columns.right] : null;
+  const metaAlign = { date: design.dateAlign, loc: design.locationAlign };
 
   // Numbered headings ("01 Summary"): count the sections actually shown, in reading order.
   const numbers: Record<string, string> = {};
@@ -2359,11 +2532,13 @@ export function ResumeCanvas({
     entryLayout: design.entryLayout || "side-meta",
     ink,
     numbers,
+    skillsArrangement: design.skillsArrangement,
   } as const;
 
   return (
     <ReadOnlyCtx.Provider value={readOnly}>
     <DateLeftCtx.Provider value={design.entryLayout === "date-left"}>
+    <MetaAlignCtx.Provider value={metaAlign}>
     <div
       className="resume-sheet-host relative w-fit shrink-0"
       style={{
@@ -2408,7 +2583,7 @@ export function ResumeCanvas({
         ["--rb-fs-scale" as string]: String(fontScale(design.fontSize)),
         ["--rb-section-gap" as string]: `${sectionGap}px`,
         lineHeight,
-        padding: isBanner ? `0 0 ${pad}px` : `${pad}px`,
+        padding: isBanner ? `0 0 ${pad}px` : `${pad}px ${padX}px`,
         color: ink,
         background: paperBg,
         // Keep body text readable; accents still use design.accentColor
@@ -2426,7 +2601,8 @@ export function ResumeCanvas({
           ink={ink}
           readOnly={readOnly}
           headerStyle={headerStyle}
-          contentPad={pad}
+          contentPad={padX}
+          align={design.headerAlign}
           photoPosition={design.photoPosition}
           titlePlacement={design.titlePlacement || "below"}
           contactLayout={design.contactLayout || "row"}
@@ -2434,7 +2610,7 @@ export function ResumeCanvas({
         />
       )}
 
-      <div style={isBanner ? { paddingLeft: pad, paddingRight: pad } : undefined}>
+      <div style={isBanner ? { paddingLeft: padX, paddingRight: padX } : undefined}>
       {isSingleColumn ? (
         <div className="space-y-0" style={{ display: "flex", flexDirection: "column", gap: 0 }}>
           {allSectionIds?.map((id) => {
@@ -2489,6 +2665,7 @@ export function ResumeCanvas({
       </div>
     </div>
     </div>
+    </MetaAlignCtx.Provider>
     </DateLeftCtx.Provider>
     </ReadOnlyCtx.Provider>
   );

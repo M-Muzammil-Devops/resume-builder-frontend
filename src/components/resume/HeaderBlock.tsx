@@ -89,6 +89,7 @@ export function HeaderBlock({
   titlePlacement = "below",
   contactLayout = "row",
   monogram = false,
+  align,
 }: {
   header: HeaderSection;
   accent: string;
@@ -102,6 +103,8 @@ export function HeaderBlock({
   contactLayout?: "row" | "grid";
   /** Initials square beside the name (Emerald Numbered) */
   monogram?: boolean;
+  /** Alignments & Layouts: name, title and contact line alignment (unset = template layout). */
+  align?: "left" | "center" | "right";
 }) {
   const updateSection = useEditorStore((s) => s.updateSection);
   const selectedSectionId = useEditorStore((s) => s.selectedSectionId);
@@ -380,9 +383,10 @@ export function HeaderBlock({
 
           <div
             className={clsx(
-              "min-w-0 flex-1",
-              headerStyle === "centered" && "flex w-full flex-col items-center"
+              "rb-hdr-text min-w-0 flex-1",
+              headerStyle === "centered" && !align && "flex w-full flex-col items-center"
             )}
+            data-align={align}
           >
             <div
               className={clsx(

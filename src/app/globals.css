@@ -3039,3 +3039,29 @@ html {
 .resume-page.rb-listcols .rb-col-narrow :is([data-rb-type="skills"] ul.list-disc, [data-rb-type="languages"] .rb-entry-list, [data-rb-type="certifications"] .rb-entry-list, [data-rb-type="interests"] .rb-entry-list, [data-rb-type="achievements"] .rb-entry-list) {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* Alignments & Layouts (editor Design panel): header alignment. */
+.rb-hdr-text[data-align] { display: flex; flex-direction: column; width: 100%; }
+.rb-hdr-text[data-align="left"] { align-items: flex-start; text-align: left; }
+.rb-hdr-text[data-align="center"] { align-items: center; text-align: center; }
+.rb-hdr-text[data-align="right"] { align-items: flex-end; text-align: right; }
+.rb-hdr-text[data-align] .rb-editable { text-align: inherit; }
+.rb-hdr-text[data-align="left"] .rb-contact-row { justify-content: flex-start; justify-items: start; }
+.rb-hdr-text[data-align="center"] .rb-contact-row { justify-content: center; justify-items: center; }
+.rb-hdr-text[data-align="right"] .rb-contact-row { justify-content: flex-end; justify-items: end; }
+.rb-hdr-text[data-align="center"] > .flex { justify-content: center; }
+.rb-hdr-text[data-align="right"] > .flex { justify-content: flex-end; }
+
+/* Alignments & Layouts: skills arrangements (plain text rows / columns, ATS friendly). */
+.rb-entry-list[data-skills-arrangement] > .rb-entry { padding-top: 0.12rem; padding-bottom: 0.12rem; }
+.rb-entry-list[data-skills-arrangement] > .rb-entry::after { display: none; }
+.rb-entry-list.rb-skill-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  column-gap: 0.75rem;
+  row-gap: 0.25rem;
+}
+.rb-meta-aligned .rb-meta-right { margin-left: auto; }
+/* Dates/locations inline after the company: the company field is only as wide as its text. */
+.rb-company-line-aligned > :first-child { flex: 0 1 auto; }
+.rb-company-line-aligned input { field-sizing: content; min-width: 6ch; }

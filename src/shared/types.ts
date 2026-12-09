@@ -389,6 +389,18 @@ export interface ResumeDesign {
   listColumns?: 1 | 2 | 3 | 4;
   /** "compact": tighter entry padding, no dotted dividers (dense one-page templates). */
   density?: "comfortable" | "compact";
+  /** Page Setup: left & right margin in inches (0.25–1.5). Unset = derived from pageMargins. */
+  marginXIn?: number;
+  /** Page Setup: top & bottom margin in inches (0.25–1.5). Unset = derived from pageMargins. */
+  marginYIn?: number;
+  /** Alignments: name / title / contact line. Unset = the template's own header layout. */
+  headerAlign?: "left" | "center" | "right";
+  /** Alignments: dates inline after the company ("left") or flush right on that line. Unset = template default. */
+  dateAlign?: "left" | "right";
+  /** Alignments: location inline after the company ("left") or flush right. Unset = template default. */
+  locationAlign?: "left" | "right";
+  /** Skills layout for every skills section; unset = each section's own setting. */
+  skillsArrangement?: "comma" | "comma-list" | "columns";
 }
 
 export interface ResumeContent {

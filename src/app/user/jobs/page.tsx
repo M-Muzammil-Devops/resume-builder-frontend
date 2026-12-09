@@ -318,6 +318,7 @@ function JobsView() {
   const [data, setData] = useState<FeedResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const refreshBusy = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [open, setOpen] = useState<FeedJob | null>(null);
@@ -405,6 +406,9 @@ function JobsView() {
   }
 
   async function refresh() {
+    // B4: a fast double click sends one request (state updates land after the second click).
+    if (refreshBusy.current) return;
+    refreshBusy.current = true;
     setRefreshing(true);
     setError(null);
     try {
@@ -415,6 +419,7 @@ function JobsView() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not refresh jobs");
     } finally {
+      refreshBusy.current = false;
       setRefreshing(false);
     }
   }

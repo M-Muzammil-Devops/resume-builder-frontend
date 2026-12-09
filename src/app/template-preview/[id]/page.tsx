@@ -5,7 +5,7 @@ import { ResumeCanvas } from "@/components/resume/ResumeCanvas";
 import { useEditorStore } from "@/store/editorStore";
 import { useDocumentCss } from "@/hooks/useDocumentCss";
 import { scrubPlaceholders, setProvenanceMode } from "@/lib/placeholders";
-import { hasSampleMarks } from "@/shared";
+import { hasSampleMarks, pageMarginsPx } from "@/shared";
 import { LANDING_TEMPLATES } from "@/lib/landingTemplates";
 import { templateFingerprint, templatePreviewDocument } from "@/lib/templateFingerprint";
 
@@ -26,16 +26,15 @@ function PreviewView({ id }: { id: string }) {
     setDocument(scrubPlaceholders(source));
   }, [source, setDocument]);
 
-  const pagePad = resumeDoc
-    ? Math.round(48 + (Math.min(8, Math.max(0, resumeDoc.design.pageMargins)) / 8) * 48)
-    : 72;
+  const margins = pageMarginsPx(resumeDoc?.design);
+  const pagePad = margins.y;
   const banner = resumeDoc?.design.headerStyle === "banner";
   const css = `
         @page { size: A4; margin: 0; }
         html, body { margin: 0 !important; background: #ffffff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         [data-print-ready] .resume-sheet-host { min-height: 0 !important; }
         [data-print-ready] .resume-page {
-          padding: ${banner ? `${pagePad}px 0` : `${pagePad}px`} !important;
+          padding: ${banner ? `${pagePad}px 0` : `${pagePad}px ${margins.x}px`} !important;
           min-height: 0 !important;
           box-decoration-break: clone;
           -webkit-box-decoration-break: clone;

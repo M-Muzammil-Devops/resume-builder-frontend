@@ -528,6 +528,19 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       };
     }
 
+    // Page Setup and Alignments & Layouts are the user's choices: they survive a template switch.
+    const prev = document.design;
+    design = {
+      ...design,
+      pageSize: prev.pageSize || design.pageSize,
+      ...(prev.marginXIn !== undefined ? { marginXIn: prev.marginXIn } : {}),
+      ...(prev.marginYIn !== undefined ? { marginYIn: prev.marginYIn } : {}),
+      ...(prev.headerAlign ? { headerAlign: prev.headerAlign } : {}),
+      ...(prev.dateAlign ? { dateAlign: prev.dateAlign } : {}),
+      ...(prev.locationAlign ? { locationAlign: prev.locationAlign } : {}),
+      ...(prev.skillsArrangement ? { skillsArrangement: prev.skillsArrangement } : {}),
+    };
+
     get().commitDocument({
       ...document,
       templateId: meta.id,

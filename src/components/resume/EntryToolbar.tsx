@@ -201,6 +201,8 @@ export function EntryToolbar({
   }
 
   const skillsLayout = current.skillsLayout || "tags";
+  // Design panel "Skills Layout" overrides every skills section until one is picked here.
+  const skillsArrangement = useEditorStore((s) => s.document?.design.skillsArrangement);
   const skillBorderOn = current.skillBorder !== false;
   const groupNameOn = current.groupName !== false;
   const langProficiencyOn = current.subtitle !== false;
@@ -395,12 +397,15 @@ export function EntryToolbar({
                   ["bullets", "Bullets"],
                 ] as const
               ).map(([value, label]) => {
-                const active = skillsLayout === value;
+                const active = !skillsArrangement && skillsLayout === value;
                 return (
                   <button
                     key={value}
                     type="button"
-                    onClick={() => patchSettings({ skillsLayout: value })}
+                    onClick={() => {
+                      if (skillsArrangement) useEditorStore.getState().updateDesign({ skillsArrangement: undefined });
+                      patchSettings({ skillsLayout: value });
+                    }}
                     className="flex w-full items-center gap-2 rounded-lg px-0.5 py-1 text-left hover:bg-[#f5f6f8]"
                   >
                     <span

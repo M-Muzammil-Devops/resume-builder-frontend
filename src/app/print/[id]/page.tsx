@@ -7,7 +7,7 @@ import type { ResumeDocument } from "@/shared";
 import { PAPER_COLORS } from "@/lib/paper";
 import { useDocumentCss } from "@/hooks/useDocumentCss";
 import { scrubPlaceholders, setProvenanceMode } from "@/lib/placeholders";
-import { hasSampleMarks, isLetterPage } from "@/shared";
+import { hasSampleMarks, isLetterPage, pageMarginsPx } from "@/shared";
 
 declare global {
   interface Window {
@@ -60,9 +60,8 @@ function PrintView({ id }: { id: string }) {
   const letter = isLetterPage(resumeDoc?.design.pageSize);
   // BUG-506: the page (margins included) uses the paper colour the user picked.
   const paper = PAPER_COLORS[resumeDoc?.design.background || "white"] || "#ffffff";
-  const pagePad = resumeDoc
-    ? Math.round(48 + (Math.min(8, Math.max(0, resumeDoc.design.pageMargins)) / 8) * 48)
-    : 72;
+  const margins = pageMarginsPx(resumeDoc?.design);
+  const pagePad = margins.y;
 
   const banner = resumeDoc?.design.headerStyle === "banner";
   // BUG-050 / BUG-506: page margins are padding that repeats on every printed page
@@ -74,7 +73,7 @@ function PrintView({ id }: { id: string }) {
         html, body { margin: 0 !important; background: ${paper} !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         [data-print-ready] .resume-sheet-host { min-height: 0 !important; }
         [data-print-ready] .resume-page {
-          padding: ${banner ? `${pagePad}px 0` : `${pagePad}px`} !important;
+          padding: ${banner ? `${pagePad}px 0` : `${pagePad}px ${margins.x}px`} !important;
           min-height: 0 !important;
           box-decoration-break: clone;
           -webkit-box-decoration-break: clone;
