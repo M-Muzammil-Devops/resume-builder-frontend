@@ -36,12 +36,44 @@ export function wizardTemplates(): LandingTemplate[] {
  */
 const IDENTITY_PATH = /^header\/(fullName|contact\/)|\/(company|school|issuer|location|startDate|endDate|date)$/;
 
-function identityMarksOnly(content: ResumeContent): ResumeContent {
-  const marks: Record<string, string> = {};
-  for (const [path, value] of Object.entries(content.sampleFields ?? {})) {
-    if (IDENTITY_PATH.test(path)) marks[path] = value;
+/**
+ * BUG-1841 (follow-up): library numbers are made up, and a fake metric must never reach a real resume. Every number in
+ * the role text becomes a clearly marked "[X]" placeholder; a line holding one stays sample text and is left out of
+ * exports until the user puts in their own figure (the export also drops any line that still contains "[X]").
+ */
+export const METRIC_TOKEN = "[X]";
+const METRIC_FIELDS = new Set(["content", "bullets", "description", "text", "title"]);
+const METRIC_SECTIONS = new Set(["summary", "experience", "projects", "achievements", "volunteering", "custom"]);
+const METRIC = /(?<![\w.[\/#+-])(?:[$€£₹]\s?)?\d+(?:[.,]\d+)*(?:\s?(?:k|K|M|B|bn))?\+?(?![\w/])/g;
+/** Versions after these words are names, not results (Next.js 14, OAuth 2.0, ISO 27001). */
+const VERSIONED = /(?:\.js|\.NET|Node|Ubuntu|Postgres|PostgreSQL|MySQL|Redis|Rails|Django|Laravel|Spring Boot|Next|Nuxt|Vite|Webpack|Ruby|Go|OAuth|HTTP|HTML|CSS|Java|Python|PHP|Angular|Vue|React|iOS|Android|Swift|Kotlin|Unity|Unreal|Engine|ISO|IEC|SOC|PCI|DSS|Level|Gen|Web|Wave|Office|Windows|Server|SQL|ES|v|V)\s?$/;
+
+export function maskMetrics(text: string): string {
+  return text.replace(METRIC, (m, offset: number, all: string) => (VERSIONED.test(all.slice(Math.max(0, offset - 12), offset)) ? m : METRIC_TOKEN));
+}
+
+function maskNode(node: unknown, key: string | null): unknown {
+  if (typeof node === "string") return key && METRIC_FIELDS.has(key) ? maskMetrics(node) : node;
+  if (Array.isArray(node)) return node.map((child) => maskNode(child, key));
+  if (node && typeof node === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(node as Record<string, unknown>)) out[k] = k === "id" || k === "settings" ? v : maskNode(v, k);
+    return out;
   }
-  return { ...content, sampleFields: marks };
+  return node;
+}
+
+function identityMarksOnly(content: ResumeContent): ResumeContent {
+  const masked: ResumeContent = {
+    ...content,
+    sections: content.sections.map((s) => (METRIC_SECTIONS.has(s.type) ? (maskNode(s, null) as typeof s) : s)),
+  };
+  const all = markSampleContent({ ...masked, sampleFields: undefined } as ResumeContent).sampleFields ?? {};
+  const marks: Record<string, string> = {};
+  for (const [path, value] of Object.entries(all)) {
+    if (IDENTITY_PATH.test(path) || value.includes(METRIC_TOKEN)) marks[path] = value;
+  }
+  return { ...masked, sampleFields: marks };
 }
 
 /** Resume name sent to the API: plain text, no control characters, at most 80 characters. */

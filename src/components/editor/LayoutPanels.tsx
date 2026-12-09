@@ -16,20 +16,29 @@ import { useEditorStore } from "@/store/editorStore";
 
 const GREEN = "#14532d";
 
-/** Light-grey rounded panel with a dark-green collapsible header (Design tab). */
+/** Light-grey rounded panel with a dark-green collapsible header (Design tab). `bare`: body only (Plan A accordion). */
 function Collapsible({
   title,
   testId,
   defaultOpen = true,
+  bare = false,
   children,
 }: {
   title: string;
   testId: string;
   defaultOpen?: boolean;
+  bare?: boolean;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const bodyId = useId();
+  if (bare) {
+    return (
+      <div data-testid={testId} className="space-y-4">
+        {children}
+      </div>
+    );
+  }
   return (
     <section
       data-testid={testId}
@@ -134,7 +143,7 @@ function InchControl({
   );
 }
 
-export function PageSetupPanel() {
+export function PageSetupPanel({ bare = false }: { bare?: boolean } = {}) {
   const design = useEditorStore((s) => s.document?.design);
   const updateDesign = useEditorStore((s) => s.updateDesign);
   const paperId = useId();
@@ -142,7 +151,7 @@ export function PageSetupPanel() {
   const margins = pageMarginsIn(design);
   const letter = isLetterPage(design.pageSize);
   return (
-    <Collapsible title="Page Setup" testId="page-setup-panel">
+    <Collapsible title="Page Setup" testId="page-setup-panel" bare={bare}>
       <div>
         <FieldLabel htmlFor={paperId}>Paper Size</FieldLabel>
         <div className="relative">
@@ -219,16 +228,17 @@ function OptionCard({
 
 const tiny = "text-[8.5px] leading-tight";
 
-function Group({ title, cols, children }: { title: string; cols: 2 | 3; children: ReactNode }) {
+function Group({ title, hint, cols, children }: { title: string; hint?: string; cols: 2 | 3; children: ReactNode }) {
   return (
     <div role="group" aria-label={title}>
-      <div className="mb-1.5 text-[13px] font-bold text-slate-800 dark:text-slate-100">{title}</div>
+      <div className={clsx("text-[13px] font-bold text-slate-800 dark:text-slate-100", hint ? "mb-0" : "mb-1.5")}>{title}</div>
+      {hint && <div className="mb-1.5 text-[11.5px] text-slate-500 dark:text-slate-400">{hint}</div>}
       <div className={clsx("grid gap-2", cols === 3 ? "grid-cols-3" : "grid-cols-2")}>{children}</div>
     </div>
   );
 }
 
-export function AlignmentsPanel() {
+export function AlignmentsPanel({ bare = false }: { bare?: boolean } = {}) {
   const design = useEditorStore((s) => s.document?.design);
   const updateDesign = useEditorStore((s) => s.updateDesign);
   if (!design) return null;
@@ -244,8 +254,8 @@ export function AlignmentsPanel() {
     updateDesign({ dateAlign: dateAlign, locationAlign: locAlign, ...patch, ...entryFix });
 
   return (
-    <Collapsible title="Alignments & Layouts" testId="alignments-panel">
-      <Group title="Header Alignment" cols={3}>
+    <Collapsible title="Alignments & Layouts" testId="alignments-panel" bare={bare}>
+      <Group title="Header Alignment" hint="Where your name and contact line sit" cols={3}>
         {(["left", "center", "right"] as const).map((a) => (
           <OptionCard
             key={a}
@@ -262,7 +272,7 @@ export function AlignmentsPanel() {
         ))}
       </Group>
 
-      <Group title="Date Alignment" cols={2}>
+      <Group title="Date Alignment" hint="Right after the company, or far right" cols={2}>
         <OptionCard group="Date Alignment" label="Left" selected={dateAlign === "left"} onClick={() => setMeta({ dateAlign: "left" })}>
           <div className={tiny}>
             <span className="font-semibold text-slate-800 dark:text-slate-100">Company 01</span>
@@ -278,7 +288,7 @@ export function AlignmentsPanel() {
         </OptionCard>
       </Group>
 
-      <Group title="Location Alignment" cols={2}>
+      <Group title="Location Alignment" hint="Right after the company, or far right" cols={2}>
         <OptionCard group="Location Alignment" label="Left" selected={locAlign === "left"} onClick={() => setMeta({ locationAlign: "left" })}>
           <div className={tiny}>
             <span className="font-semibold text-slate-800 dark:text-slate-100">Company 01</span>
@@ -293,7 +303,7 @@ export function AlignmentsPanel() {
         </OptionCard>
       </Group>
 
-      <Group title="Skills Layout" cols={3}>
+      <Group title="Skills Layout" hint="How your skills are listed" cols={3}>
         <OptionCard group="Skills Layout" label="Comma Separated" selected={skills === "comma"} onClick={() => updateDesign({ skillsArrangement: "comma" })}>
           {[0, 1].map((i) => (
             <div key={i} className={clsx(tiny, i && "mt-1")}>

@@ -14,21 +14,21 @@ import {
 
 import { fontStack } from "@/lib/fontStack";
 import { AlignmentsPanel, PageSetupPanel } from "./LayoutPanels";
-const LAYOUTS: { id: ColumnLayout; label: string }[] = [
+export const LAYOUTS: { id: ColumnLayout; label: string }[] = [
   { id: "single", label: "Single" },
   { id: "wide-left", label: "Wide left" },
   { id: "equal", label: "Equal" },
   { id: "wide-right", label: "Wide right" },
 ];
 
-const BACKGROUNDS = [
+export const BACKGROUNDS = [
   { id: "white", label: "White" },
   { id: "soft-gray", label: "Soft gray" },
   { id: "mint", label: "Mint" },
   { id: "warm", label: "Warm" },
 ];
 
-function ColorUsageGuide({ ink, accent }: { ink: string; accent: string }) {
+export function ColorUsageGuide({ ink, accent }: { ink: string; accent: string }) {
   return (
     <div className="mt-3 space-y-2 rounded-lg border border-slate-200 bg-slate-50/80 p-2.5 text-[10px] leading-snug text-slate-600">
       <div className="text-[11px] font-semibold text-slate-700">Where colors apply</div>
@@ -56,7 +56,7 @@ function ColorUsageGuide({ ink, accent }: { ink: string; accent: string }) {
   );
 }
 
-function CustomColorPicker({
+export function CustomColorPicker({
   ink,
   accent,
   onInk,

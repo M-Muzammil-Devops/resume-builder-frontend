@@ -339,6 +339,67 @@ function cloneDoc(doc: ResumeDocument): ResumeDocument {
   return JSON.parse(JSON.stringify(doc)) as ResumeDocument;
 }
 
+/**
+ * The design (and column structure) a template gives a resume, before the user's own Page Setup and alignment
+ * choices are carried over. Also the baseline for "Reset to template look" (Plan A).
+ */
+export function templateDesignFor(
+  document: ResumeDocument,
+  template: TemplateMeta
+): { design: ResumeDesign; content: ResumeDocument["content"] } {
+    const meta = TEMPLATES.find((t) => t.id === template.id) ?? template;
+    const preset =
+      resolveLandingPreset(meta.id) ||
+      resolveLandingPreset(document.templateId) ||
+      resolveLandingPreset(meta.layoutKey);
+
+    let design: ResumeDesign;
+    let content = document.content;
+
+    if (preset) {
+      design = {
+        ...buildTemplateDesign(preset.id),
+        // Keep catalog accent/font when picking a department variant
+        accentColor: meta.accentColor || preset.accentColor,
+        inkColor: preset.inkColor || document.design.inkColor || "#343334",
+        fontFamily: meta.fontFamily || preset.fontFamily,
+      };
+      content = applyPresetStructure(document.content, preset);
+    } else {
+      const headerStyle =
+        meta.layoutKey === "stylish"
+          ? "banner"
+          : meta.layoutKey === "classic" || meta.layoutKey === "timeline"
+            ? "centered"
+            : "default";
+      const columnLayout =
+        meta.layoutKey === "classic" ||
+        meta.layoutKey === "timeline" ||
+        meta.layoutKey === "single-column"
+          ? "single"
+          : meta.layoutKey === "compact" || meta.layoutKey === "ivy-league"
+            ? "wide-right"
+            : "wide-left";
+      design = {
+        ...document.design,
+        accentColor: meta.accentColor,
+        fontFamily: meta.fontFamily,
+        headerStyle,
+        columnLayout,
+        background: "white",
+        inkColor: document.design.inkColor || "#343334",
+        photoPosition: "right",
+        titlePlacement: "below",
+        sectionHeadingStyle: "underline",
+        contactLayout: "row",
+        entryLayout: "side-meta",
+        listColumns: undefined,
+        density: undefined,
+      };
+    }
+  return { design, content };
+}
+
 export const useEditorStore = create<EditorState>((set, get) => ({
   document: null,
   saveStatus: "idle",
@@ -478,56 +539,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     const { document } = get();
     if (!document) return;
     const meta = TEMPLATES.find((t) => t.id === template.id) ?? template;
-    const preset =
-      resolveLandingPreset(meta.id) ||
-      resolveLandingPreset(document.templateId) ||
-      resolveLandingPreset(meta.layoutKey);
-
-    let design: ResumeDesign;
-    let content = document.content;
-
-    if (preset) {
-      design = {
-        ...buildTemplateDesign(preset.id),
-        // Keep catalog accent/font when picking a department variant
-        accentColor: meta.accentColor || preset.accentColor,
-        inkColor: preset.inkColor || document.design.inkColor || "#343334",
-        fontFamily: meta.fontFamily || preset.fontFamily,
-      };
-      content = applyPresetStructure(document.content, preset);
-    } else {
-      const headerStyle =
-        meta.layoutKey === "stylish"
-          ? "banner"
-          : meta.layoutKey === "classic" || meta.layoutKey === "timeline"
-            ? "centered"
-            : "default";
-      const columnLayout =
-        meta.layoutKey === "classic" ||
-        meta.layoutKey === "timeline" ||
-        meta.layoutKey === "single-column"
-          ? "single"
-          : meta.layoutKey === "compact" || meta.layoutKey === "ivy-league"
-            ? "wide-right"
-            : "wide-left";
-      design = {
-        ...document.design,
-        accentColor: meta.accentColor,
-        fontFamily: meta.fontFamily,
-        headerStyle,
-        columnLayout,
-        background: "white",
-        inkColor: document.design.inkColor || "#343334",
-        photoPosition: "right",
-        titlePlacement: "below",
-        sectionHeadingStyle: "underline",
-        contactLayout: "row",
-        entryLayout: "side-meta",
-        listColumns: undefined,
-        density: undefined,
-      };
-    }
-
+    const base = templateDesignFor(document, template);
+    let design = base.design;
+    const content = base.content;
     // Page Setup and Alignments & Layouts are the user's choices: they survive a template switch.
     const prev = document.design;
     design = {
@@ -540,6 +554,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       ...(prev.locationAlign ? { locationAlign: prev.locationAlign } : {}),
       ...(prev.skillsArrangement ? { skillsArrangement: prev.skillsArrangement } : {}),
     };
+    // A new template starts on its own look.
+    delete design.lookId;
 
     get().commitDocument({
       ...document,

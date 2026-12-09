@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useEscapeClose } from "@/hooks/useEscapeClose";
@@ -28,8 +30,6 @@ import { TextFormatToolbar } from "@/components/resume/TextFormatToolbar";
 import { ImproveTextPanel } from "@/components/editor/ImproveTextPanel";
 import { AtsModal } from "@/components/editor/AtsModal";
 import { RearrangeModal } from "@/components/editor/RearrangeModal";
-import { TemplatesPanel } from "@/components/editor/TemplatesPanel";
-import { DesignPanel } from "@/components/editor/DesignPanel";
 import { GuidePanel } from "@/components/editor/GuidePanel";
 import { AtsPanel, useAtsScore } from "@/components/editor/AtsPanel";
 import { ColourDock } from "@/components/editor/ColourDock";
@@ -46,6 +46,11 @@ import { Mail } from "lucide-react";
 import { ApiError, apiFetch } from "@/lib/api";
 import { fallbackResumeTitle, useEditorStore } from "@/store/editorStore";
 import type { ResumeDocument } from "@/shared";
+
+const DesignStudio = dynamic(() => import("@/components/editor/DesignStudio").then((m) => m.DesignStudio), {
+  ssr: false,
+  loading: () => <div className="h-full w-full bg-white" aria-busy="true" />,
+});
 
 type Props = {
   documentId: string;
@@ -397,28 +402,8 @@ export function EditorShell({ documentId }: Props) {
     activePanel === "improve" ? (
       <ImproveTextPanel />
     ) : activePanel === "templates" || activePanel === "design" ? (
-      // Owner decision (Dec 9): template switching lives only here, in the Design & Font panel's Templates tab.
-      <div className="flex h-full min-h-0 w-full flex-col">
-        <div className="flex shrink-0 gap-1 border-b border-[#eceef1] bg-white p-2" role="tablist" aria-label="Design & Font">
-          {(["templates", "design"] as const).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              role="tab"
-              aria-selected={activePanel === tab}
-              data-testid={`design-panel-tab-${tab}`}
-              onClick={() => setActivePanel(tab)}
-              className={clsx(
-                "flex-1 rounded-lg py-1.5 text-[12.5px] font-semibold",
-                activePanel === tab ? "bg-[#dce8e6] text-[var(--rb-teal-dark)]" : "text-slate-500 hover:bg-slate-50"
-              )}
-            >
-              {tab === "templates" ? "Templates" : "Design & Font"}
-            </button>
-          ))}
-        </div>
-        <div className="min-h-0 flex-1">{activePanel === "templates" ? <TemplatesPanel /> : <DesignPanel />}</div>
-      </div>
+      // Plan A · Presets Studio: Looks first, then Template & colour, Font & spacing, Page setup, Alignments.
+      <DesignStudio startOn={activePanel} />
     ) : activePanel === "share" ? (
       <SharePanel documentId={documentId} />
     ) : activePanel === "guide" ? (
@@ -564,7 +549,7 @@ export function EditorShell({ documentId }: Props) {
           <aside
             className={clsx(
               "editor-side-panel relative z-30 flex h-full shrink-0 flex-col overflow-hidden border-r border-[#e4e7ec] bg-white shadow-[4px_0_24px_rgba(30,35,42,0.06)]",
-              activePanel === "guide" ? "editor-side-panel--guide" : activePanel === "ats" ? "editor-side-panel--ats" : "w-[300px]"
+              activePanel === "guide" ? "editor-side-panel--guide" : activePanel === "ats" ? "editor-side-panel--ats" : activePanel === "design" || activePanel === "templates" ? "editor-side-panel--studio" : "w-[300px]"
             )}
           >
             {sidePanel}

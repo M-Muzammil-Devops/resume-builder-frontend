@@ -82,7 +82,27 @@ const SCRUB_SKIP = new Set(["type", "id", "settings", "layoutKey", "variant", "i
  */
 export function scrubPlaceholders<T extends { content: unknown }>(doc: T): T {
   const out = scrubInner(doc);
-  return { ...out, content: dedupeSkillsContent(out.content) };
+  return { ...out, content: dedupeSkillsContent(dropMetricPlaceholders(out.content)) };
+}
+
+/** BUG-1841: a line that still holds the "[X]" number placeholder is never exported (a made-up metric). */
+function dropMetricPlaceholders<C>(content: C): C {
+  const has = (v: unknown) => typeof v === "string" && v.includes("[X]");
+  const walk = (value: unknown, key: string | null): unknown => {
+    if (typeof value === "string") return has(value) && !(key && SCRUB_SKIP.has(key)) ? "" : value;
+    if (Array.isArray(value)) {
+      return value.filter((item) => !(typeof item === "string" && has(item))).map((item) => walk(item, key));
+    }
+    if (value && typeof value === "object") {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(value as Record<string, unknown>)) out[k] = SCRUB_SKIP.has(k) || k === "sampleFields" ? v : walk(v, k);
+      return out;
+    }
+    return value;
+  };
+  const rec = content as unknown as ResumeContent;
+  if (!rec || !Array.isArray(rec.sections)) return content;
+  return dropEmptySections({ ...rec, sections: rec.sections.map((s) => walk(s, null)) } as ResumeContent) as unknown as C;
 }
 
 function scrubInner<T extends { content: unknown }>(doc: T): T {

@@ -3181,3 +3181,11 @@ html {
     box-shadow: 0 -12px 40px rgba(15, 23, 42, 0.25);
   }
 }
+
+/* Plan A · Presets Studio: the global "button { font: inherit }" rule is unlayered and would beat Tailwind's text-[..]
+   utilities on buttons; revert-layer lets the utility size apply inside the studio. 340 px panel, full width on phones. */
+.rb-studio :is(button, input, select) { font-size: revert-layer; }
+.editor-side-panel.editor-side-panel--studio { width: 340px; min-width: 340px; max-width: 340px; }
+@media (max-width: 720px) {
+  .editor-side-panel.editor-side-panel--studio { width: 100vw; min-width: 100vw; max-width: 100vw; }
+}

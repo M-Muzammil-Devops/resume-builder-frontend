@@ -133,8 +133,8 @@ function headerBlock(section: Extract<ResumeSection, { type: "header" }>, ctx: C
     .map(real)
     .filter(Boolean)
     .join(" | ");
-  if (name) out.push(new Paragraph({ alignment, spacing: { after: 40 }, children: [run(name, ctx, { bold: true, size: 36 })] }));
-  if (title) out.push(new Paragraph({ alignment, spacing: { after: 40 }, children: [run(title, ctx, { size: 24 })] }));
+  if (name) out.push(new Paragraph({ alignment, spacing: { after: 40 }, children: [run(name, ctx, { bold: true, size: 36, color: inkHex(ctx.design) })] }));
+  if (title) out.push(new Paragraph({ alignment, spacing: { after: 40 }, children: [run(title, ctx, { size: 24, color: accentHex(ctx.design) })] }));
   if (contact) out.push(new Paragraph({ alignment, spacing: { after: 120 }, children: [run(contact, ctx, { size: SMALL })] }));
   return out;
 }
