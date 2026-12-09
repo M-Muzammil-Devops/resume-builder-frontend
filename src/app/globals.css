@@ -3214,3 +3214,10 @@ html {
   .resume-page .rb-editable-wrap:has(.rb-editable-wrap:hover)::after { display: none; }
 }
 @media print { .resume-page .rb-editable-wrap::after { display: none !important; } }
+
+/* BUG-1852: the writing-tip / rewrite popover sits above the next entry and the next section. */
+.resume-page .rb-entry:has(.rb-assist-pop),
+.resume-page .rb-section-hit:has(.rb-assist-pop) {
+  position: relative;
+  z-index: 60 !important;
+}

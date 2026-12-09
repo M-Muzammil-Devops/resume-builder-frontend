@@ -671,17 +671,25 @@ export function GuidePanel({ onClose }: { onClose?: () => void } = {}) {
 /** "Reset this section": back to starter text for this one section only, after a confirm. Undo (↶) restores it. */
 function ResetSectionButton({ sectionId, name }: { sectionId: string; name: string }) {
   const [ask, setAsk] = useState(false);
+  const [done, setDone] = useState(false);
   const resetSection = useEditorStore((s) => s.resetSection);
   if (!ask) {
     return (
-      <button type="button" data-testid="guide-reset-section" onClick={() => setAsk(true)} className="mt-4 text-[12px] font-semibold text-red-700 hover:underline">
-        ↺ Reset this section
-      </button>
+      <div className="mt-4">
+        <button type="button" data-testid="guide-reset-section" onClick={() => setAsk(true)} className="text-[12px] font-semibold text-red-700 hover:underline">
+          ↺ Reset this section
+        </button>
+        {done && (
+          <p data-testid="guide-reset-done" role="status" className="mt-1.5 text-[11.5px] text-slate-600">
+            Starter text is back on your resume. Here it shows as a grey hint until you type your own.
+          </p>
+        )}
+      </div>
     );
   }
   return (
     <div role="alertdialog" aria-label={`Reset ${name}`} className="mt-4 rounded-lg border border-red-200 bg-red-50 p-2.5 text-[12px] text-red-800">
-      <p>Clear the text in {name} only? You can undo with ↶ right after.</p>
+      <p>Put the starter sample text back in {name}? Only this section changes. You can undo with ↶ right after.</p>
       <div className="mt-2 flex justify-end gap-2">
         <button type="button" onClick={() => setAsk(false)} className="rounded-md px-2.5 py-1 font-semibold text-slate-600 hover:bg-white">
           Cancel
@@ -692,6 +700,7 @@ function ResetSectionButton({ sectionId, name }: { sectionId: string; name: stri
           onClick={() => {
             resetSection(sectionId);
             setAsk(false);
+            setDone(true);
           }}
           className="rounded-md bg-red-600 px-2.5 py-1 font-semibold text-white"
         >

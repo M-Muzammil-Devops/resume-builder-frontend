@@ -211,7 +211,7 @@ export function RearrangePanel() {
       <div className="border-t border-slate-100 px-3 py-3">
         {confirm ? (
           <div role="alertdialog" aria-label="Reset section order" className="rounded-xl border border-red-200 bg-red-50 p-3 text-[12.5px] text-red-800">
-            <p>Put sections back in the template&apos;s order? You can undo with ↶ right after.</p>
+            <p>Put sections back in the template&apos;s order? Hidden sections stay hidden (use 👁 to show them). You can undo with ↶ right after.</p>
             <div className="mt-2 flex justify-end gap-2">
               <button type="button" onClick={() => setConfirm(false)} className="rounded-lg px-3 py-1.5 text-[12.5px] font-semibold text-slate-600 hover:bg-white">
                 Cancel

@@ -18,8 +18,13 @@ export const LEVEL_NOTE: Record<WizardLevel, string> = {
   senior: "Senior resumes run 2 to 3 pages in a single, ATS-safe column.",
 };
 
+/**
+ * BUG-1849: the tour shows once on every resume made through the wizard (pending = that resume id, per tab),
+ * on any editor link with ?tour=1, and from the profile menu ("Take the tour"). The old "done" flag no longer
+ * blocks a new wizard resume; it is only a record (v2 so old browsers start clean).
+ */
 export const TOUR_PENDING_KEY = "rb_tour_pending";
-export const TOUR_DONE_KEY = "rb_tour_done";
+export const TOUR_DONE_KEY = "rb_tour_done_v2";
 
 /** Single-column designs with a thumbnail: the three the wizard offers (ATS-safe, same content flow). */
 export function wizardTemplates(): LandingTemplate[] {
@@ -140,7 +145,7 @@ export async function createWizardResume(opts: Parameters<typeof buildWizardResu
   const body = await buildWizardResume(opts);
   const res = await apiFetch<{ resume: { id: string } }>("/resumes", { method: "POST", body: JSON.stringify(body) });
   try {
-    sessionStorage.setItem(TOUR_PENDING_KEY, "1");
+    sessionStorage.setItem(TOUR_PENDING_KEY, res.resume.id);
   } catch {
     /* private mode: the tour just doesn't auto-start */
   }

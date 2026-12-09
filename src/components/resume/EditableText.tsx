@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useCallback, useContext, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { ApiError, apiFetch } from "@/lib/api";
 import { isPlaceholder } from "@/lib/placeholders";
 import { sanitizeHtml } from "@/lib/sanitizeHtml";
@@ -79,13 +79,37 @@ const REWRITE_ACTIONS: { mode: RewriteMode; label: string }[] = [
 
 function assistDisabled(): boolean {
   if (typeof window === "undefined") return false;
-  return localStorage.getItem(OFF_KEY) === "1";
+  try {
+    return localStorage.getItem(OFF_KEY) === "1";
+  } catch {
+    return assistOffMemory;
+  }
 }
 
+/** BUG-1851: one switch for every field (already-mounted ones too), kept across reloads. */
+let assistOffMemory = false;
+const assistListeners = new Set<() => void>();
 function setAssistDisabled(off: boolean) {
   if (typeof window === "undefined") return;
-  if (off) localStorage.setItem(OFF_KEY, "1");
-  else localStorage.removeItem(OFF_KEY);
+  assistOffMemory = off;
+  try {
+    if (off) localStorage.setItem(OFF_KEY, "1");
+    else localStorage.removeItem(OFF_KEY);
+  } catch {
+    /* storage blocked: this tab still remembers */
+  }
+  assistListeners.forEach((fn) => fn());
+}
+function subscribeAssist(fn: () => void) {
+  assistListeners.add(fn);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === OFF_KEY) fn();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    assistListeners.delete(fn);
+    window.removeEventListener("storage", onStorage);
+  };
 }
 
 export function EditableText({
@@ -123,13 +147,9 @@ export function EditableText({
   const [ignored, setIgnored] = useState<Set<string>>(() => new Set());
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [rewriteError, setRewriteError] = useState<string | null>(null);
-  const [assistOff, setAssistOff] = useState(false);
+  const assistOff = useSyncExternalStore(subscribeAssist, assistDisabled, () => false);
   const proposalRef = useRef<Proposal | null>(null);
   const suppressInput = useRef(false);
-
-  useEffect(() => {
-    setAssistOff(assistDisabled());
-  }, []);
 
   useEffect(() => {
     if (!ref.current) return;
@@ -607,7 +627,6 @@ export function EditableText({
                     className="text-[#9aa3ad] transition hover:text-[#5a6470]"
                     onClick={() => {
                       setAssistDisabled(true);
-                      setAssistOff(true);
                       setAssist(null);
                     }}
                   >

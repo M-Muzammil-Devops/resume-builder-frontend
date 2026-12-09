@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TOUR_DONE_KEY, TOUR_PENDING_KEY } from "@/lib/firstRun";
 import { useEditorStore } from "@/store/editorStore";
 
@@ -20,11 +20,12 @@ function find(sel: string): HTMLElement | null {
   return els.find((e) => e.getBoundingClientRect().width > 0) ?? null;
 }
 
-/** Four skippable steps, shown once after the first-run wizard. Replay from the profile menu ("Replay tour"). */
+/** Four skippable steps, shown once after the first-run wizard. Also ?tour=1 and the profile menu ("Take the tour"). */
 export function EditorTour() {
   const [step, setStep] = useState<number | null>(null);
   const [box, setBox] = useState<Box | null>(null);
   const setActivePanel = useEditorStore((s) => s.setActivePanel);
+  const docId = useEditorStore((s) => s.document?.id ?? null);
 
   const finish = useCallback(() => {
     setStep(null);
@@ -41,20 +42,42 @@ export function EditorTour() {
     setStep(0);
   }, [setActivePanel]);
 
+  // BUG-1849: auto-start once the resume is loaded: a wizard-made resume (pending id) or ?tour=1.
+  const askedByLink = useRef<boolean | null>(null);
   useEffect(() => {
-    let pending = false;
+    if (!docId) return;
+    let auto = false;
     try {
-      pending = sessionStorage.getItem(TOUR_PENDING_KEY) === "1" && !localStorage.getItem(TOUR_DONE_KEY);
+      if (askedByLink.current === null) {
+        const q = new URLSearchParams(window.location.search);
+        askedByLink.current = q.get("tour") === "1";
+        if (askedByLink.current) {
+          q.delete("tour");
+          const rest = q.toString();
+          window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
+        }
+      }
+      if (askedByLink.current) auto = true;
+      const pending = sessionStorage.getItem(TOUR_PENDING_KEY);
+      if (pending && (pending === docId || pending === "1")) auto = true;
     } catch {
       /* ignore */
     }
-    const t = pending ? window.setTimeout(start, 900) : undefined;
-    const onEvent = () => start();
-    window.addEventListener(TOUR_EVENT, onEvent);
+    const t = auto
+      ? window.setTimeout(() => {
+          askedByLink.current = false;
+          start();
+        }, 900)
+      : undefined;
     return () => {
       if (t) window.clearTimeout(t);
-      window.removeEventListener(TOUR_EVENT, onEvent);
     };
+  }, [docId, start]);
+
+  useEffect(() => {
+    const onEvent = () => start();
+    window.addEventListener(TOUR_EVENT, onEvent);
+    return () => window.removeEventListener(TOUR_EVENT, onEvent);
   }, [start]);
 
   const measure = useCallback(() => {

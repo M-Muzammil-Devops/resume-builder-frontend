@@ -89,7 +89,7 @@ export function ProfileMenu() {
             }}
             className="block w-full border-b border-[#f0f1f3] px-4 py-2.5 text-left text-[13px] text-[#3a414a] transition hover:bg-[#f5f6f8]"
           >
-            Replay tour
+            Take the tour
           </button>
           <button
             type="button"

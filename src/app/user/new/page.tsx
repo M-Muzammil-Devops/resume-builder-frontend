@@ -75,7 +75,7 @@ export default function NewResumeWizard() {
     try {
       const id = await createStarterResume();
       try {
-        sessionStorage.setItem(TOUR_PENDING_KEY, "1");
+        sessionStorage.setItem(TOUR_PENDING_KEY, id);
       } catch {
         /* ignore */
       }

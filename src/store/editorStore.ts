@@ -5,6 +5,7 @@ import { markSkillFocus } from "@/lib/focusQueue";
 import {
   ADDABLE_SECTIONS,
   TEMPLATES,
+  TEMPLATE_STARTER_CONTENT,
   applyPresetStructure,
   buildTemplateDesign,
   createId,
@@ -77,6 +78,13 @@ type EditorState = {
   /** BUG-1240b: the user re-typed a field to its sample value; it is no longer untouched sample. */
   touchSample: (value: string) => void;
 };
+
+function withFreshItemIds<T extends ResumeSection>(section: T): T {
+  const rec = section as unknown as { items?: { id: string }[]; categories?: { id: string }[] };
+  rec.items?.forEach((it) => (it.id = createId("item")));
+  rec.categories?.forEach((c) => (c.id = createId("cat")));
+  return section;
+}
 
 function emptySection(type: Exclude<SectionType, "header">): ResumeSection {
   const id = createId(type);
@@ -630,7 +638,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     if (!document) return;
     const current = document.content.sections.find((s) => s.id === sectionId);
     if (!current || current.type === "header") return;
-    const starter = emptySection(current.type as Exclude<SectionType, "header">);
+    // BUG-1850: the template starter's real sample text (e.g. the full summary), else the blank-entry starter.
+    const fromStarter = TEMPLATE_STARTER_CONTENT.sections.find((x) => x.type === current.type);
+    const starter = fromStarter ? withFreshItemIds(structuredClone(fromStarter)) : emptySection(current.type as Exclude<SectionType, "header">);
     const fresh = { ...starter, id: current.id, title: current.title, ...("settings" in current && current.settings ? { settings: current.settings } : {}) } as ResumeSection;
     const marks = (markSampleContent({ sections: [fresh], leftColumnIds: [], rightColumnIds: [] } as ResumeDocument["content"]) as ResumeDocument["content"]).sampleFields ?? {};
     get().commitDocument({
