@@ -80,6 +80,8 @@ export async function uploadWithProgress(path: string, form: FormData, onProgres
     body = null;
   }
   const o = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
-  const msg = typeof o.error === "string" && o.error !== "Internal Server Error" && o.error.length <= 160 ? o.error : `Request failed (${r.status})`;
+  // nginx answers 429 itself (plain HTML, no JSON) when one network sends too many uploads in a minute.
+  const fallback = r.status === 429 ? "Too many uploads from your network in a short time. Wait a minute and try again." : `Request failed (${r.status})`;
+  const msg = typeof o.error === "string" && o.error !== "Internal Server Error" && o.error.length <= 160 ? o.error : fallback;
   throw new ApiError(msg, r.status, body);
 }

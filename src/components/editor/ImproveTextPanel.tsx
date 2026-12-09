@@ -157,6 +157,7 @@ export function ImproveTextPanel() {
 
   function canApply(s: ImproveSuggestion) {
     if (!s.sectionId || !s.original) return false;
+    if (s.adviceOnly) return false;
     if (s.category === "recommendation") {
       const adviceOnly =
         s.suggestion.toLowerCase().startsWith("expand the summary") ||

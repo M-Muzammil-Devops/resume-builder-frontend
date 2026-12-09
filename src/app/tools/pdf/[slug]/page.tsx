@@ -19,10 +19,10 @@ type Props = { params: Promise<{ slug: string }> };
 export const dynamicParams = false;
 
 /**
- * "Free, no sign-up needed" is only said when this build has the Turnstile site key (= signed-out use is built in and is
- * switched on together with PDF_GUEST_ENABLED on the server). Without the key the old copy stays, so it is never untrue.
+ * "Free, no sign-up needed" is only said when this build has the Turnstile site key AND NEXT_PUBLIC_PDF_GUEST_COPY=1 (set at
+ * go-live together with PDF_GUEST_ENABLED on the server). Until then the old copy stays, so the site never says something untrue.
  */
-const GUEST = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
+const GUEST = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY) && Boolean(process.env.NEXT_PUBLIC_PDF_GUEST_COPY);
 const FREE_COPY = GUEST ? "Free, no sign-up needed" : "Free with your CVotter account";
 
 export function generateStaticParams() {
