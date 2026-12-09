@@ -11,6 +11,13 @@ import {
   filterValidSuggestions,
 } from "@/lib/improveEngine";
 import { useEditorStore } from "@/store/editorStore";
+import dynamic from "next/dynamic";
+
+/** A3: loaded only when Improve Text opens. */
+const JobTailor = dynamic(() => import("@/components/editor/JobTailor").then((m) => m.JobTailor), {
+  ssr: false,
+  loading: () => <div className="mb-4 h-[188px] rounded-xl border border-[#d9e8df] bg-[#f6fbf8]" aria-hidden />,
+});
 
 type ToggleKey = "tailored" | "spellcheck" | "wording" | "recommendations";
 
@@ -176,6 +183,7 @@ export function ImproveTextPanel() {
       </div>
 
       <div className="rb-scroll flex-1 overflow-y-auto px-3.5 py-4">
+        <JobTailor />
         <label className="mb-1.5 block text-[12px] text-[#8b939e]">Document Language</label>
         <div className="relative mb-2">
           <button

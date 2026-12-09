@@ -557,7 +557,7 @@ export function EditorShell({ documentId }: Props) {
           <aside
             className={clsx(
               "editor-side-panel relative z-30 flex h-full shrink-0 flex-col overflow-hidden border-r border-[#e4e7ec] bg-white shadow-[4px_0_24px_rgba(30,35,42,0.06)]",
-              activePanel === "guide" ? "editor-side-panel--guide" : activePanel === "ats" ? "editor-side-panel--ats" : activePanel === "design" || activePanel === "templates" || activePanel === "rearrange" ? "editor-side-panel--studio" : "w-[300px]"
+              activePanel === "guide" ? "editor-side-panel--guide" : activePanel === "ats" ? "editor-side-panel--ats" : activePanel === "design" || activePanel === "templates" || activePanel === "rearrange" || activePanel === "improve" ? "editor-side-panel--studio" : "w-[300px]"
             )}
           >
             {sidePanel}

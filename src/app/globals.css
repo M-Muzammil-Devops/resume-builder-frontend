@@ -3221,3 +3221,8 @@ html {
   position: relative;
   z-index: 60 !important;
 }
+
+/* A3: the editor frame never scrolls sideways (focus / scrollIntoView used to shift it by the header's overflow at 390 px). */
+.editor-shell {
+  overflow: clip !important;
+}
