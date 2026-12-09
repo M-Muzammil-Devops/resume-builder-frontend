@@ -21,6 +21,28 @@ declare global {
 
 export const turnstileConfigured = SITE_KEY.length > 0;
 
+/**
+ * Cloudflare's always-pass TEST site key. The server sends it in /pdf-tools/guest/limits ONLY to a browser that holds a
+ * valid QA token (QA link cookie or X-Pdf-Guest-Qa header), and then verifies with the matching test secret. Any other
+ * value from the server is ignored, so this can never swap in a foreign key.
+ */
+export const TURNSTILE_TEST_SITE_KEY = "1x00000000000000000000AA";
+let qaKey: string | null = null;
+export function applyQaTurnstileKey(key: unknown) {
+  const next = key === TURNSTILE_TEST_SITE_KEY ? TURNSTILE_TEST_SITE_KEY : null;
+  if (next === qaKey) return;
+  qaKey = next;
+  if (widget !== null && typeof window !== "undefined") {
+    try {
+      window.turnstile?.remove?.(widget);
+    } catch {
+      /* ignore */
+    }
+    widget = null;
+  }
+}
+const siteKey = () => qaKey ?? SITE_KEY;
+
 export class TurnstileError extends Error {
   constructor(message = "We could not run the security check. Reload the page and try again.") {
     super(message);
@@ -60,7 +82,7 @@ function settle(fn: (p: NonNullable<typeof pending>) => void) {
 
 /** A fresh token (about 1-2 s when invisible). Rejects with a visitor-friendly TurnstileError. */
 export async function getTurnstileToken(): Promise<string> {
-  if (!SITE_KEY) throw new TurnstileError("PDF tools without an account are not available right now. Please sign in.");
+  if (!siteKey()) throw new TurnstileError("PDF tools without an account are not available right now. Please sign in.");
   const api = await loadScript();
   settle((p) => p.reject(new TurnstileError())); // a previous attempt that never finished
   return new Promise<string>((resolve, reject) => {
@@ -74,7 +96,7 @@ export async function getTurnstileToken(): Promise<string> {
     }
     if (widget === null) {
       widget = api.render(box, {
-        sitekey: SITE_KEY,
+        sitekey: siteKey(),
         action: "pdf-guest",
         appearance: "interaction-only",
         retry: "auto",

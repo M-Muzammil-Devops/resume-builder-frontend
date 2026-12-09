@@ -1,5 +1,6 @@
 "use client";
 
+import { applyQaTurnstileKey } from "./turnstile";
 import { ApiError, apiFetch, getToken } from "@/lib/api";
 import { failTaskGuest, guestStartTask } from "./limitsGuest";
 
@@ -49,6 +50,7 @@ export async function fetchPdfLimits(fresh = false): Promise<PdfLimits> {
   if (!getToken()) {
     const g = await apiFetch<PdfLimits & { enabled?: boolean }>("/pdf-tools/guest/limits", { cache: "no-store" });
     if (g.enabled === false) throw new ApiError("Sign in to use the PDF tools.", 401, { code: "GUEST_DISABLED" });
+    applyQaTurnstileKey((g as { turnstileSiteKey?: unknown }).turnstileSiteKey);
     const gv = { ...g, fetchedAt: Date.now() };
     cached = { at: Date.now(), value: gv };
     return gv;
