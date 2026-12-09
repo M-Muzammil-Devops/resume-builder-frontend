@@ -9,9 +9,9 @@
  * Per template page it sets: <title>, meta description, self canonical, Open Graph / Twitter tags,
  * BreadcrumbList JSON-LD, a visually hidden <h1> ("<Job title> Resume Template"), and turns the
  * editable "[Full Name]" <h1> into a <p> with the same class (no visual change).
- * lastmod = the last git commit that touched the page, ignoring commits whose subject starts with "seo:"
- * (so re-running this script never moves the dates). The Docker build has no .git, which is why the dates are
- * generated here and committed in src/lib/seoLastmod.generated.json.
+ * lastmod = the date of the last git commit that touched the page (so it only moves when the page really changes;
+ * commit the page changes first, then re-run this script to refresh the dates). The Docker build has no .git,
+ * which is why the dates are generated here and committed in src/lib/seoLastmod.generated.json.
  */
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -31,7 +31,7 @@ const jsonLd = (o) => JSON.stringify(o).replace(/</g, "\\u003c");
 
 function gitDate(paths) {
   try {
-    const out = execFileSync("git", ["log", "-1", "--format=%cI", "-i", "--invert-grep", "--grep=^seo:", "--", ...paths], { cwd: ROOT, encoding: "utf8" }).trim();
+    const out = execFileSync("git", ["log", "-1", "--format=%cI", "--", ...paths], { cwd: ROOT, encoding: "utf8" }).trim();
     return out ? out.slice(0, 10) : null;
   } catch {
     return null;
