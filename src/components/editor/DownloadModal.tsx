@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ResumeCanvas } from "@/components/resume/ResumeCanvas";
+import { useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
 import { AlertTriangle, Check, Download, X } from "lucide-react";
 import { flattenResumeText } from "@/lib/atsEngine";
@@ -48,27 +47,13 @@ export function DownloadModal({ documentId }: { documentId: string }) {
   const updateDesign = useEditorStore((s) => s.updateDesign);
   const atsScore = useAtsScore((s) => (document ? s.byDoc[document.id] : undefined));
   const letter = isLetterPage(document?.design.pageSize);
-  const [pages, setPages] = useState<number | null>(null);
   const [snap, setSnap] = useState("");
-  const measureRef = useRef<HTMLDivElement>(null);
-  // BUG-1839: pages are counted on a hidden print-equivalent render of the export copy (sample text removed),
-  // not on the editor canvas, which still shows sample text and editing hints.
-  const exportDoc = useMemo(() => (document ? scrubPlaceholders(document) : undefined), [document]);
+  // BUG-1839: no page count here. The editor canvas lays pages out differently from the PDF, so a number measured
+  // on it can disagree with the file. The preview below is the editor sheet; the PDF is the source of truth.
   useEffect(() => {
-    const read = () => {
-      const root = measureRef.current;
-      const n = root?.querySelectorAll(".resume-sheet").length || 0;
-      if (n) setPages(n);
-      setSnap(snapshotHtml());
-    };
-    const t1 = window.setTimeout(read, 150);
-    const t2 = window.setTimeout(read, 600);
-    void window.document.fonts?.ready.then(() => window.setTimeout(read, 50));
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-    };
-  }, [exportDoc, letter]);
+    const t = window.setTimeout(() => setSnap(snapshotHtml()), 120);
+    return () => window.clearTimeout(t);
+  }, [letter]);
   const plain = useMemo(
     () => (document ? withProvenance(document.content, () => flattenResumeText(scrubPlaceholders(document))) : ""),
     [document]
@@ -230,9 +215,6 @@ export function DownloadModal({ documentId }: { documentId: string }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2a2438]/55 p-4 backdrop-blur-[1px] max-[720px]:items-end max-[720px]:p-0">
-      <div ref={measureRef} aria-hidden inert className="rb-print-measure pointer-events-none fixed left-[-30000px] top-0 overflow-hidden" style={{ visibility: "hidden" }}>
-        {exportDoc && <ResumeCanvas readOnly documentOverride={exportDoc} />}
-      </div>
       <div
         role="dialog"
         aria-modal="true"
@@ -353,7 +335,7 @@ export function DownloadModal({ documentId }: { documentId: string }) {
             {(format === "pdf" || format === "ats") && (
               <li className="flex gap-2" data-testid="download-pages">
                 <Check size={14} className="mt-0.5 shrink-0 text-emerald-600" />
-                {format === "pdf" && pages ? `${pages} ${pages === 1 ? "page" : "pages"}, ${paperLabel}` : paperLabel}
+                {format === "pdf" || format === "ats" ? `${paperLabel} paper` : paperLabel}
               </li>
             )}
             {samples > 0 && (
