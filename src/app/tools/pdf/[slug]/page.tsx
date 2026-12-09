@@ -7,6 +7,9 @@ import { ToolIcon } from "@/components/pdf/ToolIcon";
 import { OpenToolLink, ToolCardLink, ToolStateBadge } from "@/components/pdf/OpenToolLink";
 import { PDF_TOOLS, findPdfTool, runsOnServer } from "@/components/nav/tools";
 import { NotifyButton } from "@/components/site/NotifyButton";
+import { JsonLd } from "@/components/seo/JsonLd";
+import { breadcrumbLd } from "@/lib/seo";
+import { publicSiteUrl } from "@/lib/siteUrl";
 import p from "@/components/site/pages.module.css";
 import t from "../../tools.module.css";
 
@@ -43,8 +46,10 @@ export default async function PdfToolPage({ params }: Props) {
   const related = PDF_TOOLS.filter((x) => x.groupId === tool.groupId && x.slug !== tool.slug);
   const more = (related.length >= 2 ? related : PDF_TOOLS.filter((x) => x.live && x.slug !== tool.slug)).slice(0, 4);
 
+  const site = await publicSiteUrl();
   return (
     <SiteShell>
+      {site && <JsonLd data={breadcrumbLd(site, [{ name: "Home", path: "/" }, { name: tool.title, path: `/tools/pdf/${tool.slug}` }])} />}
       <section className={p.hero} aria-labelledby="pdf-title">
         <div className={p.wrap}>
           <div className={t.navWrap}>
