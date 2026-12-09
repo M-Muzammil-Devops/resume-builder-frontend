@@ -52,7 +52,7 @@ export function LibraryGallery({ initialDept = "all" }: { initialDept?: string }
             <li key={t.href}>
               <a className={s.card} href={t.href}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={t.thumb} alt={`${t.title} resume template preview`} width={340} height={481} loading="lazy" decoding="async" />
+                <img src={t.thumb} alt={`${t.title} resume template preview: ${t.fieldName}, ${LIB_LEVEL_LABEL[t.level]} level`} width={340} height={481} loading="lazy" decoding="async" />
                 <span className={s.meta}>
                   <b>{t.title}</b>
                   <small>{t.fieldName} · {LIB_LEVEL_LABEL[t.level]} · {t.pages === 1 ? "1 page" : "2-3 pages"}</small>

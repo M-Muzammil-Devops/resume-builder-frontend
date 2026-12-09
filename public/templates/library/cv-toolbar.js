@@ -3,7 +3,7 @@
   var bar=document.createElement('div'); bar.className='cvtb'; bar.setAttribute('role','toolbar');
   function el(t,c,x){var e=document.createElement(t); if(c)e.className=c; if(x)e.textContent=x; return e;}
   var back=el('a','', '\u2190 All templates'); back.href='/template-library';
-  var seoH=document.querySelector('.cv-seo-h1'); var title=el('span','cvtb-t', seoH?seoH.textContent:(document.title||'').replace(/\s*[|-]\s*CVotter$/,''));
+  var seoH=document.querySelector('.cv-seo-h1'); var title=el('span','cvtb-t', seoH?(seoH.getAttribute('data-label')||seoH.textContent):(document.title||'').replace(/\s*[|-]\s*CVotter$/,''));
   var sz=el('div','cvtb-sz'); var a4=el('button','','A4'), lt=el('button','','US Letter');
   function set(k){page.classList.remove('cv-a4','cv-letter'); page.classList.add(k==='A4'?'cv-a4':'cv-letter'); a4.classList.toggle('cvtb-on',k==='A4'); lt.classList.toggle('cvtb-on',k!=='A4'); try{localStorage.setItem('cv-size',k)}catch(e){}}
   a4.onclick=function(){set('A4')}; lt.onclick=function(){set('L')};

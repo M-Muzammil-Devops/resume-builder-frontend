@@ -111,8 +111,9 @@ for (const t of prep) {
   h = h.replace(/<title>[\s\S]*?<\/title>(\n?<!--seo:start-->[\s\S]*?<!--seo:end-->)?/, () => `<title>${esc(t.title)}</title>\n${block}`);
   // The editable name was the page <h1>; it stays visually identical as a <p>.
   h = h.replace(/<h1 class="cv-name"([^>]*)>([\s\S]*?)<\/h1>/, '<p class="cv-name"$1>$2</p>');
-  const h1 = `<h1 class="cv-seo-h1">${esc(t.pageName)}</h1>`;
-  if (/<h1 class="cv-seo-h1">/.test(h)) h = h.replace(/<h1 class="cv-seo-h1">[\s\S]*?<\/h1>/, h1);
+  // data-label keeps the toolbar caption exactly as it was (the visible job title), while the h1 text uses the spelled-out SEO name.
+  const h1 = `<h1 class="cv-seo-h1" data-label="${esc(`${t.job} Resume Template`)}">${esc(t.pageName)}</h1>`;
+  if (/<h1 class="cv-seo-h1"/.test(h)) h = h.replace(/<h1 class="cv-seo-h1"[^>]*>[\s\S]*?<\/h1>/, h1);
   else h = h.replace(/<body>\n?/, `<body>\n${h1}\n`);
   h = h.replace(/(cv-toolbar\.(?:css|js))\?v=\d+/g, `$1?v=${ASSET_V}`);
   if (!/<title>/.test(h) || !/class="cv-seo-h1"/.test(h) || /<h1 class="cv-name"/.test(h)) problems.push(`${t.rel}: transform failed`);
