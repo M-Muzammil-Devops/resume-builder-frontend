@@ -103,11 +103,13 @@ export function AtsPanel() {
     window.setTimeout(() => setToast((cur) => (cur === t ? null : cur)), 2400);
   };
 
+  const lastChecked = useRef<unknown>(null);
   const analyze = useCallback(
     async (jobDescription: string) => {
       const doc = useEditorStore.getState().document;
       if (!doc) return;
       const run = ++seq.current;
+      lastChecked.current = doc.content;
       setLoading(true);
       setError(null);
       try {
@@ -139,8 +141,10 @@ export function AtsPanel() {
 
   // Re-check a few seconds after the resume stops changing.
   useEffect(() => {
-    if (!content || content === firstContent.current) return;
-    const t = window.setTimeout(() => void analyze(appliedJd), RECHECK_MS);
+    if (!content || content === firstContent.current || content === lastChecked.current) return;
+    const t = window.setTimeout(() => {
+      if (useEditorStore.getState().document?.content !== lastChecked.current) void analyze(appliedJd);
+    }, RECHECK_MS);
     return () => window.clearTimeout(t);
   }, [content, appliedJd, analyze]);
 
@@ -182,6 +186,8 @@ export function AtsPanel() {
       return;
     }
     useEditorStore.getState().commitDocument(doc);
+    // BUG-1837: added keywords are re-scored right away, not after the typing debounce.
+    window.setTimeout(() => void analyze(appliedJd), 150);
     showToast(added.length === 1 ? `Added "${added[0]}" to Skills` : `Added ${added.length} skills. Review each one.`);
   }
 

@@ -468,7 +468,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       content: {
         ...document.content,
         sections: document.content.sections.map((s) =>
-          s.id === sectionId ? updater(s) : s
+          s.id === sectionId ? currentRoleFirst(s, updater(s)) : s
         ),
       },
     });
@@ -837,3 +837,21 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 }));
 
 export const ADDABLE_SECTION_OPTIONS = ADDABLE_SECTIONS;
+
+const isPresentDate = (v: unknown) => typeof v === "string" && v.trim().toLowerCase() === "present";
+
+/** A role that just became "I work here now" moves to the top of Experience (reverse-chronological order). */
+function currentRoleFirst(before: ResumeSection, after: ResumeSection): ResumeSection {
+  if (after.type !== "experience" || before.type !== "experience") return after;
+  const wasPresent = new Set(before.items.filter((it) => isPresentDate(it.endDate)).map((it) => it.id));
+  const idx = after.items.findIndex((it) => isPresentDate(it.endDate) && !wasPresent.has(it.id));
+  if (idx <= 0) return after;
+  const items = [...after.items];
+  const [moved] = items.splice(idx, 1);
+  // Behind any role that was already current, ahead of past roles.
+  let at = 0;
+  while (at < items.length && isPresentDate(items[at].endDate)) at += 1;
+  if (at >= idx) return after;
+  items.splice(at, 0, moved);
+  return { ...after, items };
+}

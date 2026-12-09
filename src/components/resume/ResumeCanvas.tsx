@@ -1,5 +1,7 @@
 "use client";
 
+import { uniqueSkills } from "@/lib/skillDedupe";
+import { mainColumn } from "@/lib/readingOrder";
 import { PAPER_COLORS } from "@/lib/paper";
 import { FieldSectionCtx } from "./fieldContext";
 import { fontScale } from "@/lib/designScale";
@@ -1165,7 +1167,7 @@ function renderBody(
                               onChange={(next) => {
                                 const list = [...cat.skills];
                                 const parts = splitSkills(next);
-                                if (parts.length > 1) list.splice(sIdx, 1, ...parts);
+                                if (parts.length > 1) { list.splice(sIdx, 1, ...parts); setCategory(idx, { skills: uniqueSkills(list) }); return; }
                                 else if (isBlankText(next)) list.splice(sIdx, 1);
                                 else list[sIdx] = next;
                                 setCategory(idx, { skills: list });
@@ -2503,6 +2505,7 @@ export function ResumeCanvas({
   // Same rule as the PDF/export and the Rearrange modal (an empty side column means one column).
   const isSingleColumn = isSingleColumnLayout(layoutKey, design.columnLayout, columns.right.length);
   const widths = columnWidth(isSingleColumn ? "single" : design.columnLayout);
+  const mainSide = mainColumn(content.sections, columns, design.columnLayout);
   const fontSize = 11 + design.fontSize * 0.6;
   const lineHeight = 1.35 + design.lineHeight * 0.08;
   const gap = 8 + design.sectionSpacing * 3;
@@ -2623,7 +2626,7 @@ export function ResumeCanvas({
       ) : (
         <div className="flex" style={{ gap: `${gap}px` }}>
           <div
-            className={clsx("space-y-0", columnWidthClass(widths.left))}
+            className={clsx("space-y-0", columnWidthClass(widths.left), mainSide === "right" ? "rb-col-side" : "rb-col-main")}
             style={{ width: widths.left, display: "flex", flexDirection: "column", gap: 0 }}
           >
             {columns.left.map((id) => {
@@ -2637,6 +2640,7 @@ export function ResumeCanvas({
             className={clsx(
               "space-y-0 pl-3",
               columnWidthClass(widths.right),
+              mainSide === "right" ? "rb-col-main" : "rb-col-side",
               chrome.headingStyle !== "icon-line" && "border-l"
             )}
             style={{

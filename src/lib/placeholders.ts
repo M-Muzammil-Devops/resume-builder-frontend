@@ -1,3 +1,4 @@
+import { dedupeSkillsContent } from "@/lib/skillDedupe";
 import type { ResumeSection } from "@/shared";
 import { SAMPLE_TEXT, isSampleSkillGroup } from "./sampleText";
 import { dropEmptySections, hasSampleMarks, stripSampleFields, type ResumeContent } from "@/shared";
@@ -80,6 +81,11 @@ const SCRUB_SKIP = new Set(["type", "id", "settings", "layoutKey", "variant", "i
  * export path (print/PDF, TXT, DOCX). Links, ids and settings are left alone.
  */
 export function scrubPlaceholders<T extends { content: unknown }>(doc: T): T {
+  const out = scrubInner(doc);
+  return { ...out, content: dedupeSkillsContent(out.content) };
+}
+
+function scrubInner<T extends { content: unknown }>(doc: T): T {
   // BUG-1240b: marked resumes drop only untouched sample fields; empty sections are dropped too.
   if (hasSampleMarks(doc.content)) {
     return { ...doc, content: dropEmptySections(stripSampleFields(doc.content)) as T["content"] };

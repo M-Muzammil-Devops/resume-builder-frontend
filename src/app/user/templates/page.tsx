@@ -108,7 +108,7 @@ function TemplatesView() {
       <WorkspaceHeader
         icon={<LayoutTemplate size={22} />}
         title="Templates"
-        sub={`${cards.length} ATS-ready designs. Pick one to start a new resume — you can switch templates any time in the editor.`}
+        sub={`${cards.length} ATS-ready designs. Pick one to start a new resume — you can switch any time in the editor under Design & Font, Templates tab.`}
         actions={
           <button type="button" className={cx(s.btn, s.primary)} disabled={busy} onClick={() => void startBlank()}>
             <Plus size={16} aria-hidden="true" /> Blank resume

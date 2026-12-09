@@ -87,6 +87,9 @@ export function EditorShell({ documentId }: Props) {
   const [letterDialog, setLetterDialog] = useState<"finalized" | "open" | null>(null);
   const [showHint, setShowHint] = useState(false);
   const [canvasSize, setCanvasSize] = useState({ w: 794, h: 1123 });
+  // Phones (<=720px): Edit = guided form, Preview = the page. Ignored on wider screens.
+  const [mobileTab, setMobileTab] = useState<"edit" | "preview">("preview");
+  const selectedSectionId = useEditorStore((s) => s.selectedSectionId);
 
   // BUG-1302: layout effects run before the first paint, so zoom, page size and the hint
   // strip are already final when the editor appears (no visible shift).
@@ -392,10 +395,29 @@ export function EditorShell({ documentId }: Props) {
   const sidePanel =
     activePanel === "improve" ? (
       <ImproveTextPanel />
-    ) : activePanel === "templates" ? (
-      <TemplatesPanel />
-    ) : activePanel === "design" ? (
-      <DesignPanel />
+    ) : activePanel === "templates" || activePanel === "design" ? (
+      // Owner decision (Dec 9): template switching lives only here, in the Design & Font panel's Templates tab.
+      <div className="flex h-full min-h-0 w-full flex-col">
+        <div className="flex shrink-0 gap-1 border-b border-[#eceef1] bg-white p-2" role="tablist" aria-label="Design & Font">
+          {(["templates", "design"] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              aria-selected={activePanel === tab}
+              data-testid={`design-panel-tab-${tab}`}
+              onClick={() => setActivePanel(tab)}
+              className={clsx(
+                "flex-1 rounded-lg py-1.5 text-[12.5px] font-semibold",
+                activePanel === tab ? "bg-[#dce8e6] text-[var(--rb-teal-dark)]" : "text-slate-500 hover:bg-slate-50"
+              )}
+            >
+              {tab === "templates" ? "Templates" : "Design & Font"}
+            </button>
+          ))}
+        </div>
+        <div className="min-h-0 flex-1">{activePanel === "templates" ? <TemplatesPanel /> : <DesignPanel />}</div>
+      </div>
     ) : activePanel === "share" ? (
       <SharePanel documentId={documentId} />
     ) : activePanel === "guide" ? (
@@ -514,8 +536,29 @@ export function EditorShell({ documentId }: Props) {
         </div>
       </header>
 
+      <div className="editor-mobile-tabs" role="tablist" aria-label="Editor view">
+        {(["edit", "preview"] as const).map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === tab}
+            data-testid={`mobile-tab-${tab}`}
+            onClick={() => setMobileTab(tab)}
+            className={clsx("editor-mobile-tab", mobileTab === tab && "is-active")}
+          >
+            {tab === "edit" ? "Edit" : "Preview"}
+          </button>
+        ))}
+      </div>
+
       {/* Workspace: sidebar | (tools above resume + canvas) */}
-      <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+      <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+        {mobileTab === "edit" && (
+          <div className="editor-mobile-edit" data-testid="mobile-edit">
+            <GuidePanel onClose={() => setMobileTab("preview")} />
+          </div>
+        )}
         {sidePanel ? (
           <aside
             className={clsx(
@@ -609,25 +652,12 @@ export function EditorShell({ documentId }: Props) {
               </button>
               <button
                 type="button"
-                data-testid="tool-templates"
-                onClick={() => setActivePanel(activePanel === "templates" ? null : "templates")}
-                aria-pressed={activePanel === "templates"}
+                data-testid="tool-design"
+                onClick={() => setActivePanel(activePanel === "design" || activePanel === "templates" ? null : "design")}
+                aria-pressed={activePanel === "design" || activePanel === "templates"}
                 className={clsx(
                   "editor-tool-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
-                  activePanel === "templates"
-                    ? "bg-[#dce8e6] text-[var(--rb-teal-dark)] ring-1 ring-[#a8c9c4]"
-                    : "text-slate-600 hover:bg-white"
-                )}
-              >
-                <LayoutTemplate size={14} />
-                Templates
-              </button>
-              <button
-                type="button"
-                onClick={() => setActivePanel(activePanel === "design" ? null : "design")}
-                className={clsx(
-                  "editor-tool-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
-                  activePanel === "design"
+                  activePanel === "design" || activePanel === "templates"
                     ? "bg-[#dce8e6] text-[var(--rb-teal-dark)] ring-1 ring-[#a8c9c4]"
                     : "text-slate-600 hover:bg-white"
                 )}
@@ -726,8 +756,38 @@ export function EditorShell({ documentId }: Props) {
             </div>
           )}
 
+          {selectedSectionId && !sidePanel && (
+            <button
+              type="button"
+              data-testid="mobile-edit-section"
+              onClick={() => setMobileTab("edit")}
+              className="editor-mobile-only absolute bottom-[4.5rem] right-3 z-30 items-center gap-1.5 rounded-full bg-slate-900 px-3.5 py-2 text-[12px] font-semibold text-white shadow-lg"
+            >
+              Edit {sectionLabel(resumeDoc, selectedSectionId)}
+            </button>
+          )}
+
+          <nav className="editor-mobile-bar" aria-label="Resume actions" data-testid="mobile-bar">
+            <button type="button" data-testid="mobile-bar-template" onClick={() => setActivePanel(activePanel === "templates" ? null : "templates")}>
+              <LayoutTemplate size={17} />
+              Template
+            </button>
+            <button type="button" data-testid="mobile-bar-colour" onClick={() => setActivePanel(activePanel === "design" ? null : "design")}>
+              <Palette size={17} />
+              Colour
+            </button>
+            <button type="button" data-testid="mobile-bar-ats" onClick={() => setActivePanel(activePanel === "ats" ? null : "ats")}>
+              <ShieldCheck size={17} />
+              {typeof atsScore === "number" ? `ATS ${atsScore}` : "ATS"}
+            </button>
+            <button type="button" data-testid="mobile-bar-download" className="is-primary" onClick={() => setModal("download")}>
+              <Download size={17} />
+              Download
+            </button>
+          </nav>
+
           {/* BUG-411: the zoom pill sits in its own bar under the canvas, never on the sheet. */}
-          <div className="flex shrink-0 justify-center border-t border-[#e3e6ea] py-1.5">
+          <div className="editor-zoom-bar flex shrink-0 justify-center border-t border-[#e3e6ea] py-1.5">
             <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-[#d5d8dd] bg-[#3a414a] px-2 py-1.5 text-white shadow-lg">
               <button
                 type="button"
@@ -787,4 +847,13 @@ export function EditorShell({ documentId }: Props) {
       )}
     </div>
   );
+}
+
+function sectionLabel(doc: { content?: { sections?: { id: string; type: string; title?: string }[] } }, id: string): string {
+  const sec = doc.content?.sections?.find((x) => x.id === id);
+  if (!sec) return "section";
+  if (sec.type === "header") return "contact";
+  let t = (typeof sec.title === "string" && sec.title.replace(/<[^>]*>/g, "").trim()) || sec.type;
+  if (t === t.toUpperCase()) t = t.charAt(0) + t.slice(1).toLowerCase();
+  return t.length > 18 ? `${t.slice(0, 18)}…` : t;
 }

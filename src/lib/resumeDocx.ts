@@ -1,3 +1,4 @@
+import { mainColumn } from "@/lib/readingOrder";
 import {
   AlignmentType,
   BorderStyle,
@@ -11,6 +12,7 @@ import {
   isLetterPage,
   pageMarginsIn,
   resolveColumns,
+  isSingleColumnLayout,
   type ResumeDesign,
   type ResumeDocument,
   type ResumeSection,
@@ -68,12 +70,21 @@ function para(text: string, ctx: Ctx, opts: { bold?: boolean; size?: number; aft
   });
 }
 
+/** BUG-1836: the chosen colour (swatch) carries into the DOCX headings and their rule. */
+function accentHex(design: ResumeDesign): string {
+  const raw = String(design.accentColor || "").trim().replace(/^#/, "");
+  if (/^[0-9a-f]{6}$/i.test(raw)) return raw.toUpperCase();
+  if (/^[0-9a-f]{3}$/i.test(raw)) return raw.split("").map((c) => c + c).join("").toUpperCase();
+  return "333333";
+}
+
 function heading(title: string, ctx: Ctx) {
+  const accent = accentHex(ctx.design);
   return new Paragraph({
     spacing: { before: 200, after: 80 },
-    border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: "999999", space: 1 } },
+    border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: accent, space: 1 } },
     keepNext: true,
-    children: [run(title.toUpperCase(), ctx, { bold: true, size: 23 })],
+    children: [new TextRun({ text: title.toUpperCase(), font: ctx.font, size: 23, bold: true, color: accent })],
   });
 }
 
@@ -139,27 +150,28 @@ function skillsBlock(section: Extract<ResumeSection, { type: "skills" }>, ctx: C
     });
   if (arrangement === "columns" && cats.length) {
     // BUG-1825: columns are plain paragraphs with left tab stops (no table), so every ATS reads them in order.
-    const perRow = 3;
+    // BUG-1834: same grouping as the PDF, one column per skill group side by side (more than 3 groups wrap into a new band).
+    const groups = cats;
+    const perRow = Math.min(3, groups.length);
     const colW = Math.floor(ctx.contentW / perRow);
     const stops = Array.from({ length: perRow - 1 }, (_, i) => ({ type: TabStopType.LEFT, position: colW * (i + 1) }));
-    return cats.flatMap((cat) => {
-      const lines: Paragraph[] = [];
-      if (cat.name) lines.push(para(cat.name, ctx, { bold: true, after: 20 }));
-      for (let i = 0; i < cat.skills.length; i += perRow) {
-        const slice = cat.skills.slice(i, i + perRow);
-        lines.push(
-          new Paragraph({
-            spacing: { after: 20 },
-            tabStops: stops,
-            children: slice.flatMap((skill, k) => [
-              ...(k ? [new TextRun({ text: "\t", font: ctx.font, size: SIZE })] : []),
-              run(skill, ctx),
-            ]),
-          })
-        );
-      }
-      return lines;
-    });
+    const lines: Paragraph[] = [];
+    for (let g = 0; g < groups.length; g += perRow) {
+      const band = groups.slice(g, g + perRow);
+      const tabRow = (cells: string[], bold: boolean) =>
+        new Paragraph({
+          spacing: { after: 20 },
+          tabStops: stops,
+          children: cells.flatMap((cell, k) => [
+            ...(k ? [new TextRun({ text: "\t", font: ctx.font, size: SIZE })] : []),
+            ...(cell ? [run(cell, ctx, bold ? { bold: true } : {})] : []),
+          ]),
+        });
+      if (band.some((c) => c.name)) lines.push(tabRow(band.map((c) => c.name), true));
+      const rows = Math.max(...band.map((c) => c.skills.length));
+      for (let r = 0; r < rows; r += 1) lines.push(tabRow(band.map((c) => c.skills[r] || ""), false));
+    }
+    return lines;
   }
   if (arrangement === "comma" || arrangement === "comma-list") return cats.map((cat) => row(cat, arrangement === "comma-list"));
   // No design-wide choice: follow the section's own style.
@@ -275,7 +287,14 @@ export async function resumeToDocxBlob(doc: ResumeDocument): Promise<Blob> {
   const children: Paragraph[] = [];
   const header = sections.find((s) => s.type === "header");
   if (header && header.type === "header") children.push(...headerBlock(header, ctx));
-  for (const id of [...cols.left, ...cols.right]) {
+  // BUG-1824: same reading order as the PDF. Two columns read side column first, then the main column.
+  const twoCol = !isSingleColumnLayout(doc.layoutKey, doc.design.columnLayout, cols.right.length);
+  const order = !twoCol
+    ? [...cols.left, ...cols.right]
+    : mainColumn(sections, cols, doc.design.columnLayout) === "right"
+      ? [...cols.left, ...cols.right]
+      : [...cols.right, ...cols.left];
+  for (const id of order) {
     const section = byId.get(id);
     if (!section || section.type === "header" || sectionIsEmpty(section)) continue;
     children.push(...sectionBlock(section, doc, ctx));

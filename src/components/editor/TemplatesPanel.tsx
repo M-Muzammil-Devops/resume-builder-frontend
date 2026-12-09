@@ -44,11 +44,19 @@ export function TemplatesPanel() {
   const [upgrade, setUpgrade] = useState<string | null>(null);
   const [tab, setTab] = useState<"templates" | "colour" | "font">("templates");
 
+  // BUG-1835: Pro is the billing plan (role stays "user" for Pro subscribers), not only the role.
+  const [planPro, setPlanPro] = useState(false);
   useEffect(() => {
     apiFetch<{ user: { role?: string } | null }>("/auth/me")
       .then((res) => setRole(res.user?.role || "user"))
       .catch(() => setRole("user"));
+    apiFetch<{ user?: { plan?: string }; usage?: { plan?: string } }>("/user/dashboard-summary", { cache: "no-store" })
+      .then((res) => setPlanPro([res.user?.plan, res.usage?.plan].some((p) => p === "PRO" || p === "ADMIN")))
+      .catch(() => setPlanPro(false));
   }, []);
+  const canUsePro = role === "admin" || role === "pro" || planPro;
+  // The resume's current template can always be applied again (it is already saved on this resume).
+  const locked = (t: TemplateMeta) => Boolean(t.isPremium) && !canUsePro && t.id !== document?.templateId;
 
   useEffect(() => {
     let cancelled = false;
@@ -70,6 +78,12 @@ export function TemplatesPanel() {
       cancelled = true;
     };
   }, [department]);
+
+  // Item 1 (QA Batch 3): a department template in use is shown at the top, not only deep in the list.
+  const currentDept =
+    document?.templateId && !LANDING_TEMPLATES.some((t) => t.id === document.templateId)
+      ? templates.find((t) => t.id === document.templateId) ?? null
+      : null;
 
   const departments = useMemo(
     () => ["All", ...Array.from(new Set(templates.map((t) => t.department)))],
@@ -169,6 +183,19 @@ export function TemplatesPanel() {
         </div>
       </div>
       <div className="rb-scroll grid flex-1 grid-cols-2 content-start gap-3 overflow-y-auto p-3">
+        {currentDept && (
+          <div className="col-span-2 flex items-center gap-2 rounded-xl border border-teal-500 bg-[#f3faf8] p-2 ring-2 ring-teal-200" data-testid="template-current-top">
+            {thumbnailFor(currentDept) ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={thumbnailFor(currentDept) as string} alt="" className="h-14 w-11 shrink-0 rounded border border-black/5 object-cover object-top" />
+            ) : null}
+            <div className="min-w-0 flex-1">
+              <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#0f5f59]">Current template</div>
+              <div className="truncate text-[13px] font-semibold text-slate-900">{currentDept.name}</div>
+              <div className="truncate text-[11px] text-slate-500">{currentDept.department}</div>
+            </div>
+          </div>
+        )}
         {department === "All" && (
           <>
             <div className="col-span-2 text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Designs</div>
@@ -215,7 +242,7 @@ export function TemplatesPanel() {
                 key={template.id}
                 type="button"
                 onClick={() => {
-                  if (template.isPremium && role !== "admin") {
+                  if (locked(template)) {
                     setUpgrade(template.name);
                     return;
                   }
@@ -346,7 +373,7 @@ export function TemplatesPanel() {
             <button
               type="button"
               onClick={() => {
-                if (pending.isPremium && role !== "admin") {
+                if (locked(pending)) {
                   setUpgrade(pending.name);
                   setPending(null);
                   return;

@@ -7,6 +7,7 @@
  * so the canvas (live preview), autosave, undo, sample marks and exports all stay in sync.
  */
 
+import { uniqueSkills } from "@/lib/skillDedupe";
 import { useId, useRef, useState, type ReactNode } from "react";
 import clsx from "clsx";
 import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, Plus, Trash2, X } from "lucide-react";
@@ -432,7 +433,7 @@ function SkillsForm({ s }: { s: Skills }) {
               testId={`g-skill-list-${idx}`}
               value={cat.skills.filter((x) => plainText(x)).join(", ")}
               sample={sampleSkills}
-              onCommit={(v) => patch(cat.id, { skills: v.split(",").map((x) => x.trim()).filter(Boolean) })}
+              onCommit={(v) => patch(cat.id, { skills: uniqueSkills(v.split(",").map((x) => x.trim()).filter(Boolean)) })}
               placeholder="AWS, Terraform, Docker"
             />
           </Card>
@@ -511,7 +512,7 @@ const STEP_COPY: Record<string, [string, string]> = {
 
 /* ---------- panel ---------- */
 
-export function GuidePanel() {
+export function GuidePanel({ onClose }: { onClose?: () => void } = {}) {
   const doc = useEditorStore((s) => s.document);
   const selectedSectionId = useEditorStore((s) => s.selectedSectionId);
   const setActivePanel = useEditorStore((s) => s.setActivePanel);
@@ -554,7 +555,7 @@ export function GuidePanel() {
             <div className="h-full rounded-full bg-[#0f5f59] transition-all dark:bg-emerald-400" style={{ width: `${strength}%` }} />
           </div>
         </div>
-        <button type="button" aria-label="Close guided editing" onClick={() => setActivePanel(null)} className="rounded-md p-1 text-[#9aa3ad] hover:bg-[#f1f3f5] hover:text-[#4b5563]">
+        <button type="button" aria-label="Close guided editing" onClick={() => (onClose ? onClose() : setActivePanel(null))} className="rounded-md p-1 text-[#9aa3ad] hover:bg-[#f1f3f5] hover:text-[#4b5563]">
           <X size={18} />
         </button>
       </div>
