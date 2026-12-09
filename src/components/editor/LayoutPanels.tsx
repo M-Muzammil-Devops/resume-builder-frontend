@@ -270,9 +270,10 @@ export function AlignmentsPanel() {
           </div>
         </OptionCard>
         <OptionCard group="Date Alignment" label="Right" selected={dateAlign === "right"} onClick={() => setMeta({ dateAlign: "right" })}>
-          <div className={clsx(tiny, "flex items-baseline justify-between gap-1")}>
-            <span className="font-semibold text-slate-800 dark:text-slate-100">Company 01</span>
-            <span className="whitespace-nowrap text-slate-500">01/2022 - Present</span>
+          {/* Narrow card: the date drops under the company, right-aligned, instead of being clipped. */}
+          <div className={clsx(tiny, "flex flex-wrap items-baseline justify-between gap-x-1")} data-testid="date-align-right-sample">
+            <span className="min-w-0 font-semibold text-slate-800 dark:text-slate-100">Company 01</span>
+            <span className="ml-auto min-w-0 text-right text-slate-500">01/2022 - Present</span>
           </div>
         </OptionCard>
       </Group>
@@ -311,12 +312,12 @@ export function AlignmentsPanel() {
           ))}
         </OptionCard>
         <OptionCard group="Skills Layout" label="Columns" selected={skills === "columns"} onClick={() => updateDesign({ skillsArrangement: "columns" })}>
-          <div className={clsx(tiny, "grid grid-cols-2 gap-1")}>
+          <div className={clsx(tiny, "grid grid-cols-2 gap-x-1.5 gap-y-0.5")} data-testid="skills-columns-sample">
             {[0, 1].map((i) => (
-              <div key={i}>
-                <div className="font-semibold text-slate-800 dark:text-slate-100">Category</div>
-                <div>Skill</div>
-                <div>Skill</div>
+              <div key={i} className="min-w-0">
+                <div className="truncate font-semibold text-slate-800 dark:text-slate-100">Group</div>
+                <div className="truncate">Skill</div>
+                <div className="truncate">Skill</div>
               </div>
             ))}
           </div>
