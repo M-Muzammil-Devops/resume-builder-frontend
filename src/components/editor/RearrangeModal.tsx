@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useEscapeClose } from "@/hooks/useEscapeClose";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { buildPageMap, freePercent, sharePercent, type PageMap, type PageSegment } from "@/lib/pageMap";
 import { isLetterPage, isSingleColumnLayout, resolveColumns, pageMarginsPx } from "@/shared";
 import { ResumeCanvas } from "@/components/resume/ResumeCanvas";
@@ -245,6 +246,8 @@ export function RearrangeModal() {
   const [draft, setDraft] = useState<RearrangeDraft | null>(() => (storeDoc ? draftFrom(storeDoc) : null));
   const document = useMemo(() => (storeDoc && draft ? applyDraft(storeDoc, draft) : storeDoc), [storeDoc, draft]);
   const measureRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialogRef);
 
   const [measured, setMeasured] = useState<Measured | null>(null);
   const [activeSid, setActiveSid] = useState<string | null>(null);
@@ -497,6 +500,7 @@ export function RearrangeModal() {
         <ResumeCanvas readOnly documentOverride={document ?? undefined} />
       </div>
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="rearrange-title"

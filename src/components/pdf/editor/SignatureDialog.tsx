@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { sanitizeSvg } from "@/lib/pdf/svgSafe";
 import e from "./Editor.module.css";
 
@@ -202,6 +203,8 @@ async function uploadedSignature(file: File, clearWhite: boolean): Promise<Signa
 
 export function SignatureDialog({ onClose, onDone, kind = "signature" }: { onClose: () => void; onDone: (s: Signature) => void; kind?: SigKind }) {
   const [tab, setTab] = useState<Tab>(kind === "signature" ? "draw" : "type");
+  const dlgRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(dlgRef);
   const [line2, setLine2] = useState("");
   const [round, setRound] = useState(true);
   const [ink, setInk] = useState(INKS[0]);
@@ -230,7 +233,7 @@ export function SignatureDialog({ onClose, onDone, kind = "signature" }: { onClo
   };
   return createPortal(
     <div className={e.dlgBack} onPointerDown={(ev) => ev.target === ev.currentTarget && onClose()}>
-      <div className={e.dlg} role="dialog" aria-modal="true" aria-label={kind === "stamp" ? "Create company stamp" : kind === "initials" ? "Create initials" : "Create signature"}>
+      <div ref={dlgRef} className={e.dlg} role="dialog" aria-modal="true" aria-label={kind === "stamp" ? "Create company stamp" : kind === "initials" ? "Create initials" : "Create signature"}>
         <div className={e.row} style={{ justifyContent: "space-between" }}>
           <h3>{kind === "stamp" ? "Company stamp" : kind === "initials" ? "Your initials" : "Your signature"}</h3>
           <button type="button" className={e.btn} style={{ height: 34, padding: "0 10px" }} onClick={onClose} aria-label="Close">

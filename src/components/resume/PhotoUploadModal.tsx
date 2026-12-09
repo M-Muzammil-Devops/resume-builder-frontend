@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import { useEscapeClose } from "@/hooks/useEscapeClose";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { fittedSize } from "@/lib/phase4Logic";
 import type { HeaderSettings } from "@/shared";
 
@@ -154,6 +155,8 @@ export function PhotoUploadModal({
   const [vp, setVp] = useState({ w: VIEW_W + 140, h: 720 });
 
   useEscapeClose(onClose);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialogRef);
 
   useEffect(() => {
     setMounted(true);
@@ -361,6 +364,7 @@ export function PhotoUploadModal({
           "photo-manage-panel overflow-hidden rounded-2xl bg-white shadow-[0_24px_64px_rgba(30,35,42,0.28)]",
           entered ? "photo-manage-panel-in" : "photo-manage-panel-out"
         )}
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="manage-photo-title"

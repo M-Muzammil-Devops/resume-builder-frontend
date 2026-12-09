@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ADDABLE_SECTIONS } from "@/shared";
 import { CalendarDays, Crown, MapPin, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useEditorStore } from "@/store/editorStore";
 import { useEscapeClose } from "@/hooks/useEscapeClose";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 
 function PreviewCard({ type }: { type: string }) {
   const accent = "var(--rb-teal)";
@@ -118,6 +119,8 @@ export function AddSectionModal() {
   const [upgrade, setUpgrade] = useState<string | null>(null);
   const [role, setRole] = useState("user");
   useEscapeClose(() => setModal(null));
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialogRef);
 
   useEffect(() => {
     apiFetch<{ user: { role?: string } | null }>("/auth/me")
@@ -127,9 +130,9 @@ export function AddSectionModal() {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]">
-      <div className="rb-pop rb-scroll max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="add-section-title" className="rb-pop rb-scroll max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
         <div className="sticky top-0 z-10 relative border-b border-slate-100 bg-white px-6 py-5">
-          <h2 className="text-center text-xl font-bold text-slate-900">Add a new section</h2>
+          <h2 id="add-section-title" className="text-center text-xl font-bold text-slate-900">Add a new section</h2>
           <p className="mt-1 text-center text-sm text-slate-600">
             Click on a section to add it to your resume
           </p>

@@ -31,6 +31,7 @@ import {
 } from "@/lib/atsAdvanced";
 import { useEditorStore } from "@/store/editorStore";
 import { useEscapeClose } from "@/hooks/useEscapeClose";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import a from "@/components/ats/AtsChecker.module.css";
 
 const cx = (...n: Array<string | false | null | undefined>) => n.filter(Boolean).join(" ");
@@ -111,6 +112,9 @@ export function AtsModal() {
 
   const close = useCallback(() => setModal(null), [setModal]);
   useEscapeClose(close);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // BUG-1860: focus moves into the report, Tab stays inside it, Esc gives it back to "Open full ATS report".
+  useDialogFocus(dialogRef);
 
   const showToast = (t: string) => {
     setToast(t);
@@ -287,7 +291,7 @@ export function AtsModal() {
 
   return (
     <div className={a.back} role="presentation" onClick={close}>
-      <div className={a.root} role="dialog" aria-modal="true" aria-labelledby="ats-title" onClick={(e) => e.stopPropagation()} style={{ position: "relative" }}>
+      <div ref={dialogRef} className={a.root} role="dialog" aria-modal="true" aria-labelledby="ats-title" onClick={(e) => e.stopPropagation()} style={{ position: "relative" }}>
         <header className={a.head}>
           <span className={a.headIco} aria-hidden="true">
             <FileSearch size={19} />

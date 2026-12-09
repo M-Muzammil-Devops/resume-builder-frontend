@@ -36,6 +36,7 @@ import { EditorTour } from "@/components/editor/EditorTour";
 import { AddSectionModal } from "@/components/editor/AddSectionModal";
 import { PreviewModal } from "@/components/editor/PreviewModal";
 import { SharePanel } from "@/components/editor/SharePanel";
+import { SidePanelFrame } from "@/components/editor/SidePanelFrame";
 import { DownloadModal } from "@/components/editor/DownloadModal";
 import { SampleBanner } from "@/components/editor/SampleBanner";
 import { ProfileMenu } from "@/components/editor/ProfileMenu";
@@ -554,14 +555,15 @@ export function EditorShell({ documentId }: Props) {
           </div>
         )}
         {sidePanel ? (
-          <aside
+          <SidePanelFrame
+            panel={activePanel ?? ""}
             className={clsx(
               "editor-side-panel relative z-30 flex h-full shrink-0 flex-col overflow-hidden border-r border-[#e4e7ec] bg-white shadow-[4px_0_24px_rgba(30,35,42,0.06)]",
               activePanel === "guide" ? "editor-side-panel--guide" : activePanel === "ats" ? "editor-side-panel--ats" : activePanel === "design" || activePanel === "templates" || activePanel === "rearrange" || activePanel === "improve" ? "editor-side-panel--studio" : "w-[300px]"
             )}
           >
             {sidePanel}
-          </aside>
+          </SidePanelFrame>
         ) : null}
 
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--rb-bg)]">

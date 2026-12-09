@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { FocusGuard } from "@/components/a11y/FocusGuard";
 import { useRouter } from "next/navigation";
 import { Eye, LayoutTemplate, Plus, Search, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
@@ -29,6 +30,7 @@ function TemplatesView() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<Card | null>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let alive = true;
@@ -221,7 +223,8 @@ function TemplatesView() {
 
       {preview && (
         <div className={s.modalBack} role="presentation" onClick={() => setPreview(null)}>
-          <div className={cx(s.modal, w.tgModal)} role="dialog" aria-modal="true" aria-labelledby="tg-prev-title" onClick={(e) => e.stopPropagation()}>
+          <div ref={previewRef} className={cx(s.modal, w.tgModal)} role="dialog" aria-modal="true" aria-labelledby="tg-prev-title" onClick={(e) => e.stopPropagation()}>
+            <FocusGuard boxRef={previewRef} />
             <div className={w.tgModalHead}>
               <h3 id="tg-prev-title">{preview.name}</h3>
               <button type="button" className={s.icoBtn} aria-label="Close preview" onClick={() => setPreview(null)}>

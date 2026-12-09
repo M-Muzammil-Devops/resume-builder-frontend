@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { FocusGuard } from "@/components/a11y/FocusGuard";
 import { buildTemplateDesign, resolveLandingPreset, type TemplateMeta } from "@/shared";
 import { LANDING_TEMPLATES, type LandingTemplate } from "@/lib/landingTemplates";
 import { X } from "lucide-react";
@@ -40,6 +41,7 @@ export function TemplatesPanel() {
   const [templates, setTemplates] = useState<TemplateMeta[]>([]);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState<TemplateMeta | null>(null);
+  const confirmRef = useRef<HTMLDivElement>(null);
   const [role, setRole] = useState("user");
   const [upgrade, setUpgrade] = useState<string | null>(null);
   const [tab, setTab] = useState<"templates" | "colour" | "font">("templates");
@@ -316,11 +318,13 @@ export function TemplatesPanel() {
       )}
       {pending && (
         <div
+          ref={confirmRef}
           className="absolute inset-0 z-20 flex flex-col bg-white"
           role="dialog"
           aria-modal="true"
           aria-labelledby="template-confirm-title"
         >
+          <FocusGuard boxRef={confirmRef} />
           <div className="border-b border-[#eceef1] px-4 py-3 text-center">
             <div id="template-confirm-title" className="text-[15px] font-semibold text-[#3a414a]">
               Preview template

@@ -54,7 +54,8 @@ export function GenerateLetterDialog({
   const draft = Boolean(resume && !resume.isComplete);
 
   const dialogRef = useRef<HTMLDivElement>(null);
-  useDialogFocus(dialogRef);
+  // BUG-1861: auto-opened after Finalize there is no opener to return to; fall back to Finalize / Download / the heading.
+  useDialogFocus(dialogRef, undefined, { returnTo: ["button[aria-label='Finalize resume']", "button[aria-label='Download']", "[data-testid=mobile-bar-download]", "h1"] });
   useEffect(() => {
     first.current?.focus();
   }, []);

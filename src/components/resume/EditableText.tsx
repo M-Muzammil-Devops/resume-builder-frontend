@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { Lock } from "lucide-react";
+import { assistDisabled, setAssistDisabled, subscribeAssist } from "@/lib/writingAssist";
 import { isAiPaidOnly, openUpgrade, useAiAccess } from "@/lib/aiAccess";
 import { ApiError, apiFetch } from "@/lib/api";
 import { isPlaceholder } from "@/lib/placeholders";
@@ -62,7 +63,6 @@ type AssistState = {
 /** Plan A2 writing tip: a bullet that opens with a weak phrase instead of an action verb. */
 const WEAK_START = /^(responsible for|worked on|helped( with| to)?|duties included|tasked with|in charge of|involved in)\b/i;
 
-const OFF_KEY = "rb_field_assist_off";
 
 type RewriteMode = "shorter" | "longer" | "improve" | "grammar";
 
@@ -79,40 +79,6 @@ const REWRITE_ACTIONS: { mode: RewriteMode; label: string }[] = [
   { mode: "grammar", label: "Fix Grammar" },
 ];
 
-function assistDisabled(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    return localStorage.getItem(OFF_KEY) === "1";
-  } catch {
-    return assistOffMemory;
-  }
-}
-
-/** BUG-1851: one switch for every field (already-mounted ones too), kept across reloads. */
-let assistOffMemory = false;
-const assistListeners = new Set<() => void>();
-function setAssistDisabled(off: boolean) {
-  if (typeof window === "undefined") return;
-  assistOffMemory = off;
-  try {
-    if (off) localStorage.setItem(OFF_KEY, "1");
-    else localStorage.removeItem(OFF_KEY);
-  } catch {
-    /* storage blocked: this tab still remembers */
-  }
-  assistListeners.forEach((fn) => fn());
-}
-function subscribeAssist(fn: () => void) {
-  assistListeners.add(fn);
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === OFF_KEY) fn();
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    assistListeners.delete(fn);
-    window.removeEventListener("storage", onStorage);
-  };
-}
 
 export function EditableText({
   value,

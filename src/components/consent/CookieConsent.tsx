@@ -1,5 +1,6 @@
 "use client";
 
+import { FocusGuard } from "@/components/a11y/FocusGuard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Cookie, ShieldCheck, X } from "lucide-react";
@@ -229,6 +230,7 @@ export function CookieConsent() {
           if (e.target === e.currentTarget) closeModal();
         }}>
           <div className={s.dialog} role="dialog" aria-modal="true" aria-labelledby="rb-cookie-title" ref={dialogRef}>
+            <FocusGuard boxRef={dialogRef} initial="button, input" />
             <header className={s.dialogHead}>
               <span className={s.badge} aria-hidden="true">
                 <ShieldCheck size={18} />

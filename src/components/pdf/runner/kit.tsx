@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, CheckCircle2, Crown, Download, FileText, FileUp, Loader2, RotateCcw, UserPlus, X } from "lucide-react";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { useEscapeClose } from "@/hooks/useEscapeClose";
 import { findPdfTool, pdfToolHref, PDF_TOOLS } from "@/components/nav/tools";
 import { downloadBytes, PdfToolError } from "@/lib/pdf/client";
@@ -365,11 +366,7 @@ const REASON_TITLE: Record<string, string> = {
 export function UpgradeDialog({ hit, tool, onClose }: { hit: LimitHit; tool: ToolLimit | null; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   useEscapeClose(onClose);
-  useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null;
-    box.current?.querySelector<HTMLElement>("[data-primary]")?.focus();
-    return () => prev?.focus?.();
-  }, []);
+  useDialogFocus(box, "[data-primary]");
   const mins = hit.retryAfter ? Math.max(1, Math.ceil(hit.retryAfter / 60)) : null;
   const hours = hit.retryAfter ? Math.max(1, Math.ceil(hit.retryAfter / 3600)) : null;
   const pro = tool?.pro;

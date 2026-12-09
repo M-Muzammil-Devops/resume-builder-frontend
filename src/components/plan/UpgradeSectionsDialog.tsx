@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { Crown, Layers, X } from "lucide-react";
 import { useEscapeClose } from "@/hooks/useEscapeClose";
 import s from "./UpgradeSectionsDialog.module.css";
@@ -24,11 +25,7 @@ export function UpgradeSectionsDialog({
 }) {
   const box = useRef<HTMLDivElement>(null);
   useEscapeClose(onClose);
-  useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null;
-    box.current?.querySelector<HTMLElement>("[data-primary]")?.focus();
-    return () => prev?.focus?.();
-  }, []);
+  useDialogFocus(box, "[data-primary]");
   const extra = Math.max(0, count - limit);
   return (
     <div className={s.back} role="presentation" onClick={onClose}>

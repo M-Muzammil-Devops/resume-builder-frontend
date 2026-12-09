@@ -1,5 +1,6 @@
 "use client";
 
+import { FocusGuard } from "@/components/a11y/FocusGuard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -132,6 +133,7 @@ function JobDrawer({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"save" | "apply" | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -210,7 +212,8 @@ function JobDrawer({
 
   return (
     <div className={j.scrim} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <aside className={j.drawer} role="dialog" aria-modal="true" aria-labelledby="job-drawer-title">
+      <aside ref={drawerRef} className={j.drawer} role="dialog" aria-modal="true" aria-labelledby="job-drawer-title">
+        <FocusGuard boxRef={drawerRef} initial="button" />
         <div className={j.dHead}>
           <div className={j.dHeadTxt}>
             <div>

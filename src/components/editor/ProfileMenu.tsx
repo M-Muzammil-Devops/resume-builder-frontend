@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { assistDisabled, setAssistDisabled, subscribeAssist } from "@/lib/writingAssist";
 import Link from "next/link";
 import { ChevronDown, Globe, User } from "lucide-react";
 import clsx from "clsx";
+import { aiInfoLabel, refreshAiAccess, useAiInfo } from "@/lib/aiAccess";
 import { apiFetch, logoutSession } from "@/lib/api";
 
 const ITEMS = [
@@ -15,6 +17,8 @@ const ITEMS = [
 export function ProfileMenu() {
   const [open, setOpen] = useState(false);
   const [upgrade, setUpgrade] = useState(false);
+  const aiLabel = aiInfoLabel(useAiInfo());
+  const assistOff = useSyncExternalStore(subscribeAssist, assistDisabled, () => false);
   const [name, setName] = useState("Account");
   const ref = useRef<HTMLDivElement>(null);
 
@@ -25,7 +29,10 @@ export function ProfileMenu() {
   }, []);
 
   useEffect(() => {
-    const openIt = () => setUpgrade(true);
+    const openIt = () => {
+      refreshAiAccess();
+      setUpgrade(true);
+    };
     window.addEventListener("rb-open-upgrade", openIt);
     return () => window.removeEventListener("rb-open-upgrade", openIt);
   }, []);
@@ -139,6 +146,19 @@ export function ProfileMenu() {
           >
             Take the tour
           </button>
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={!assistOff}
+            data-testid="menu-writing-assist"
+            onClick={() => setAssistDisabled(!assistOff)}
+            className="flex w-full items-center justify-between gap-2 border-b border-[#f0f1f3] px-4 py-2.5 text-left text-[13px] text-[#3a414a] transition hover:bg-[#f5f6f8]"
+          >
+            <span>Writing tips &amp; rewrite</span>
+            <span aria-hidden="true" className={clsx("relative h-[18px] w-[32px] shrink-0 rounded-full transition", assistOff ? "bg-[#cfd4db]" : "bg-[#2f7a53]")}>
+              <span className={clsx("absolute top-[2px] h-[14px] w-[14px] rounded-full bg-white shadow transition", assistOff ? "left-[2px]" : "left-[16px]")} />
+            </span>
+          </button>
           <div role="presentation" className="flex w-full items-center justify-between border-b border-[#f0f1f3] px-4 py-2.5 text-left text-[13px] text-[#626b76]">
             <span>Language · English</span>
             <Globe size={14} aria-hidden="true" />
@@ -161,6 +181,7 @@ export function ProfileMenu() {
           <div ref={upgradeBox} role="dialog" aria-modal="true" aria-labelledby="upgrade-title" aria-describedby="upgrade-desc" data-testid="upgrade-dialog" className="w-full max-w-md whitespace-normal rounded-2xl bg-white p-6 text-slate-800 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <h2 id="upgrade-title" className="text-lg font-bold">Upgrade CVotter</h2>
             <p id="upgrade-desc" className="mt-2 text-sm text-slate-600">Pro adds AI tools (job tailoring, rewrites and suggestions), DOCX export, custom domains, and unlimited resumes. Online checkout is not open yet. To ask about Pro, contact us. Your Free plan keeps working as it is.</p>
+            {aiLabel && <p data-testid="upgrade-ai-allowance" className="mt-3 rounded-lg bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700">{aiLabel}</p>}
             <ul className="mt-4 space-y-2 text-sm">
               <li>Free — PDF export with monthly plan limits, ATS checker, rule-based tips (no AI)</li>
               <li>Pro — AI tools (30 runs a day), unlimited resumes, DOCX, share expiry</li>

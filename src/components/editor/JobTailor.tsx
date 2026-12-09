@@ -9,7 +9,7 @@ import { useMemo, useState } from "react";
 import clsx from "clsx";
 import { Lock } from "lucide-react";
 import { ApiError, apiFetch } from "@/lib/api";
-import { isAiPaidOnly, openUpgrade, useAiAccess } from "@/lib/aiAccess";
+import { aiInfoLabel, isAiPaidOnly, openUpgrade, refreshAiAccess, useAiAccess, useAiInfo } from "@/lib/aiAccess";
 import { applySuggestionToSection } from "@/lib/improveEngine";
 import { useEditorStore } from "@/store/editorStore";
 import type { ImproveSuggestion, ResumeSection } from "@/shared";
@@ -63,6 +63,7 @@ export function JobTailor() {
     }
   });
   const { locked } = useAiAccess();
+  const aiLabel = aiInfoLabel(useAiInfo());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -107,6 +108,7 @@ export function JobTailor() {
       setAddedSkills(new Set());
       setRemaining(typeof res.remaining === "number" ? res.remaining : null);
       setCached(Boolean(res.cached));
+      refreshAiAccess();
     } catch (err) {
       if (isAiPaidOnly(err)) {
         setError(null);
@@ -188,6 +190,9 @@ export function JobTailor() {
             <Lock size={10} aria-hidden="true" /> Pro
           </span>
         </h3>
+        {aiLabel && (
+          <p data-testid="ai-allowance" className="mt-1 text-[11px] font-semibold text-[#4a5560]">{aiLabel}</p>
+        )}
         <p className="mt-1 text-[11.5px] leading-snug text-[#5b6470]">
           AI tailoring is part of the Pro plan. Your free tools still work: the ATS checker and the rule-based tips.
         </p>
@@ -209,6 +214,10 @@ export function JobTailor() {
       <p className="mt-0.5 text-[11.5px] leading-snug text-[#5b6470]">
         Paste the job post. We suggest changes to your own lines. You accept or reject each one.
       </p>
+      {aiLabel && (
+        <p data-testid="ai-allowance" className="mt-1 text-[11px] font-semibold text-[#4a5560]">{aiLabel}</p>
+      )}
+
       <textarea
         data-testid="jd-input"
         value={jd}
