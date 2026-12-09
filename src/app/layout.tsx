@@ -18,6 +18,8 @@ export async function generateMetadata(): Promise<Metadata> {
     title: "CVotter",
     description: "Build ATS-friendly resumes with live editing, templates, job tracking, and AI improvements.",
     manifest: "/site.webmanifest",
+    // Bing Webmaster Tools site verification (public token, renders <meta name="msvalidate.01">).
+    verification: { other: { "msvalidate.01": "65952ACB03E2E725B967A2D5631FF5CE" } },
     icons: {
       icon: [
         { url: "/favicon.ico" },
