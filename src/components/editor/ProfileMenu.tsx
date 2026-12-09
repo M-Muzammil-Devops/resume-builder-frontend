@@ -82,6 +82,17 @@ export function ProfileMenu() {
           ))}
           <button
             type="button"
+            data-testid="menu-replay-tour"
+            onClick={() => {
+              setOpen(false);
+              window.dispatchEvent(new Event("rb-start-tour"));
+            }}
+            className="block w-full border-b border-[#f0f1f3] px-4 py-2.5 text-left text-[13px] text-[#3a414a] transition hover:bg-[#f5f6f8]"
+          >
+            Replay tour
+          </button>
+          <button
+            type="button"
             className="flex w-full items-center justify-between border-b border-[#f0f1f3] px-4 py-2.5 text-left text-[13px] text-[#3a414a] hover:bg-[#f5f6f8]"
           >
             Language

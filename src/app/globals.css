@@ -3088,7 +3088,8 @@ html {
 .rb-company-line-aligned { flex-wrap: wrap; }
 .rb-company-line-aligned > .rb-meta-wrap { flex: 1 1 auto; }
 .rb-meta-loc, .rb-meta-loc .rb-loc-text, span.rb-loc-text { overflow-wrap: break-word; white-space: normal; }
-.rb-meta-loc input { min-width: 0; text-overflow: ellipsis; }
+/* Inputs default to overflow:clip, which ignores text-overflow: hidden makes the "…" show. */
+.rb-meta-loc input, .rb-company-field input { min-width: 0; overflow: hidden !important; text-overflow: ellipsis; }
 
 /* Editor rebuild slice 2: ATS score side panel. */
 .editor-side-panel.editor-side-panel--ats { width: 400px; min-width: 400px; max-width: 400px; }

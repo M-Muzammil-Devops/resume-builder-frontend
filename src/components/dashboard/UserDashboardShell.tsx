@@ -137,6 +137,10 @@ export function UserWorkspace({ active, children, className }: { active: NavKey;
   const openResume = useCallback((r: DashResume) => router.push(`/user/editor/${r.id}`), [router]);
 
   async function create() {
+    if (data && data.resumes.length === 0) {
+      router.push("/user/new");
+      return;
+    }
     setCreating(true);
     setError(null);
     try {

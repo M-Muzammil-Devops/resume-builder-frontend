@@ -33,6 +33,7 @@ import { DesignPanel } from "@/components/editor/DesignPanel";
 import { GuidePanel } from "@/components/editor/GuidePanel";
 import { AtsPanel, useAtsScore } from "@/components/editor/AtsPanel";
 import { ColourDock } from "@/components/editor/ColourDock";
+import { EditorTour } from "@/components/editor/EditorTour";
 import { AddSectionModal } from "@/components/editor/AddSectionModal";
 import { PreviewModal } from "@/components/editor/PreviewModal";
 import { SharePanel } from "@/components/editor/SharePanel";
@@ -610,6 +611,7 @@ export function EditorShell({ documentId }: Props) {
               </button>
               <button
                 type="button"
+                data-testid="tool-improve"
                 onClick={() => setActivePanel(activePanel === "improve" ? null : "improve")}
                 className={clsx(
                   "editor-tool-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
@@ -827,6 +829,7 @@ export function EditorShell({ documentId }: Props) {
       </div>
 
       <TextFormatToolbar />
+      <EditorTour />
 
       {modal === "ats" && <AtsModal />}
       {modal === "rearrange" && <RearrangeModal />}
