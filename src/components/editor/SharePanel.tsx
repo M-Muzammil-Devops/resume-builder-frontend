@@ -6,16 +6,17 @@ import clsx from "clsx";
 import { apiFetch } from "@/lib/api";
 import { useEditorStore } from "@/store/editorStore";
 
-function Toggle({ on, onChange }: { on: boolean; onChange: () => void }) {
+function Toggle({ on, onChange, label }: { on: boolean; onChange: () => void; label: string }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
+      aria-label={label}
       onClick={onChange}
       className={clsx(
         "relative h-[24px] w-[44px] shrink-0 rounded-full transition",
-        on ? "bg-[#5aaa7a]" : "bg-[#d5d8dd]"
+        on ? "bg-[#2f7a53]" : "bg-[#d5d8dd]"
       )}
     >
       <span
@@ -92,7 +93,7 @@ export function SharePanel({ documentId }: { documentId: string }) {
       setCopied(kind);
       setTimeout(() => setCopied(null), 1500);
     } catch {
-      alert(url);
+      setShareError("Couldn't copy automatically. Select the link and copy it.");
     }
   }
 
@@ -104,9 +105,9 @@ export function SharePanel({ documentId }: { documentId: string }) {
           type="button"
           aria-label="Close share panel"
           onClick={() => setActivePanel(null)}
-          className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#9aa3ad] hover:bg-[#f1f3f5]"
+          className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#626b76] hover:bg-[#f1f3f5]"
         >
-          <X size={18} />
+          <X size={18} aria-hidden="true" />
         </button>
       </div>
 
@@ -116,28 +117,32 @@ export function SharePanel({ documentId }: { documentId: string }) {
             <div>
               <div className="text-[14px] font-semibold text-[#3a414a]">Share Link</div>
               {!shareOn && (
-                <p className="mt-1 text-[12px] leading-relaxed text-[#8b939e]">
+                <p className="mt-1 text-[12px] leading-relaxed text-[#626b76]">
                   Create a public link to your Resume you can share with your friends and colleagues
                 </p>
               )}
             </div>
-            <Toggle on={shareOn} onChange={() => void toggleShare()} />
+            <Toggle on={shareOn} label="Share link" onChange={() => void toggleShare()} />
           </div>
           {shareOn && (
             <div className="rb-fade-in mt-3 flex items-center gap-2 rounded-lg border border-[#e4e7ec] px-3 py-2">
               <input
                 readOnly
-                value={shareUrl}
+                aria-label="Share link"
+                placeholder="Creating your link…"
+                onFocus={(e) => e.currentTarget.select()}
+                value={shareToken ? shareUrl : ""}
                 className="min-w-0 flex-1 truncate bg-transparent text-[12px] text-[#4b5563] outline-none"
               />
               <button
                 type="button"
                 aria-label="Copy share link"
                 title="Copy"
+                disabled={!shareToken}
                 onClick={() => void copy("share", shareUrl)}
-                className="shrink-0 text-[#6b5b95] hover:text-[#5a4c82]"
+                className="shrink-0 text-[#6b5b95] hover:text-[#5a4c82] disabled:opacity-40"
               >
-                <Copy size={16} />
+                <Copy size={16} aria-hidden="true" />
               </button>
             </div>
           )}
@@ -153,7 +158,9 @@ export function SharePanel({ documentId }: { documentId: string }) {
                   void apiFetch<{ resume: { shareToken?: string | null } }>(`/resumes/${documentId}/share`, {
                     method: "PATCH",
                     body: JSON.stringify({ enabled: true, expiresInDays: value }),
-                  }).then((res) => setShareToken(res.resume.shareToken || shareToken));
+                  })
+                    .then((res) => setShareToken(res.resume.shareToken || shareToken))
+                    .catch((err) => setShareError(err instanceof Error ? err.message : "Could not update the expiry"));
                 }}
               >
                 <option value="">Never</option>
@@ -162,10 +169,10 @@ export function SharePanel({ documentId }: { documentId: string }) {
               </select>
             </label>
           )}
-          {shareError && <p className="mt-1 text-[11px] text-red-600">{shareError}</p>}
-          {copied === "share" && (
-            <p className="mt-1 text-[11px] text-[#5aaa7a]">Link copied</p>
-          )}
+          {shareError && <p role="alert" className="mt-1 text-[11px] text-red-700">{shareError}</p>}
+          <p role="status" aria-live="polite" className="mt-1 min-h-[16px] text-[11px] text-[#2f7a53]">
+            {copied === "share" ? "Link copied" : ""}
+          </p>
         </section>
 
         <section className="border-b border-[#eceef1] px-5 py-5">
@@ -173,32 +180,35 @@ export function SharePanel({ documentId }: { documentId: string }) {
             <div>
               <div className="text-[14px] font-semibold text-[#3a414a]">Get comments from friends</div>
               {!commentsOn && (
-                <p className="mt-1 text-[12px] leading-relaxed text-[#8b939e]">
+                <p className="mt-1 text-[12px] leading-relaxed text-[#626b76]">
                   Ask friends to make sure all your achievements stand out and everything makes sense.
                 </p>
               )}
             </div>
-            <Toggle on={commentsOn} onChange={() => setCommentsOn((v) => !v)} />
+            <Toggle on={commentsOn} label="Get comments from friends" onChange={() => setCommentsOn((v) => !v)} />
           </div>
           {commentsOn && (
             <div className="rb-fade-in mt-3 space-y-2">
               <div className="flex items-center gap-2 rounded-lg border border-[#e4e7ec] px-3 py-2">
                 <input
                   readOnly
-                  value={commentsUrl}
+                  aria-label="Comments link"
+                  onFocus={(e) => e.currentTarget.select()}
+                  value={shareToken ? commentsUrl : ""}
                   className="min-w-0 flex-1 truncate bg-transparent text-[12px] text-[#4b5563] outline-none"
                 />
                 <button
                   type="button"
                   aria-label="Copy comments link"
                   title="Copy"
+                  disabled={!shareToken}
                   onClick={() => void copy("comments", commentsUrl)}
-                  className="shrink-0 text-[#6b5b95] hover:text-[#5a4c82]"
+                  className="shrink-0 text-[#6b5b95] hover:text-[#5a4c82] disabled:opacity-40"
                 >
-                  <Copy size={16} />
+                  <Copy size={16} aria-hidden="true" />
                 </button>
               </div>
-              <p className="text-[12px] leading-relaxed text-[#8b939e]">
+              <p className="text-[12px] leading-relaxed text-[#626b76]">
                 Your resume is visible only to people who have this link and isn&apos;t publicly visible.
                 Comments are not visible to anyone other than you.
               </p>

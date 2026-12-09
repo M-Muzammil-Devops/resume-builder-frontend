@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { AlertTriangle, Check, Download, X } from "lucide-react";
 import { flattenResumeText } from "@/lib/atsEngine";
@@ -9,6 +9,7 @@ import { resumeToDocxBlob } from "@/lib/resumeDocx";
 import { getApiUrl, getToken } from "@/lib/api";
 import { useEditorStore } from "@/store/editorStore";
 import { useEscapeClose } from "@/hooks/useEscapeClose";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { countResumeSections, sectionLimitBlocked } from "@/shared/sectionLimit";
 import { UpgradeSectionsDialog, sectionLimitFromBody } from "@/components/plan/UpgradeSectionsDialog";
 import { countUneditedSamples } from "@/lib/sampleReminder";
@@ -39,6 +40,8 @@ export function DownloadModal({ documentId }: { documentId: string }) {
   const document = useEditorStore((s) => s.document);
   const setModal = useEditorStore((s) => s.setModal);
   useEscapeClose(() => setModal(null));
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialogRef, "#download-file-name");
   const [fileName, setFileName] = useState(
     () => sanitizeFileName(document?.title || "Resume")
   );
@@ -193,7 +196,7 @@ export function DownloadModal({ documentId }: { documentId: string }) {
     const subject = encodeURIComponent(`${name} resume`);
     const body = encodeURIComponent(
       document
-        ? `Hi,\n\nPlease find my resume summary:\n\n${flattenResumeText(document).slice(0, 1200)}\n\n— Sent from CVotter`
+        ? `Hi,\n\nPlease find my resume summary:\n\n${plain.slice(0, 1200)}\n\n— Sent from CVotter`
         : "Resume"
     );
     window.location.href = `mailto:?subject=${subject}&body=${body}`;
@@ -214,8 +217,14 @@ export function DownloadModal({ documentId }: { documentId: string }) {
   const paperLabel = letter ? "Letter" : "A4";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2a2438]/55 p-4 backdrop-blur-[1px] max-[720px]:items-end max-[720px]:p-0">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#2a2438]/55 p-4 backdrop-blur-[1px] max-[720px]:items-end max-[720px]:p-0"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && busy === null) setModal(null);
+      }}
+    >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="download-title"
@@ -230,9 +239,9 @@ export function DownloadModal({ documentId }: { documentId: string }) {
               type="button"
               aria-label="Close"
               onClick={() => setModal(null)}
-              className="absolute -right-1 -top-1 rounded-md p-1 text-[#9aa3ad] hover:bg-[#f1f3f5]"
+              className="absolute -right-1 -top-1 rounded-md p-1 text-[#626b76] hover:bg-[#f1f3f5]"
             >
-              <X size={18} />
+              <X size={18} aria-hidden="true" />
             </button>
           </div>
 
@@ -247,7 +256,7 @@ export function DownloadModal({ documentId }: { documentId: string }) {
             />
             <span className="text-sm text-[#6b7280]" data-testid="download-ext">{format === "ats" ? "-ATS.pdf" : EXT[format]}</span>
           </div>
-          <p className="mt-1 text-[11px] text-[#9aa3ad]">Letters, numbers and spaces only. Other characters are removed.</p>
+          <p className="mt-1 text-[11px] text-[#626b76]">Letters, numbers and spaces only. Other characters are removed.</p>
 
           <div className="mt-4 space-y-2" role="radiogroup" aria-label="File format">
             {FORMATS.map((f) => {
@@ -258,8 +267,18 @@ export function DownloadModal({ documentId }: { documentId: string }) {
                   type="button"
                   role="radio"
                   aria-checked={on}
+                  tabIndex={on ? 0 : -1}
                   data-testid={`format-${f.id}`}
                   onClick={() => setFormat(f.id)}
+                  onKeyDown={(e) => {
+                    const i = FORMATS.findIndex((x) => x.id === f.id);
+                    const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+                    if (!step) return;
+                    e.preventDefault();
+                    const next = FORMATS[(i + step + FORMATS.length) % FORMATS.length];
+                    setFormat(next.id);
+                    (e.currentTarget.parentElement?.querySelector(`[data-testid="format-${next.id}"]`) as HTMLElement | null)?.focus();
+                  }}
                   className={clsx(
                     "flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition",
                     on ? "border-[#0f5f59] bg-[#0f5f59]/[0.04] ring-1 ring-[#0f5f59]/40" : "border-slate-200 hover:border-slate-300"
@@ -271,7 +290,7 @@ export function DownloadModal({ documentId }: { documentId: string }) {
                       {f.title}
                       {f.tag && <span className={clsx("rounded-full px-2 py-px text-[10.5px] font-semibold", f.tagClass)}>{f.tag}</span>}
                     </span>
-                    <span className="block text-[12px] text-slate-500">{f.note}</span>
+                    <span className="block text-[12px] text-slate-600">{f.note}</span>
                   </span>
                   <span className={clsx("flex h-4 w-4 shrink-0 items-center justify-center rounded-full border", on ? "border-[#0f5f59]" : "border-slate-300")}>
                     {on && <span className="h-2 w-2 rounded-full bg-[#0f5f59]" />}
@@ -299,7 +318,7 @@ export function DownloadModal({ documentId }: { documentId: string }) {
                 );
               })}
             </div>
-            <span className="text-[12px] text-slate-400">Paper size</span>
+            <span className="text-[12px] text-slate-500">Paper size</span>
           </div>
 
           {error && (
@@ -310,7 +329,7 @@ export function DownloadModal({ documentId }: { documentId: string }) {
         </div>
 
         <div className="flex w-[300px] shrink-0 flex-col bg-[#f4f5f7] p-5 max-[720px]:w-full max-[720px]:p-4">
-          <div className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-slate-500">Before you download</div>
+          <div className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-slate-600">Before you download</div>
           <ul className="mt-2 space-y-1.5 rounded-xl bg-white p-3 text-[12.5px] text-slate-700" data-testid="download-checks">
             <li className="flex gap-2">
               {typeof atsScore === "number" ? (
@@ -364,7 +383,7 @@ export function DownloadModal({ documentId }: { documentId: string }) {
                 <pre className="whitespace-pre-wrap p-2.5 font-sans text-[5px] leading-[1.35] text-slate-700">{plain.slice(0, 2400)}</pre>
               )}
             </div>
-            <div className="mt-1.5 text-[11px] text-slate-500">{format === "pdf" ? "Preview of the selected file" : "What this file contains"}</div>
+            <div className="mt-1.5 text-[11px] text-slate-600">{format === "pdf" ? "Preview of the selected file" : "What this file contains"}</div>
           </div>
 
           <div className="mt-4 flex gap-2">
@@ -379,11 +398,12 @@ export function DownloadModal({ documentId }: { documentId: string }) {
             <button
               type="button"
               data-testid="download-go"
+              aria-busy={busy !== null}
               disabled={busy !== null}
               onClick={run}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#4d9d92] px-3 py-2.5 text-[13px] font-semibold text-white shadow-sm hover:bg-[#3f877d] disabled:opacity-60"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#2f7f74] px-3 py-2.5 text-[13px] font-semibold text-white shadow-sm hover:bg-[#276a61] disabled:opacity-60"
             >
-              <Download size={14} />
+              <Download size={14} aria-hidden="true" />
               {busy && busy !== "email" ? "Preparing…" : `Download ${fmt.id === "ats" ? "ATS PDF" : fmt.badge === "DOC" ? "DOCX" : fmt.badge}`}
             </button>
           </div>

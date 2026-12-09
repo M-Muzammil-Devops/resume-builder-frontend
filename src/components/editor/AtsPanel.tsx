@@ -59,7 +59,7 @@ function Ring({ score }: { score: number }) {
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <b className="text-[28px] leading-none text-slate-900 dark:text-white" data-testid="ats-panel-score">{score}</b>
-        <small className="mt-0.5 text-[10px] text-slate-400">of 100</small>
+        <small className="mt-0.5 text-[10px] text-slate-500">of 100</small>
       </div>
     </div>
   );
@@ -252,14 +252,14 @@ export function AtsPanel() {
           disabled={loading}
           aria-label="Re-check now"
           title="Re-check now"
-          className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+          className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-50"
         >
           <RefreshCw size={15} className={clsx(loading && "animate-spin")} />
         </button>
-        <button type="button" onClick={() => setModal("ats")} aria-label="Open full ATS report" title="Full report" className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100">
+        <button type="button" onClick={() => setModal("ats")} aria-label="Open full ATS report" title="Full report" className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100">
           <Maximize2 size={15} />
         </button>
-        <button type="button" onClick={() => setActivePanel(null)} aria-label="Close ATS score" className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100">
+        <button type="button" onClick={() => setActivePanel(null)} aria-label="Close ATS score" className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100">
           <X size={17} />
         </button>
       </div>
@@ -280,7 +280,7 @@ export function AtsPanel() {
               aria-selected={tab === id}
               data-testid={`ats-tab-${id}`}
               onClick={() => setTab(id)}
-              className={clsx("rounded-md px-2 py-1.5", tab === id ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white" : "text-slate-500")}
+              className={clsx("rounded-md px-2 py-1.5", tab === id ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white" : "text-slate-600")}
             >
               {label}
             </button>
@@ -291,7 +291,7 @@ export function AtsPanel() {
       <div className="rb-scroll min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {error && <p className="mb-3 rounded-lg bg-rose-50 px-3 py-2 text-[12.5px] text-rose-700" role="alert">{error}</p>}
         {!view ? (
-          <p className="py-8 text-center text-[13px] text-slate-500">{loading ? "Checking your resume…" : "No result yet."}</p>
+          <p className="py-8 text-center text-[13px] text-slate-600">{loading ? "Checking your resume…" : "No result yet."}</p>
         ) : (
           <>
             <div className="flex items-center gap-4">
@@ -323,7 +323,7 @@ export function AtsPanel() {
                     className="w-full resize-y rounded-md border border-slate-300 p-2 text-[12.5px] outline-none focus:border-[#0f5f59] dark:border-slate-600 dark:bg-slate-900"
                   />
                   <div className="mt-1.5 flex justify-end gap-2">
-                    <button type="button" className="text-[12px] font-semibold text-slate-500" onClick={() => setJdEdit(false)}>Cancel</button>
+                    <button type="button" className="text-[12px] font-semibold text-slate-600" onClick={() => setJdEdit(false)}>Cancel</button>
                     <button type="button" data-testid="ats-panel-jd-apply" className="rounded-md bg-[#0f5f59] px-2.5 py-1 text-[12px] font-semibold text-white" onClick={applyJd}>
                       Check against this job
                     </button>
@@ -349,7 +349,7 @@ export function AtsPanel() {
               <>
                 {openMissing.length > 0 && (
                   <section className="mt-4">
-                    <h3 className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Missing keywords</h3>
+                    <h3 className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">Missing keywords</h3>
                     <div className="mt-2 flex flex-wrap gap-1.5" data-testid="ats-panel-missing">
                       {openMissing.slice(0, 10).map((k) => (
                         <button
@@ -371,11 +371,11 @@ export function AtsPanel() {
                     >
                       <Plus size={13} /> Add all to Skills
                     </button>
-                    <span className="text-[11.5px] text-slate-400"> · only skills you really have</span>
+                    <span className="text-[11.5px] text-slate-500"> · only skills you really have</span>
                   </section>
                 )}
                 <section className="mt-4">
-                  <h3 className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Fix these first</h3>
+                  <h3 className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">Fix these first</h3>
                   {fixes.length === 0 ? (
                     <p className="mt-2 text-[12.5px] text-emerald-700">Nothing to fix. Nice work.</p>
                   ) : (
@@ -404,7 +404,7 @@ export function AtsPanel() {
             {tab === "keywords" && (
               <section className="mt-4 space-y-3" data-testid="ats-panel-keywords">
                 <div>
-                  <h3 className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Matched ({view.keywords.matches.length || view.keywords.matched.length})</h3>
+                  <h3 className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">Matched ({view.keywords.matches.length || view.keywords.matched.length})</h3>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {(view.keywords.matches.length ? view.keywords.matches : view.keywords.matched.map((k) => ({ keyword: k, matchedAs: k, kind: "exact" as const }))).map((m) => (
                       <span
@@ -418,7 +418,7 @@ export function AtsPanel() {
                   </div>
                 </div>
                 <div>
-                  <h3 className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Missing ({missing.length})</h3>
+                  <h3 className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">Missing ({missing.length})</h3>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {missing.map((k) => {
                       const added = hasSkill(document, k);
@@ -442,7 +442,7 @@ export function AtsPanel() {
             {tab === "plain" && (
               <section className="mt-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">What an ATS reads</h3>
+                  <h3 className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">What an ATS reads</h3>
                   <button type="button" onClick={() => void copyPlain()} className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#0f5f59]">
                     {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "Copied" : "Copy"}
                   </button>
@@ -453,7 +453,7 @@ export function AtsPanel() {
               </section>
             )}
 
-            <p className="mt-4 text-[11.5px] text-slate-400">Re-checks a few seconds after you edit.</p>
+            <p className="mt-4 text-[11.5px] text-slate-500">Re-checks a few seconds after you edit.</p>
           </>
         )}
       </div>

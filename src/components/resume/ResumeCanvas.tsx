@@ -1061,7 +1061,7 @@ function renderBody(
             />
           </ImproveField>
           {!readOnly && (
-            <p className="rb-editor-only mt-1 text-right text-[10px] text-slate-400">
+            <p className="rb-editor-only mt-1 text-right text-[10px] text-slate-600">
               {section.content.replace(/<[^>]+>/g, "").length}/2000 characters
             </p>
           )}
@@ -2703,7 +2703,7 @@ export function ResumeCanvas({
       )}
 
       {design.showBranding && (
-        <div className="rb-branding mt-2 text-center text-[10px] text-slate-400">
+        <div className="rb-branding mt-2 text-center text-[10px] text-slate-600">
           Made with CVotter
         </div>
       )}

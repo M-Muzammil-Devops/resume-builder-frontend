@@ -32,7 +32,7 @@ import { AlignmentsPanel, PageSetupPanel } from "./LayoutPanels";
 
 const TemplatesPanel = dynamic(() => import("./TemplatesPanel").then((m) => m.TemplatesPanel), {
   ssr: false,
-  loading: () => <p className="p-4 text-sm text-slate-500">Loading templates…</p>,
+  loading: () => <p className="p-4 text-sm text-slate-600">Loading templates…</p>,
 });
 
 const INDIGO = "#4338ca";
@@ -120,7 +120,7 @@ function Section({
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">{icon}</span>
           <span className="min-w-0 flex-1">
             <span className="block text-[13px] font-bold text-slate-900">{title}</span>
-            <span className="block truncate text-[11.5px] text-slate-500" data-testid={`studio-summary-${id}`}>
+            <span className="block truncate text-[11.5px] text-slate-600" data-testid={`studio-summary-${id}`}>
               {summary}
             </span>
           </span>
@@ -136,13 +136,13 @@ function Section({
             <RotateCcw size={12} aria-hidden /> Reset
           </button>
         )}
-        <button type="button" onClick={onToggle} aria-label={open ? `Close ${title}` : `Open ${title}`} tabIndex={-1} className="shrink-0 p-0.5 text-slate-500">
+        <button type="button" onClick={onToggle} aria-label={open ? `Close ${title}` : `Open ${title}`} tabIndex={-1} className="shrink-0 p-0.5 text-slate-600">
           <ChevronDown size={16} aria-hidden className={clsx("transition-transform", open && "rotate-180")} />
         </button>
       </div>
       {open && (
         <div id={bodyId} className="space-y-4 px-3 pb-4">
-          <p className="-mt-1 text-[12px] text-slate-500">{question}</p>
+          <p className="-mt-1 text-[12px] text-slate-600">{question}</p>
           {children}
         </div>
       )}
@@ -233,13 +233,13 @@ export function DesignStudio({ startOn }: { startOn?: "templates" | "design" }) 
       <div className="flex items-start justify-between gap-2 border-b border-[#eceef1] px-4 py-3">
         <div className="min-w-0">
           <div className="text-[15px] font-bold text-slate-900">Design & Font</div>
-          <div className="text-[12px] text-slate-500">Pick a look first. Fine-tune only if you want.</div>
+          <div className="text-[12px] text-slate-600">Pick a look first. Fine-tune only if you want.</div>
         </div>
         <button
           type="button"
           aria-label="Close design panel"
           onClick={() => setActivePanel(null)}
-          className="rounded-md p-1 text-[#9aa3ad] hover:bg-[#f1f3f5] hover:text-[#4b5563]"
+          className="rounded-md p-1 text-[#626b76] hover:bg-[#f1f3f5] hover:text-[#4b5563]"
         >
           <X size={18} />
         </button>
@@ -288,7 +288,7 @@ export function DesignStudio({ startOn }: { startOn?: "templates" | "design" }) 
                     )}
                   </span>
                   <span className="mt-1 truncate text-[12px] font-bold text-slate-900">{l.name}</span>
-                  <span className="line-clamp-2 text-[10.5px] leading-tight text-slate-500">{l.note}</span>
+                  <span className="line-clamp-2 text-[10.5px] leading-tight text-slate-600">{l.note}</span>
                 </button>
               );
             })}
@@ -308,7 +308,7 @@ export function DesignStudio({ startOn }: { startOn?: "templates" | "design" }) 
         >
           <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
             <div className="min-w-0">
-              <div className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-slate-400">Template</div>
+              <div className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-slate-500">Template</div>
               <div className="truncate text-[13px] font-semibold text-slate-900" data-testid="studio-template-name">
                 {templateName}
               </div>
@@ -439,7 +439,7 @@ export function DesignStudio({ startOn }: { startOn?: "templates" | "design" }) 
                 ] as const
               ).map(([key, label, value]) => (
                 <label key={key} className="block">
-                  <div className="mb-1 flex justify-between text-xs text-slate-500">
+                  <div className="mb-1 flex justify-between text-xs text-slate-600">
                     <span>{label}</span>
                     <span>{designSliderReadout(key, value)}</span>
                   </div>
@@ -473,7 +473,7 @@ export function DesignStudio({ startOn }: { startOn?: "templates" | "design" }) 
           <label className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2.5">
             <span>
               <span className="block text-[12.5px] font-semibold text-slate-800">Show branding</span>
-              <span className="block text-[11px] text-slate-500">“Made with CVotter” footer</span>
+              <span className="block text-[11px] text-slate-600">“Made with CVotter” footer</span>
             </span>
             <input
               type="checkbox"
@@ -498,7 +498,7 @@ export function DesignStudio({ startOn }: { startOn?: "templates" | "design" }) 
           <AlignmentsPanel bare />
           <div role="group" aria-label="Columns">
             <div className="text-[13px] font-bold text-slate-800">Columns</div>
-            <div className="mb-1.5 text-[11.5px] text-slate-500">One column reads best for job portals</div>
+            <div className="mb-1.5 text-[11.5px] text-slate-600">One column reads best for job portals</div>
             <div className="grid grid-cols-4 gap-1.5">
               {LAYOUTS.map((layout) => (
                 <button
@@ -520,7 +520,7 @@ export function DesignStudio({ startOn }: { startOn?: "templates" | "design" }) 
       </div>
 
       <div className="border-t border-[#eceef1] px-3 py-2.5">
-        <div className="mb-2 flex items-center justify-between gap-2 text-[11.5px] text-slate-500">
+        <div className="mb-2 flex items-center justify-between gap-2 text-[11.5px] text-slate-600">
           <span className="min-w-0 truncate" data-testid="studio-footer-summary">
             {state.edited.length ? `Edited: ${state.edited.map((id) => SECTION_LABEL[id]).join(", ")} changed` : state.summary}
           </span>
@@ -578,7 +578,7 @@ export function DesignStudio({ startOn }: { startOn?: "templates" | "design" }) 
               Reset design
             </button>
           </div>
-          <p className="mt-2 text-[11px] text-slate-500">You can undo with ↶ right after.</p>
+          <p className="mt-2 text-[11px] text-slate-600">You can undo with ↶ right after.</p>
         </div>
       )}
     </aside>

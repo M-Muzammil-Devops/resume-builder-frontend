@@ -98,7 +98,7 @@ export function SectionToolbar({
               selectAddedItem(sectionId, before);
             }
           }}
-          className="rb-toolbar-btn-primary inline-flex cursor-pointer items-center gap-0.5 rounded-md bg-[#5aaa7a] px-1.5 py-1 text-[10px] font-semibold text-white"
+          className="rb-toolbar-btn-primary inline-flex cursor-pointer items-center gap-0.5 rounded-md bg-[#2f7a53] px-1.5 py-1 text-[10px] font-semibold text-white"
         >
           <Plus size={10} /> {isSkills ? "Skill" : "Entry"}
         </button>
@@ -107,7 +107,7 @@ export function SectionToolbar({
         <button
           type="button"
           onClick={addSkillGroup}
-          className="rb-toolbar-btn-primary inline-flex cursor-pointer items-center gap-0.5 rounded-md bg-[#6b5b95] px-1.5 py-1 text-[10px] font-semibold text-white"
+          className="rb-toolbar-btn-primary inline-flex cursor-pointer items-center gap-0.5 rounded-md bg-[#5b4b85] px-1.5 py-1 text-[10px] font-semibold text-white"
         >
           <Plus size={10} /> Group
         </button>
@@ -161,7 +161,7 @@ export function SectionToolbar({
               onClick={toggleUppercase}
               className={clsx(
                 "relative h-5 w-9 rounded-full transition",
-                uppercaseOn ? "bg-[#5aaa7a]" : "bg-[#cfd4db]"
+                uppercaseOn ? "bg-[#2f7a53]" : "bg-[#cfd4db]"
               )}
             >
               <span

@@ -186,7 +186,7 @@ function Field({
     onChange: (e: { target: { value: string } }) => change(e.target.value),
     onBlur: () => flush(draft),
     className:
-      "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-[13px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-[#0f5f59] focus:ring-2 focus:ring-[#0f5f59]/15 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100",
+      "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-[13px] text-slate-800 outline-none placeholder:text-slate-500 focus:border-[#0f5f59] focus:ring-2 focus:ring-[#0f5f59]/15 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100",
   };
   return (
     <div className={className}>
@@ -197,7 +197,7 @@ function Field({
       {multiline ? <textarea rows={3} {...common} className={clsx(common.className, "resize-y leading-snug")} /> : <input type="text" {...common} />}
       {hint}
       {!hidden && hasFormatting(value) && (
-        <p className="mt-1 text-[10.5px] text-slate-500">Bold and links stay until you change this text here.</p>
+        <p className="mt-1 text-[10.5px] text-slate-600">Bold and links stay until you change this text here.</p>
       )}
     </div>
   );
@@ -262,7 +262,7 @@ function IconBtn({ label, onClick, disabled, children }: { label: string; onClic
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className="rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30 dark:hover:bg-slate-800"
+      className="rounded-md p-1 text-slate-600 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30 dark:hover:bg-slate-800"
     >
       {children}
     </button>
@@ -335,7 +335,7 @@ function SummaryForm({ s }: { s: Extract<Section, { type: "summary" }> }) {
         sample={isSample(`${s.id}/content`)}
         onCommit={(content) => updateSection(s.id, (x) => (x.type === "summary" ? { ...x, content } : x))}
         placeholder="Who you are, years of experience, your strongest result."
-        hint={<p className="mt-1 text-right text-[10.5px] text-slate-400">{len}/2000</p>}
+        hint={<p className="mt-1 text-right text-[10.5px] text-slate-500">{len}/2000</p>}
       />
     </Card>
   );
@@ -552,7 +552,7 @@ export function GuidePanel({ onClose }: { onClose?: () => void } = {}) {
     <div className="flex h-full min-h-0 flex-col bg-[#f7f8f9] dark:bg-slate-950" data-testid="guide-panel">
       <div className="flex items-center gap-3 border-b border-[#eceef1] bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
         <div className="min-w-0 flex-1">
-          <div className="flex items-baseline justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+          <div className="flex items-baseline justify-between text-[11px] font-semibold text-slate-600 dark:text-slate-500">
             <span>Resume strength</span>
             <span data-testid="guide-strength" className="text-slate-800 dark:text-slate-100">
               {strength}% · <span data-testid="guide-strength-label" className={strength < 40 ? "text-amber-700" : strength < 70 ? "text-slate-700" : "text-emerald-700"}>{strengthLabel(strength)}</span>
@@ -562,14 +562,14 @@ export function GuidePanel({ onClose }: { onClose?: () => void } = {}) {
             <div className={clsx("h-full rounded-full transition-all", strength < 40 ? "bg-amber-500" : "bg-[#0f5f59] dark:bg-emerald-400")} style={{ width: `${strength}%` }} />
           </div>
         </div>
-        <button type="button" aria-label="Close guided editing" onClick={() => (onClose ? onClose() : setActivePanel(null))} className="rounded-md p-1 text-[#9aa3ad] hover:bg-[#f1f3f5] hover:text-[#4b5563]">
+        <button type="button" aria-label="Close guided editing" onClick={() => (onClose ? onClose() : setActivePanel(null))} className="rounded-md p-1 text-[#626b76] hover:bg-[#f1f3f5] hover:text-[#4b5563]">
           <X size={18} />
         </button>
       </div>
 
       <div className="flex min-h-0 flex-1 max-[560px]:flex-col">
         <nav aria-label="Resume sections" className="rb-scroll w-[150px] shrink-0 overflow-y-auto border-r border-[#eceef1] bg-white px-2 py-3 max-[560px]:w-full max-[560px]:overflow-x-auto max-[560px]:overflow-y-hidden max-[560px]:border-b max-[560px]:border-r-0 max-[560px]:py-2 dark:border-slate-800 dark:bg-slate-900">
-          <div className="mb-2 px-1 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 max-[560px]:hidden">Sections</div>
+          <div className="mb-2 px-1 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500 max-[560px]:hidden">Sections</div>
           <ol className="space-y-0.5 max-[560px]:flex max-[560px]:gap-1 max-[560px]:space-y-0">
             {steps.map((s, i) => {
               const done = sectionDone(doc, s);
@@ -590,7 +590,7 @@ export function GuidePanel({ onClose }: { onClose?: () => void } = {}) {
                     <span
                       className={clsx(
                         "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
-                        done ? "bg-[#4d9d92] text-white" : on ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900" : "bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-200"
+                        done ? "bg-[#2f7f74] text-white" : on ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900" : "bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-200"
                       )}
                       aria-label={done ? "Done" : undefined}
                     >
@@ -613,7 +613,7 @@ export function GuidePanel({ onClose }: { onClose?: () => void } = {}) {
               <h2 className="mt-0.5 text-[19px] font-bold leading-tight text-slate-900 dark:text-white" data-testid="guide-heading">
                 {copy ? copy[0] : sectionTitle(current)}
               </h2>
-              <p className="mb-3 mt-0.5 text-[12.5px] text-slate-500 dark:text-slate-400">
+              <p className="mb-3 mt-0.5 text-[12.5px] text-slate-600 dark:text-slate-500">
                 {copy ? copy[1] : "Edit this section right on the page: click any text to change it."}
               </p>
               <div key={current.id}>

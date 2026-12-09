@@ -227,7 +227,7 @@ export function EntryToolbar({
           addItem(sectionId, isSkills ? itemId : undefined);
           if (!isSkills) selectAddedItem(sectionId, before);
         }}
-        className="rb-toolbar-btn-primary inline-flex cursor-pointer items-center gap-0.5 whitespace-nowrap rounded-md bg-[#5aaa7a] px-1.5 py-1 text-[10px] font-semibold text-white"
+        className="rb-toolbar-btn-primary inline-flex cursor-pointer items-center gap-0.5 whitespace-nowrap rounded-md bg-[#2f7a53] px-1.5 py-1 text-[10px] font-semibold text-white"
       >
         <Plus size={10} /> {isSkills ? "Skill" : "Entry"}
       </button>
@@ -235,7 +235,7 @@ export function EntryToolbar({
         <button
           type="button"
           onClick={addSkillGroup}
-          className="rb-toolbar-btn-primary inline-flex cursor-pointer items-center gap-0.5 rounded-md bg-[#6b5b95] px-1.5 py-1 text-[10px] font-semibold text-white"
+          className="rb-toolbar-btn-primary inline-flex cursor-pointer items-center gap-0.5 rounded-md bg-[#5b4b85] px-1.5 py-1 text-[10px] font-semibold text-white"
         >
           <Plus size={10} /> Group
         </button>
@@ -378,7 +378,7 @@ export function EntryToolbar({
               onClick={() => patchSettings({ groupName: !groupNameOn })}
               className={clsx(
                 "relative h-5 w-9 rounded-full transition",
-                groupNameOn ? "bg-[#5aaa7a]" : "bg-[#cfd4db]"
+                groupNameOn ? "bg-[#2f7a53]" : "bg-[#cfd4db]"
               )}
             >
               <span
@@ -422,7 +422,7 @@ export function EntryToolbar({
                       )}
                     >
                       {active && (
-                        <span className="h-2 w-2 rounded-full bg-[#5aaa7a]" />
+                        <span className="h-2 w-2 rounded-full bg-[#2f7a53]" />
                       )}
                     </span>
                     <span className="text-[13px] text-[#3a414a]">{label}</span>
@@ -457,8 +457,8 @@ export function EntryToolbar({
                 className={clsx(
                   "h-5 w-5 rounded-full border-2 transition",
                   skillBorderOn
-                    ? "border-[#5aaa7a] bg-[#5aaa7a]"
-                    : "border-[#c5cad3] bg-[#5aaa7a]/70 hover:border-[#9aa3ad]"
+                    ? "border-[#5aaa7a] bg-[#2f7a53]"
+                    : "border-[#c5cad3] bg-[#2f7a53]/70 hover:border-[#9aa3ad]"
                 )}
               />
             </div>
@@ -479,7 +479,7 @@ export function EntryToolbar({
               onClick={() => patchSettings({ subtitle: !langProficiencyOn })}
               className={clsx(
                 "relative h-5 w-9 rounded-full transition",
-                langProficiencyOn ? "bg-[#5aaa7a]" : "bg-[#cfd4db]"
+                langProficiencyOn ? "bg-[#2f7a53]" : "bg-[#cfd4db]"
               )}
             >
               <span
@@ -500,7 +500,7 @@ export function EntryToolbar({
               onClick={() => patchSettings({ description: !langSliderOn })}
               className={clsx(
                 "relative h-5 w-9 rounded-full transition",
-                langSliderOn ? "bg-[#5aaa7a]" : "bg-[#cfd4db]"
+                langSliderOn ? "bg-[#2f7a53]" : "bg-[#cfd4db]"
               )}
             >
               <span
@@ -535,7 +535,7 @@ export function EntryToolbar({
                     className={clsx(
                       "h-3.5 w-3.5 rounded-full border transition",
                       active
-                        ? "border-[#5aaa7a] bg-[#5aaa7a]"
+                        ? "border-[#5aaa7a] bg-[#2f7a53]"
                         : "border-[#d0d5dd] bg-[#e8eaee] hover:border-[#9aa3ad]"
                     )}
                   />
@@ -564,7 +564,7 @@ export function EntryToolbar({
                 onClick={() => toggle(key)}
                 className={clsx(
                   "relative h-5 w-9 rounded-full transition",
-                  current[key] !== false ? "bg-[#5aaa7a]" : "bg-[#cfd4db]"
+                  current[key] !== false ? "bg-[#2f7a53]" : "bg-[#cfd4db]"
                 )}
               >
                 <span

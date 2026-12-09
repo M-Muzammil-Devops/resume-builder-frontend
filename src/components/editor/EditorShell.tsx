@@ -387,7 +387,7 @@ export function EditorShell({ documentId }: Props) {
 
   if (!resumeDoc) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">
+      <div className="flex min-h-screen items-center justify-center text-sm text-slate-600">
         No resume loaded.
       </div>
     );
@@ -437,10 +437,10 @@ export function EditorShell({ documentId }: Props) {
             maxLength={100}
             onChange={(e) => updateTitle(e.target.value)}
             onBlur={() => useEditorStore.getState().blurTitle()}
-            className="min-w-[140px] max-w-[280px] rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-[var(--rb-ink)] outline-none hover:border-[#cfd4db] focus:border-[var(--rb-teal)]"
+            className="min-w-0 max-w-[280px] shrink basis-[140px] rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-[var(--rb-ink)] outline-none hover:border-[#cfd4db] focus:border-[var(--rb-teal)]"
         />
         <span
-          className="group relative inline-flex cursor-help items-center text-[10px] font-medium text-slate-400"
+          className="group relative inline-flex shrink-0 cursor-help items-center text-[10px] font-medium text-slate-600 max-[480px]:hidden"
           aria-label={`Title length ${resumeDoc.title.length} of 100 characters`}
           tabIndex={0}
         >
@@ -452,13 +452,13 @@ export function EditorShell({ documentId }: Props) {
             Length of the resume title, up to 100 characters. This is not an ATS or format score.
           </span>
         </span>
-        <div className="ml-auto flex items-center gap-2 text-xs text-slate-500">
+        <div className="ml-auto flex min-w-0 max-w-full items-center gap-2 whitespace-nowrap text-xs text-slate-600 max-[480px]:w-full max-[480px]:justify-end max-[480px]:gap-1">
           <button
             type="button"
             aria-label="Undo"
             disabled={pastCount === 0}
             onClick={() => undo()}
-            className="rounded-md p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+            className="rounded-md p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
           >
             <Undo2 size={15} />
           </button>
@@ -467,7 +467,7 @@ export function EditorShell({ documentId }: Props) {
             aria-label="Redo"
             disabled={futureCount === 0}
             onClick={() => redo()}
-            className="rounded-md p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+            className="rounded-md p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
           >
             <Redo2 size={15} />
           </button>
@@ -484,7 +484,7 @@ export function EditorShell({ documentId }: Props) {
             <button
               type="button"
               onClick={() => void saveNow()}
-              className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 font-semibold text-red-600 hover:bg-red-50"
+              className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 font-semibold text-red-600 hover:bg-red-50 max-[480px]:px-1"
             >
               <RotateCcw size={12} />
               Retry
@@ -509,7 +509,7 @@ export function EditorShell({ documentId }: Props) {
             aria-label={resumeDoc.isComplete ? "Finalized — move back to draft" : "Finalize resume"}
             title={resumeDoc.isComplete ? "Finalized. Click to move it back to Draft." : "Finalize this resume and create a cover letter"}
             className={clsx(
-              "inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-semibold",
+              "inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-semibold max-[480px]:px-2",
               resumeDoc.isComplete
                 ? "bg-[#dce8e6] text-[var(--rb-teal-dark)]"
                 : "bg-[#0f5f59] text-white hover:bg-[#0b4a45] disabled:opacity-60"
@@ -700,7 +700,7 @@ export function EditorShell({ documentId }: Props) {
 
           <SampleBanner documentId={documentId} />
 
-          <div className="rb-scroll relative min-h-0 flex-1 overflow-x-auto overflow-y-auto">
+          <main aria-label="Resume" className="rb-scroll relative min-h-0 flex-1 overflow-x-auto overflow-y-auto">
             <div className="editor-canvas-stage">
               <div
                 className="editor-canvas-cluster"
@@ -750,7 +750,7 @@ export function EditorShell({ documentId }: Props) {
                 </div>
               </div>
             </div>
-          </div>
+          </main>
 
           {activePanel === "templates" && (
             <div className="pointer-events-none absolute bottom-14 left-1/2 z-30 -translate-x-1/2 max-[720px]:hidden">
@@ -789,7 +789,7 @@ export function EditorShell({ documentId }: Props) {
           </nav>
 
           {/* BUG-411: the zoom pill sits in its own bar under the canvas, never on the sheet. */}
-          <div className="editor-zoom-bar flex shrink-0 justify-center border-t border-[#e3e6ea] py-1.5">
+          <div role="region" aria-label="Zoom" className="editor-zoom-bar flex shrink-0 justify-center border-t border-[#e3e6ea] py-1.5">
             <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-[#d5d8dd] bg-[#3a414a] px-2 py-1.5 text-white shadow-lg">
               <button
                 type="button"

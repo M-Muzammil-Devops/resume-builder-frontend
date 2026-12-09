@@ -91,23 +91,23 @@ export function RearrangePanel() {
       <div className="flex items-start gap-2 border-b border-slate-100 px-4 py-3">
         <div className="min-w-0 flex-1">
           <h2 className="text-[15px] font-bold text-slate-900">Rearrange</h2>
-          <p className="mt-0.5 text-[12px] leading-snug text-slate-500">Drag ⋮⋮ or use ↑ ↓ to change the order. 👁 hides a section.</p>
+          <p className="mt-0.5 text-[12px] leading-snug text-slate-600">Drag ⋮⋮ or use ↑ ↓ to change the order. 👁 hides a section.</p>
         </div>
-        <button type="button" aria-label="Close rearrange" onClick={() => setActivePanel(null)} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+        <button type="button" aria-label="Close rearrange" onClick={() => setActivePanel(null)} className="rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700">
           <X size={18} />
         </button>
       </div>
 
       <div className="rb-scroll min-h-0 flex-1 overflow-y-auto px-3 py-3">
         <div className="mb-2 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-[13px] font-semibold text-slate-700" data-testid="rearrange-contact">
-          <Lock size={13} className="text-slate-400" aria-hidden />
+          <Lock size={13} className="text-slate-500" aria-hidden />
           <span className="flex-1">Contact</span>
-          <span className="text-[11px] font-normal text-slate-400">fixed at the top</span>
+          <span className="text-[11px] font-normal text-slate-500">fixed at the top</span>
         </div>
 
         {groups.map((g) => (
           <div key={g.col} className="mb-3">
-            {g.label && <div className="mb-1.5 mt-2 px-1 text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-400">{g.label}</div>}
+            {g.label && <div className="mb-1.5 mt-2 px-1 text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-500">{g.label}</div>}
             <ol className="space-y-1.5" aria-label={g.label || "Sections"}>
               {g.ids.map((id, i) => {
                 const s = byId.get(id);
@@ -148,10 +148,10 @@ export function RearrangePanel() {
                       off && "bg-slate-50"
                     )}
                   >
-                    <GripVertical size={14} className="shrink-0 cursor-grab text-slate-400" aria-hidden />
-                    <span className={clsx("min-w-0 flex-1 truncate font-semibold", off ? "text-slate-400" : "text-slate-800")}>
+                    <GripVertical size={14} className="shrink-0 cursor-grab text-slate-500" aria-hidden />
+                    <span className={clsx("min-w-0 flex-1 truncate font-semibold", off ? "text-slate-500" : "text-slate-800")}>
                       {name}
-                      {off && <span className="ml-1.5 text-[11px] font-normal italic text-slate-400">· hidden</span>}
+                      {off && <span className="ml-1.5 text-[11px] font-normal italic text-slate-500">· hidden</span>}
                     </span>
                     <button
                       type="button"
@@ -159,7 +159,7 @@ export function RearrangePanel() {
                       aria-label={`Move ${name} up`}
                       disabled={i === 0}
                       onClick={() => move(g.col, g.ids, id, -1)}
-                      className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+                      className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
                     >
                       <ArrowUp size={14} />
                     </button>
@@ -169,7 +169,7 @@ export function RearrangePanel() {
                       aria-label={`Move ${name} down`}
                       disabled={i === g.ids.length - 1}
                       onClick={() => move(g.col, g.ids, id, 1)}
-                      className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+                      className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
                     >
                       <ArrowDown size={14} />
                     </button>
@@ -179,7 +179,7 @@ export function RearrangePanel() {
                       aria-label={off ? `Show ${name}` : `Hide ${name}`}
                       aria-pressed={off}
                       onClick={() => toggleHidden(id)}
-                      className={clsx("rounded-md border p-1.5", off ? "border-amber-200 bg-amber-50 text-amber-700" : "border-slate-200 text-slate-500 hover:bg-slate-100")}
+                      className={clsx("rounded-md border p-1.5", off ? "border-amber-200 bg-amber-50 text-amber-700" : "border-slate-200 text-slate-600 hover:bg-slate-100")}
                     >
                       {off ? <EyeOff size={14} /> : <Eye size={14} />}
                     </button>

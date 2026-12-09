@@ -3,7 +3,7 @@
 :root {
   /* Muted palette — less glare */
   --rb-teal: #4a8f86;
-  --rb-teal-dark: #3a726b;
+  --rb-teal-dark: #2f5f59;
   --rb-teal-soft: #dce8e6;
   --rb-green: #4f9a6e;
   --rb-ink: #2a3038;
@@ -3161,7 +3161,7 @@ html {
     color: #374151;
   }
   .editor-mobile-bar > button.is-primary {
-    background: #4d9d92;
+    background: #2f7f74;
     color: #fff;
   }
   .editor-zoom-bar {

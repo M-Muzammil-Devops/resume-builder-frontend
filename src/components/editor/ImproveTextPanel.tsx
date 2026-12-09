@@ -176,7 +176,7 @@ export function ImproveTextPanel() {
           type="button"
           aria-label="Close improve text"
           onClick={() => setActivePanel(null)}
-          className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded-md p-1 text-[#9aa3ad] hover:bg-[#f1f3f5] hover:text-[#4b5563]"
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded-md p-1 text-[#626b76] hover:bg-[#f1f3f5] hover:text-[#4b5563]"
         >
           <X size={18} />
         </button>
@@ -184,7 +184,7 @@ export function ImproveTextPanel() {
 
       <div className="rb-scroll flex-1 overflow-y-auto px-3.5 py-4">
         <JobTailor />
-        <label className="mb-1.5 block text-[12px] text-[#8b939e]">Document Language</label>
+        <label className="mb-1.5 block text-[12px] text-[#626b76]">Document Language</label>
         <div className="relative mb-2">
           <button
             type="button"
@@ -229,10 +229,11 @@ export function ImproveTextPanel() {
                   type="button"
                   role="switch"
                   aria-checked={toggles[t.key]}
+                  aria-label={t.label}
                   onClick={() => setToggles((prev) => ({ ...prev, [t.key]: !prev[t.key] }))}
                   className={clsx(
                     "relative h-[20px] w-[36px] cursor-pointer rounded-full transition",
-                    toggles[t.key] ? "bg-[#5aaa7a]" : "bg-[#cfd4db]"
+                    toggles[t.key] ? "bg-[#2f7a53]" : "bg-[#cfd4db]"
                   )}
                 >
                   <span
@@ -251,7 +252,7 @@ export function ImproveTextPanel() {
           type="button"
           onClick={runImprove}
           disabled={loading || !resume}
-          className="mt-1.5 w-full cursor-pointer rounded-lg bg-[#5aaa7a] px-3 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#4d966b] disabled:cursor-not-allowed disabled:opacity-60"
+          className="mt-1.5 w-full cursor-pointer rounded-lg bg-[#2f7a53] px-3 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#256944] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading ? "Analyzing…" : analyzed ? "Re-analyze Resume" : "Analyze Resume"}
         </button>
@@ -287,10 +288,10 @@ export function ImproveTextPanel() {
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-[#5aaa7a]">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-[#2f7a53]">
                       {CATEGORY_LABEL[s.category]}
                     </span>
-                    <span className="text-[11px] capitalize text-[#9aa3ad]">{s.severity}</span>
+                    <span className="text-[11px] capitalize text-[#626b76]">{s.severity}</span>
                   </div>
 
                   {s.locationLabel && (
@@ -301,12 +302,12 @@ export function ImproveTextPanel() {
                   )}
 
                   {s.original ? (
-                    <p className="mt-2 text-sm text-[#8b939e] line-through decoration-[#c5cbd3]">
+                    <p className="mt-2 text-sm text-[#626b76] line-through decoration-[#c5cbd3]">
                       {s.original}
                     </p>
                   ) : null}
                   <p className="mt-0.5 text-sm font-medium text-[#3a414a]">{s.suggestion}</p>
-                  <p className="mt-1 text-xs text-[#8b939e]">{s.reason}</p>
+                  <p className="mt-1 text-xs text-[#626b76]">{s.reason}</p>
 
                   <div className="mt-3 flex items-center gap-2">
                     {s.sectionId && (
@@ -322,7 +323,7 @@ export function ImproveTextPanel() {
                       <button
                         type="button"
                         onClick={() => applySuggestion(s)}
-                        className="cursor-pointer rounded-md bg-[#5aaa7a] px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#4d966b]"
+                        className="cursor-pointer rounded-md bg-[#2f7a53] px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#256944]"
                       >
                         Apply
                       </button>
