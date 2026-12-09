@@ -38,6 +38,9 @@ const nextConfig: NextConfig = {
   /** The user area lives under /user. Old paths keep working (temporary redirects keep query strings). */
   async redirects() {
     return [
+      // SEO: one canonical host. www.cvotter.com permanently (301) redirects to https://cvotter.com, path and query kept.
+      // Host-matched, so localhost, tunnels and the apex are never affected. (nginx forwards the original Host header.)
+      { source: "/:path*", has: [{ type: "host" as const, value: "www.cvotter.com" }], destination: "https://cvotter.com/:path*", statusCode: 301 },
       { source: "/user", destination: "/user/dashboard", permanent: false },
       { source: "/dashboard", destination: "/user/dashboard", permanent: false },
       { source: "/settings", destination: "/user/settings", permanent: false },
