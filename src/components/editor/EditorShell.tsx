@@ -131,7 +131,7 @@ export function EditorShell({ documentId }: Props) {
     setSelectedSectionId,
   ]);
 
-  useEscapeClose(closeOverlays);
+  useEscapeClose(closeOverlays, true, { base: true });
 
   // Lock page scroll so browser zoom never clips the left sidebar off-screen
   useEffect(() => {

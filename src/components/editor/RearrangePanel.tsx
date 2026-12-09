@@ -1,7 +1,8 @@
 "use client";
 
+import { EscClose, FocusGuard } from "@/components/a11y/FocusGuard";
 import clsx from "clsx";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, GripVertical, LayoutGrid, Lock, RotateCcw, X } from "lucide-react";
 import { useEditorStore } from "@/store/editorStore";
 import { isSingleColumnLayout, resolveColumns, type ResumeDocument, type ResumeSection } from "@/shared";
@@ -30,6 +31,7 @@ export function RearrangePanel() {
   const [drag, setDrag] = useState<{ id: string; col: Col } | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const confirmRef = useRef<HTMLDivElement>(null);
   if (!document) return null;
 
   const content = document.content;
@@ -210,10 +212,12 @@ export function RearrangePanel() {
 
       <div className="border-t border-slate-100 px-3 py-3">
         {confirm ? (
-          <div role="alertdialog" aria-label="Reset section order" className="rounded-xl border border-red-200 bg-red-50 p-3 text-[12.5px] text-red-800">
+          <div ref={confirmRef} role="alertdialog" aria-modal="true" aria-label="Reset section order" className="rounded-xl border border-red-200 bg-red-50 p-3 text-[12.5px] text-red-800">
+            <FocusGuard boxRef={confirmRef} initial="[data-cancel]" returnTo={["[data-testid=rearrange-reset]:not([disabled])", "[data-testid=rearrange-visual]"]} />
+            <EscClose onClose={() => setConfirm(false)} />
             <p>Put sections back in the template&apos;s order? Hidden sections stay hidden (use 👁 to show them). You can undo with ↶ right after.</p>
             <div className="mt-2 flex justify-end gap-2">
-              <button type="button" onClick={() => setConfirm(false)} className="rounded-lg px-3 py-1.5 text-[12.5px] font-semibold text-slate-600 hover:bg-white">
+              <button type="button" data-cancel onClick={() => setConfirm(false)} className="rounded-lg px-3 py-1.5 text-[12.5px] font-semibold text-slate-600 hover:bg-white">
                 Cancel
               </button>
               <button

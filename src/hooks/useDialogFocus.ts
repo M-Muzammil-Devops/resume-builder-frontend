@@ -21,6 +21,8 @@ type Options = {
    * outside is left alone. Modal dialogs (default) also pull a stray focus back in on Tab.
    */
   modal?: boolean;
+  /** The control that opened the dialog, when it is known for sure (focus goes back there first). */
+  opener?: HTMLElement | null | RefObject<HTMLElement | null>;
 };
 
 /** Only the newest open dialog handles Tab (a dialog opened over another one). */
@@ -57,7 +59,8 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, initial?: str
     const modal = opts.modal !== false;
     let box = ref.current;
     const active = document.activeElement as HTMLElement | null;
-    const prev = box && active && box.contains(active) ? (openers.get(box) ?? null) : active;
+    const given = opts.opener && "current" in opts.opener ? opts.opener.current : (opts.opener ?? null);
+    const prev = given ?? (box && active && box.contains(active) ? (openers.get(box) ?? null) : active);
     let raf = 0;
     let tries = 0;
     // BUG-1862: a dialog rendered through a portal after its first effect (Manage Photo) has no element yet; wait a few frames.

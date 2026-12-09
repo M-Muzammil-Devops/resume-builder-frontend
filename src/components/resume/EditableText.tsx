@@ -319,9 +319,9 @@ export function EditableText({
         return;
       }
       const pending: Proposal = { mode, before, text: next };
+      // BUG-1866: the rewrite shows only in the suggestion box; the field changes on Accept.
       proposalRef.current = pending;
       setProposal(pending);
-      writeField(next, false);
     } catch (err) {
       setRewriteError(rewriteErrorMessage(err));
     } finally {
@@ -336,15 +336,15 @@ export function EditableText({
     setProposal(null);
     setRewriteError(null);
     setAssist(null);
+    writeField(pending.text, false);
     onChange(pending.text);
   }
 
   function rejectProposal() {
-    const before = proposalRef.current?.before ?? value;
+    // The field was never changed, so there is nothing to put back.
     proposalRef.current = null;
     setProposal(null);
     setRewriteError(null);
-    writeField(before, rich);
   }
 
   function insertLineBreak() {

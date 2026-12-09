@@ -7,6 +7,7 @@
  * so the canvas (live preview), autosave, undo, sample marks and exports all stay in sync.
  */
 
+import { EscClose, FocusGuard } from "@/components/a11y/FocusGuard";
 import { uniqueSkills } from "@/lib/skillDedupe";
 import { useId, useRef, useState, type ReactNode } from "react";
 import clsx from "clsx";
@@ -671,6 +672,7 @@ export function GuidePanel({ onClose }: { onClose?: () => void } = {}) {
 /** "Reset this section": back to starter text for this one section only, after a confirm. Undo (↶) restores it. */
 function ResetSectionButton({ sectionId, name }: { sectionId: string; name: string }) {
   const [ask, setAsk] = useState(false);
+  const askRef = useRef<HTMLDivElement>(null);
   const [done, setDone] = useState(false);
   const resetSection = useEditorStore((s) => s.resetSection);
   if (!ask) {
@@ -688,10 +690,12 @@ function ResetSectionButton({ sectionId, name }: { sectionId: string; name: stri
     );
   }
   return (
-    <div role="alertdialog" aria-label={`Reset ${name}`} className="mt-4 rounded-lg border border-red-200 bg-red-50 p-2.5 text-[12px] text-red-800">
+    <div ref={askRef} role="alertdialog" aria-modal="true" aria-label={`Reset ${name}`} className="mt-4 rounded-lg border border-red-200 bg-red-50 p-2.5 text-[12px] text-red-800">
+      <FocusGuard boxRef={askRef} initial="[data-cancel]" returnTo="[data-testid=guide-reset-section]" />
+      <EscClose onClose={() => setAsk(false)} />
       <p>Put the starter sample text back in {name}? Only this section changes. You can undo with ↶ right after.</p>
       <div className="mt-2 flex justify-end gap-2">
-        <button type="button" onClick={() => setAsk(false)} className="rounded-md px-2.5 py-1 font-semibold text-slate-600 hover:bg-white">
+        <button type="button" data-cancel onClick={() => setAsk(false)} className="rounded-md px-2.5 py-1 font-semibold text-slate-600 hover:bg-white">
           Cancel
         </button>
         <button

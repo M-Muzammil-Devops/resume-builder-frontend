@@ -9,7 +9,7 @@ import { useEscapeClose } from "@/hooks/useEscapeClose";
  * In-page replacement for window.confirm() / window.alert(): same look everywhere, focus moves in, Tab stays inside,
  * Esc / Cancel resolves false, focus goes back to the control that asked. Mounted on demand (no layout change needed).
  */
-type Req = { title: string; body?: string; confirmLabel?: string; cancelLabel?: string | null; danger?: boolean; resolve: (ok: boolean) => void };
+type Req = { opener?: HTMLElement | null; title: string; body?: string; confirmLabel?: string; cancelLabel?: string | null; danger?: boolean; resolve: (ok: boolean) => void };
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -35,9 +35,10 @@ function done(ok: boolean) {
 
 function Dialog({ req }: { req: Req }) {
   const box = useRef<HTMLDivElement>(null);
-  useDialogFocus(box, "[data-primary]");
-  useEscapeClose(() => done(false));
   const alertOnly = req.cancelLabel === null;
+  // BUG-1867: every confirm starts on Cancel (the safe choice); an alert starts on OK. BUG-1864: focus goes back to the asking control.
+  useDialogFocus(box, alertOnly ? "[data-primary]" : "[data-testid=confirm-cancel]", { opener: req.opener });
+  useEscapeClose(() => done(false));
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-900/45 p-4" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && done(false)}>
       <div
@@ -72,10 +73,15 @@ function Dialog({ req }: { req: Req }) {
   );
 }
 
+function activeControl(): HTMLElement | null {
+  const a = document.activeElement;
+  return a instanceof HTMLElement && a !== document.body ? a : null;
+}
+
 export function confirmDialog(opts: { title: string; body?: string; confirmLabel?: string; cancelLabel?: string; danger?: boolean }): Promise<boolean> {
   if (typeof window === "undefined") return Promise.resolve(false);
   return new Promise((resolve) => {
-    queue.push({ ...opts, resolve });
+    queue.push({ ...opts, opener: activeControl(), resolve });
     if (queue.length === 1) render();
   });
 }
@@ -84,7 +90,7 @@ export function confirmDialog(opts: { title: string; body?: string; confirmLabel
 export function noticeDialog(title: string, body?: string): Promise<void> {
   if (typeof window === "undefined") return Promise.resolve();
   return new Promise((resolve) => {
-    queue.push({ title, body, cancelLabel: null, confirmLabel: "OK", resolve: () => resolve() });
+    queue.push({ opener: activeControl(), title, body, cancelLabel: null, confirmLabel: "OK", resolve: () => resolve() });
     if (queue.length === 1) render();
   });
 }

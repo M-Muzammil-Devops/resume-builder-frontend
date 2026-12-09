@@ -35,6 +35,7 @@ export function SectionToolbar({
 }) {
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const removeRef = useRef<HTMLDivElement>(null);
+  const removeBtnRef = useRef<HTMLButtonElement>(null);
   const removeSection = useEditorStore((s) => s.removeSection);
   const setModal = useEditorStore((s) => s.setModal);
   const addItem = useEditorStore((s) => s.addItem);
@@ -119,6 +120,7 @@ export function SectionToolbar({
         type="button"
         title="Delete section"
         aria-label="Delete section"
+        ref={removeBtnRef}
         aria-haspopup="dialog"
         aria-expanded={confirmingRemove}
         onClick={() => setConfirmingRemove(true)}
@@ -136,14 +138,14 @@ export function SectionToolbar({
           onMouseDown={(e) => e.preventDefault()}
           className="absolute right-0 top-full z-[80] mt-2 w-56 whitespace-normal rounded-xl border border-[#e4e7ec] bg-white p-3 text-left shadow-xl"
         >
-          <FocusGuard boxRef={removeRef} />
+          <FocusGuard boxRef={removeRef} initial="[data-cancel]" opener={removeBtnRef} />
           <EscClose onClose={() => setConfirmingRemove(false)} />
           <p id="rb-remove-section-title" className="text-[13px] font-semibold text-[#3a414a]">
             Remove this section?
           </p>
           <p className="mt-1 text-[11.5px] leading-snug text-[#626b76]">You can bring it back with Undo.</p>
           <div className="mt-3 flex justify-end gap-2">
-            <button type="button" className="rounded-md px-2 py-1 text-[12px]" onClick={() => setConfirmingRemove(false)}>
+            <button type="button" data-cancel className="rounded-md px-2 py-1 text-[12px]" onClick={() => setConfirmingRemove(false)}>
               Cancel
             </button>
             <button

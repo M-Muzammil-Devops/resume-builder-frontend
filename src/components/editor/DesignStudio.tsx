@@ -5,7 +5,8 @@
  * (Template & colour, Font & spacing, Page setup, Alignments & layouts), each with its own Reset, and
  * "Reset all design to template default" in the footer. Text is never changed by anything here.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { EscClose, FocusGuard } from "@/components/a11y/FocusGuard";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import clsx from "clsx";
 import { ArrowLeft, Check, ChevronDown, FileText, LayoutGrid, Palette, RotateCcw, Sparkles, Type, X } from "lucide-react";
@@ -159,10 +160,8 @@ export function DesignStudio({ startOn }: { startOn?: "templates" | "design" }) 
   const [browse, setBrowse] = useState(startOn === "templates");
   const [confirmAll, setConfirmAll] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (confirmAll) cancelRef.current?.focus();
-  }, [confirmAll]);
+  const confirmBoxRef = useRef<HTMLDivElement>(null);
+  const resetAllRef = useRef<HTMLButtonElement>(null);
   // Applying a template (or the phone "Template" button) opens the template list.
   const [seenStart, setSeenStart] = useState(startOn);
   if (seenStart !== startOn) {
@@ -533,6 +532,7 @@ export function DesignStudio({ startOn }: { startOn?: "templates" | "design" }) 
         <button
           type="button"
           data-testid="studio-reset-all"
+          ref={resetAllRef}
           disabled={!state.differsFromTemplate}
           onClick={() => setConfirmAll(true)}
           className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12.5px] font-semibold text-red-700 hover:bg-red-100 disabled:cursor-default disabled:opacity-50"
@@ -548,14 +548,11 @@ export function DesignStudio({ startOn }: { startOn?: "templates" | "design" }) 
           aria-labelledby="studio-reset-title"
           aria-describedby="studio-reset-body"
           data-testid="studio-reset-confirm"
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.stopPropagation();
-              setConfirmAll(false);
-            }
-          }}
+          ref={confirmBoxRef}
           className="absolute inset-x-3 bottom-24 z-10 rounded-xl border border-red-200 bg-white p-4 shadow-xl"
         >
+          <FocusGuard boxRef={confirmBoxRef} initial="[data-cancel]" opener={resetAllRef} returnTo="[data-testid=studio-reset-all]" />
+          <EscClose onClose={() => setConfirmAll(false)} />
           <div id="studio-reset-title" className="flex items-center gap-1.5 text-[13.5px] font-bold text-red-700">
             <RotateCcw size={14} aria-hidden /> Reset all design?
           </div>
@@ -563,7 +560,7 @@ export function DesignStudio({ startOn }: { startOn?: "templates" | "design" }) 
             Reset design to the template default? Your text stays the same.
           </p>
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <button ref={cancelRef} type="button" onClick={() => setConfirmAll(false)} className="rounded-lg border border-slate-300 px-3 py-2 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50">
+            <button ref={cancelRef} data-cancel type="button" onClick={() => setConfirmAll(false)} className="rounded-lg border border-slate-300 px-3 py-2 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50">
               Cancel
             </button>
             <button

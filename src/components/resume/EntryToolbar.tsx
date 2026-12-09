@@ -126,6 +126,7 @@ export function EntryToolbar({
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const confirmRef = useRef<HTMLDivElement>(null);
+  const deleteBtnRef = useRef<HTMLButtonElement>(null);
   const [iconsOpen, setIconsOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const current = { ...defaultSectionSettings(sectionType), ...settings };
@@ -318,22 +319,18 @@ export function EntryToolbar({
           aria-modal="true"
           aria-labelledby="rb-delete-entry-title"
           className="absolute left-1/2 top-full z-[80] mt-2 w-56 -translate-x-1/2 rounded-xl border border-[#e4e7ec] bg-white p-3 shadow-xl"
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setConfirming(false);
-          }}
         >
-          <FocusGuard boxRef={confirmRef} />
+          <FocusGuard boxRef={confirmRef} initial="[data-cancel]" opener={deleteBtnRef} />
           <EscClose onClose={() => setConfirming(false)} />
           <p id="rb-delete-entry-title" className="text-[13px] font-semibold text-[#3a414a]">
             {isSkills ? "Remove this group?" : "Remove this entry?"}
           </p>
           <div className="mt-3 flex justify-end gap-2">
-            <button type="button" className="rounded-md px-2 py-1 text-[12px]" onClick={() => setConfirming(false)}>
+            <button type="button" data-cancel className="rounded-md px-2 py-1 text-[12px]" onClick={() => setConfirming(false)}>
               Cancel
             </button>
             <button
               type="button"
-              autoFocus
               className="rounded-md bg-rose-600 px-2 py-1 text-[12px] font-semibold text-white"
               onClick={() => {
                 setConfirming(false);
@@ -349,6 +346,9 @@ export function EntryToolbar({
         type="button"
         title={isSkills ? "Delete group" : "Delete entry"}
         aria-label={isSkills ? "Delete group" : "Delete entry"}
+        ref={deleteBtnRef}
+        aria-haspopup="dialog"
+        aria-expanded={confirming}
         onClick={() => setConfirming(true)}
         className="rb-toolbar-btn rounded p-1 text-[#5a6470] hover:text-rose-500"
       >
