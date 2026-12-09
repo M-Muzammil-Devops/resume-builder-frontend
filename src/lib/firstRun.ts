@@ -63,7 +63,7 @@ function maskNode(node: unknown, key: string | null): unknown {
   return node;
 }
 
-function identityMarksOnly(content: ResumeContent): ResumeContent {
+export function identityMarksOnly(content: ResumeContent): ResumeContent {
   const masked: ResumeContent = {
     ...content,
     sections: content.sections.map((s) => (METRIC_SECTIONS.has(s.type) ? (maskNode(s, null) as typeof s) : s)),

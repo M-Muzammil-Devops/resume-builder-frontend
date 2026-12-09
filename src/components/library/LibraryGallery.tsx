@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { LIB_DEPTS } from "@/lib/libDepts";
-import { LIB_LEVEL_LABEL, LIB_TEMPLATES, type LibTemplate } from "@/lib/resumeLibrary";
+import { LIB_LEVEL_LABEL, LIB_TEMPLATES, libraryKey, type LibTemplate } from "@/lib/resumeLibrary";
 import s from "./LibraryGallery.module.css";
 
 const LEVELS: Array<["all" | LibTemplate["level"], string]> = [["all", "All levels"], ["junior", "Junior · 1 page"], ["mid", "Mid · 2-3 pages"], ["senior", "Senior · 2-3 pages"]];
@@ -50,15 +50,19 @@ export function LibraryGallery({ initialDept = "all" }: { initialDept?: string }
         <ul className={s.grid}>
           {list.slice(0, shown).map((t) => (
             <li key={t.href}>
-              <a className={s.card} href={t.href}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={t.thumb} alt={`${t.title} resume template preview: ${t.fieldName}, ${LIB_LEVEL_LABEL[t.level]} level`} width={340} height={481} loading="lazy" decoding="async" />
-                <span className={s.meta}>
-                  <b>{t.title}</b>
-                  <small>{t.fieldName} · {LIB_LEVEL_LABEL[t.level]} · {t.pages === 1 ? "1 page" : "2-3 pages"}</small>
-                  <em>Use this template →</em>
-                </span>
-              </a>
+              <div className={s.card}>
+                <a className={s.preview} href={t.href} aria-label={`Preview ${t.title} resume template, ${LIB_LEVEL_LABEL[t.level]} level`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={t.thumb} alt={`${t.title} resume template preview: ${t.fieldName}, ${LIB_LEVEL_LABEL[t.level]} level`} width={340} height={481} loading="lazy" decoding="async" />
+                  <span className={s.meta}>
+                    <b>{t.title}</b>
+                    <small>{t.fieldName} · {LIB_LEVEL_LABEL[t.level]} · {t.pages === 1 ? "1 page" : "2-3 pages"}</small>
+                  </span>
+                </a>
+                <a className={s.use} href={`/use-template?t=${encodeURIComponent(libraryKey(t))}`} rel="nofollow" data-testid="lib-use">
+                  Use this template →
+                </a>
+              </div>
             </li>
           ))}
         </ul>

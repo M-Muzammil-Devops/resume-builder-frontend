@@ -37,11 +37,11 @@ function editorDate(v: string): string {
   return v;
 }
 
-function presetIdFor(level: RoleLevel) {
+export function presetIdFor(level: RoleLevel) {
   return level === "junior" ? "role-se-junior" : "role-se-pro";
 }
 
-function sectionsOf(doc: RoleDoc): ResumeSection[] {
+export function sectionsOf(doc: RoleDoc): ResumeSection[] {
   const out: ResumeSection[] = [
     {
       type: "header",

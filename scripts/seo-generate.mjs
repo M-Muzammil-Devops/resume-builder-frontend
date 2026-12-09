@@ -7,7 +7,7 @@
  *   node scripts/seo-generate.mjs --check  # report only (exit 1 when a page would change)
  *
  * Per template page it sets: <title>, meta description, self canonical, Open Graph / Twitter tags,
- * BreadcrumbList JSON-LD, a visually hidden <h1> ("<Job title> Resume Template"), and turns the
+ * Organization + WebSite + BreadcrumbList JSON-LD, a visually hidden <h1> ("<Job title> Resume Template"), and turns the
  * editable "[Full Name]" <h1> into a <p> with the same class (no visual change).
  * lastmod = the date of the last git commit that touched the page (so it only moves when the page really changes;
  * commit the page changes first, then re-run this script to refresh the dates). The Docker build has no .git,
@@ -22,7 +22,7 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const LIB = join(ROOT, "public/templates/library");
 const SITE = (process.env.SEO_SITE_URL || "https://cvotter.com").replace(/\/$/, "");
 const CHECK = process.argv.includes("--check");
-const ASSET_V = "20261210";
+const ASSET_V = "202612102";
 const LEVELS = { junior: "Junior", mid: "Mid-Level", senior: "Senior", "team-lead": "Team Lead", manager: "Manager", director: "Director", vp: "VP", "c-level": "C-Level" };
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -87,6 +87,9 @@ for (const t of prep) {
   let desc = `Free ATS-friendly ${t.seoJob} resume template for ${t.fieldName} (${t.deptName})${lvTxt}. Single column, ${pages}, A4 and US Letter. Edit it in your browser and save as PDF.`;
   if (desc.length > 160) desc = `Free ATS-friendly ${t.seoJob} resume template${lvTxt}. Single column, ${pages}, A4 and US Letter. Edit in your browser and save as PDF.`;
   if (desc.length > 160) desc = `Free ATS-friendly ${t.seoJob} resume template${lvTxt}. Single column, A4 and US Letter. Edit online and save as PDF.`;
+  // BUG-1847: the same sitewide Organization + WebSite entities as the Next.js pages (src/lib/seo.ts).
+  const org = { "@context": "https://schema.org", "@type": "Organization", "@id": `${SITE}/#organization`, name: "CVotter", url: `${SITE}/`, logo: `${SITE}/icon-512.png` };
+  const website = { "@context": "https://schema.org", "@type": "WebSite", "@id": `${SITE}/#website`, name: "CVotter", url: `${SITE}/`, inLanguage: "en", publisher: { "@id": `${SITE}/#organization` } };
   const crumbs = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -103,6 +106,8 @@ for (const t of prep) {
     `<link rel="canonical" href="${url}">`,
     `<meta property="og:type" content="website"><meta property="og:site_name" content="CVotter"><meta property="og:title" content="${esc(t.title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${SITE}/og-image.png">`,
     `<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(t.title)}"><meta name="twitter:description" content="${esc(desc)}">`,
+    `<script type="application/ld+json">${jsonLd(org)}</script>`,
+    `<script type="application/ld+json">${jsonLd(website)}</script>`,
     `<script type="application/ld+json">${jsonLd(crumbs)}</script>`,
     "<!--seo:end-->",
   ].join("\n");

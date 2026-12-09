@@ -30,3 +30,5 @@ export function libPick(depts: string[], n: number, level: LibLevel | "any" = "m
   }
   return out;
 }
+/** "Use this template" key for a library page: dept--field--level (see lib/libraryResume.ts). */
+export const libraryKey = (t: Pick<LibTemplate, "dept" | "field" | "level">) => `${t.dept}--${t.field}--${t.level}`;

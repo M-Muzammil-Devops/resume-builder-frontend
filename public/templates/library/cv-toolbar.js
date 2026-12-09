@@ -23,8 +23,11 @@
       var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=(location.pathname.split('/').slice(-3).join('-')||'resume.html'); document.body.appendChild(a); a.click(); a.remove();
     }; css.send();
   };
+  // "Use this template": opens the CVotter editor with this page's role and level (sign up / log in first if needed).
+  var mp=location.pathname.match(/\/templates\/library\/([a-z0-9-]+)\/([a-z0-9-]+)\/([a-z0-9-]+)\.html$/);
+  var use=null; if(mp){use=el('a','cvtb-use','Use this template \u2192'); use.href='/use-template?t='+encodeURIComponent(mp[1]+'--'+mp[2]+'--'+mp[3]); use.rel='nofollow';}
   var hint=el('div','cvtb-h','Click any text to edit. For an ATS-friendly PDF choose "Save as PDF" and turn off "Headers and footers" in the print dialog.');
-  [back,title,sz,dl,pr,hint].forEach(function(n){bar.appendChild(n)});
+  [back,title,sz,dl,pr,use,hint].forEach(function(n){if(n)bar.appendChild(n)});
   document.body.insertBefore(bar,document.body.firstChild);
   var saved='A4'; try{saved=localStorage.getItem('cv-size')||'A4'}catch(e){} set(saved==='L'?'L':'A4');
 })();

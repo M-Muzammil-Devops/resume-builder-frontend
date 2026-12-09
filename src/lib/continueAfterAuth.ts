@@ -117,7 +117,10 @@ export async function continueAfterAuth(
     const role = readPendingRole();
     if (role) {
       try {
-        const resume = await createResumeFromRoleTemplate(role.key);
+        const resume =
+          role.source === "library"
+            ? await (await import("@/lib/libraryResume")).createResumeFromLibrary(role.key)
+            : await createResumeFromRoleTemplate(role.key);
         clearPendingRole();
         push(`/user/editor/${resume.id}`);
       } catch (err) {
