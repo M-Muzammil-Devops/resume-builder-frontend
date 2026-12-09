@@ -21,7 +21,7 @@ import {
 } from "@/shared";
 
 export type SaveStatus = "idle" | "saving" | "saved" | "error";
-export type ActivePanel = null | "improve" | "templates" | "design" | "share" | "guide";
+export type ActivePanel = null | "improve" | "templates" | "design" | "share" | "guide" | "ats";
 export type EditorModal = null | "ats" | "rearrange" | "addSection" | "preview" | "download";
 
 export type ImproveFocus = {

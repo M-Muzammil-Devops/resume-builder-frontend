@@ -3089,3 +3089,9 @@ html {
 .rb-company-line-aligned > .rb-meta-wrap { flex: 1 1 auto; }
 .rb-meta-loc, .rb-meta-loc .rb-loc-text, span.rb-loc-text { overflow-wrap: break-word; white-space: normal; }
 .rb-meta-loc input { min-width: 0; text-overflow: ellipsis; }
+
+/* Editor rebuild slice 2: ATS score side panel. */
+.editor-side-panel.editor-side-panel--ats { width: 400px; min-width: 400px; max-width: 400px; }
+@media (max-width: 720px) {
+  .editor-side-panel.editor-side-panel--ats { width: 100vw; min-width: 100vw; max-width: 100vw; }
+}

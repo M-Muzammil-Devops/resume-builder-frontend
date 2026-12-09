@@ -1,19 +1,34 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { resolveLandingPreset, type TemplateMeta } from "@/shared";
-import { LANDING_TEMPLATES } from "@/lib/landingTemplates";
+import { buildTemplateDesign, resolveLandingPreset, type TemplateMeta } from "@/shared";
+import { LANDING_TEMPLATES, type LandingTemplate } from "@/lib/landingTemplates";
 import { X } from "lucide-react";
 import clsx from "clsx";
 import { apiFetch } from "@/lib/api";
 import { useEditorStore } from "@/store/editorStore";
 
 import { fontStack } from "@/lib/fontStack";
+import { ColourSwatches, FontList, SpacingSelect } from "@/components/editor/ColourDock";
 /** Real rendered preview for a catalog template: the landing design that shares its layout. */
 function thumbnailFor(template: TemplateMeta): string | null {
   const preset = resolveLandingPreset(template.id) || resolveLandingPreset(template.layoutKey);
   if (!preset) return null;
   return LANDING_TEMPLATES.find((t) => t.id === preset.id)?.image ?? null;
+}
+
+/** A Templates-page design as catalog metadata, so applyTemplate re-flows the resume into its layout. */
+function designMeta(t: LandingTemplate): TemplateMeta {
+  return {
+    id: t.id,
+    name: t.name,
+    department: t.department || "Design",
+    layoutKey: t.layoutKey,
+    accentColor: t.accentColor,
+    fontFamily: t.fontFamily,
+    isPremium: false,
+    previewLabel: (t.columns ?? (buildTemplateDesign(t.id).columnLayout === "single" ? "single" : "double")) === "single" ? "Single column" : "Two columns",
+  };
 }
 
 export function TemplatesPanel() {
@@ -27,6 +42,7 @@ export function TemplatesPanel() {
   const [pending, setPending] = useState<TemplateMeta | null>(null);
   const [role, setRole] = useState("user");
   const [upgrade, setUpgrade] = useState<string | null>(null);
+  const [tab, setTab] = useState<"templates" | "colour" | "font">("templates");
 
   useEffect(() => {
     apiFetch<{ user: { role?: string } | null }>("/auth/me")
@@ -76,8 +92,8 @@ export function TemplatesPanel() {
     <aside className="relative flex h-full w-full shrink-0 flex-col bg-white">
       <div className="relative flex items-center justify-center border-b border-[#eceef1] px-4 py-3.5">
         <div className="text-center">
-          <div className="text-[15px] font-semibold text-[#3a414a]">Templates</div>
-          <div className="text-[11px] text-[#8b939e]">Apply design & layout from template</div>
+          <div className="text-[15px] font-semibold text-[#3a414a]">Design</div>
+          <div className="text-[11px] text-[#8b939e]">Template, colour, font and spacing</div>
         </div>
         <button
           type="button"
@@ -88,6 +104,44 @@ export function TemplatesPanel() {
           <X size={18} />
         </button>
       </div>
+      <div className="px-3 pt-3">
+        <div className="grid grid-cols-3 rounded-lg bg-slate-100 p-1 text-[12.5px] font-semibold" role="tablist" aria-label="Design">
+          {(
+            [
+              ["templates", "Templates"],
+              ["colour", "Colour"],
+              ["font", "Font & spacing"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              data-testid={`design-tab-${id}`}
+              onClick={() => setTab(id)}
+              className={clsx("rounded-md px-2 py-1.5", tab === id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500")}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {tab === "colour" && (
+        <div className="rb-scroll flex-1 space-y-3 overflow-y-auto p-4" data-testid="design-colour">
+          <p className="text-[12px] text-slate-500">Pick a colour. It changes live on the page and in your downloads.</p>
+          <ColourSwatches size={34} />
+        </div>
+      )}
+      {tab === "font" && (
+        <div className="rb-scroll flex-1 space-y-4 overflow-y-auto p-4" data-testid="design-font">
+          <FontList />
+          <SpacingSelect testId="design-spacing" />
+          <p className="text-[11.5px] text-slate-400">Fine-tune size, line height and margins in the Design panel.</p>
+        </div>
+      )}
+      {tab === "templates" && (
+      <>
       <div className="space-y-2 border-b border-slate-100 p-3">
         <input
           value={query}
@@ -115,6 +169,40 @@ export function TemplatesPanel() {
         </div>
       </div>
       <div className="rb-scroll grid flex-1 grid-cols-2 content-start gap-3 overflow-y-auto p-3">
+        {department === "All" && (
+          <>
+            <div className="col-span-2 text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Designs</div>
+            {LANDING_TEMPLATES.filter((t) => !query || `${t.name} ${t.blurb}`.toLowerCase().includes(query.toLowerCase())).map((t) => {
+              const active = document?.templateId === t.id;
+              return (
+                <button
+                  key={`design-${t.id}`}
+                  type="button"
+                  data-testid={`design-card-${t.id}`}
+                  aria-current={active ? "true" : undefined}
+                  onClick={() => setPending(designMeta(t))}
+                  className={clsx(
+                    "rounded-xl border p-3 text-left transition hover:border-teal-300 hover:shadow-sm",
+                    active ? "border-teal-500 ring-2 ring-teal-200" : "border-slate-200"
+                  )}
+                >
+                  <div className="relative mb-2 aspect-[3/4] overflow-hidden rounded-lg border border-black/5 bg-white">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={t.image} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover object-top" />
+                    {active && (
+                      <span className="absolute right-1.5 top-1.5 rounded-full bg-[#0f5f59] px-2 py-0.5 text-[10px] font-bold text-white" data-testid="template-current">
+                        Current
+                      </span>
+                    )}
+                  </div>
+                  <div className="truncate text-xs font-semibold text-slate-900">{t.name}</div>
+                  <div className="mt-0.5 text-[10px] text-slate-500">{designMeta(t).previewLabel}</div>
+                </button>
+              );
+            })}
+            <div className="col-span-2 mt-1 text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">By department</div>
+          </>
+        )}
         {loading ? (
           <p className="col-span-2 p-4 text-sm text-slate-500">Loading templates…</p>
         ) : filtered.length === 0 ? (
@@ -133,6 +221,7 @@ export function TemplatesPanel() {
                   }
                   setPending(template);
                 }}
+                aria-current={active ? "true" : undefined}
                 className={clsx(
                   "rounded-xl border p-3 text-left transition hover:border-teal-300 hover:shadow-sm",
                   active ? "border-teal-500 ring-2 ring-teal-200" : "border-slate-200"
@@ -153,6 +242,11 @@ export function TemplatesPanel() {
                       style={{ background: template.accentColor }}
                       aria-hidden
                     />
+                    {active && (
+                      <span className="absolute right-1.5 top-1.5 rounded-full bg-[#0f5f59] px-2 py-0.5 text-[10px] font-bold text-white" data-testid="template-current">
+                        Current
+                      </span>
+                    )}
                   </div>
                 ) : (
                   <div
@@ -177,6 +271,11 @@ export function TemplatesPanel() {
           })
         )}
       </div>
+      <p className="border-t border-slate-100 px-4 py-2.5 text-[11.5px] text-slate-500">
+        Switching keeps your content. Only the design changes and the page re-flows.
+      </p>
+      </>
+      )}
       {upgrade && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-white/95 p-6 text-center">
           <div>
