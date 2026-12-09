@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useEscapeClose } from "@/hooks/useEscapeClose";
 import {
   CheckCircle2,
+  ClipboardList,
   Download,
   Eye,
   Link2,
@@ -28,6 +29,7 @@ import { AtsModal } from "@/components/editor/AtsModal";
 import { RearrangeModal } from "@/components/editor/RearrangeModal";
 import { TemplatesPanel } from "@/components/editor/TemplatesPanel";
 import { DesignPanel } from "@/components/editor/DesignPanel";
+import { GuidePanel } from "@/components/editor/GuidePanel";
 import { AddSectionModal } from "@/components/editor/AddSectionModal";
 import { PreviewModal } from "@/components/editor/PreviewModal";
 import { SharePanel } from "@/components/editor/SharePanel";
@@ -392,6 +394,8 @@ export function EditorShell({ documentId }: Props) {
       <DesignPanel />
     ) : activePanel === "share" ? (
       <SharePanel documentId={documentId} />
+    ) : activePanel === "guide" ? (
+      <GuidePanel />
     ) : null;
 
   const frameW = canvasSize.w * canvasZoom;
@@ -507,7 +511,12 @@ export function EditorShell({ documentId }: Props) {
       {/* Workspace: sidebar | (tools above resume + canvas) */}
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
         {sidePanel ? (
-          <aside className="editor-side-panel relative z-30 flex h-full w-[300px] shrink-0 flex-col overflow-hidden border-r border-[#e4e7ec] bg-white shadow-[4px_0_24px_rgba(30,35,42,0.06)]">
+          <aside
+            className={clsx(
+              "editor-side-panel relative z-30 flex h-full shrink-0 flex-col overflow-hidden border-r border-[#e4e7ec] bg-white shadow-[4px_0_24px_rgba(30,35,42,0.06)]",
+              activePanel === "guide" ? "editor-side-panel--guide" : "w-[300px]"
+            )}
+          >
             {sidePanel}
           </aside>
         ) : null}
@@ -535,6 +544,21 @@ export function EditorShell({ documentId }: Props) {
           {/* Tools — centered over resume column (Enhancv-style), never scales with canvas */}
           <div className="editor-tools-bar z-20 flex shrink-0 items-center justify-center px-3 py-2.5">
             <nav className="editor-tools-nav flex flex-wrap items-center justify-center gap-0.5 rounded-xl border border-[#e2e5ea] bg-[#f4f5f7]/80 px-1.5 py-1 shadow-sm backdrop-blur-sm">
+              <button
+                type="button"
+                data-testid="tool-guided"
+                onClick={() => setActivePanel(activePanel === "guide" ? null : "guide")}
+                aria-pressed={activePanel === "guide"}
+                className={clsx(
+                  "editor-tool-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
+                  activePanel === "guide"
+                    ? "bg-[#dce8e6] text-[var(--rb-teal-dark)] ring-1 ring-[#a8c9c4]"
+                    : "text-slate-600 hover:bg-white"
+                )}
+              >
+                <ClipboardList size={14} />
+                Guided edit
+              </button>
               <button
                 type="button"
                 onClick={() => setActivePanel(activePanel === "improve" ? null : "improve")}
