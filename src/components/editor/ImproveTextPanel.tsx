@@ -5,6 +5,7 @@ import { ChevronDown, Lock, MapPin, X } from "lucide-react";
 import clsx from "clsx";
 import type { ImproveSuggestion } from "@/shared";
 import { ApiError, apiFetch } from "@/lib/api";
+import { AI_UPGRADE_NOTE, isAiPaidOnly, openUpgrade, useAiAccess } from "@/lib/aiAccess";
 import {
   analyzeResume,
   applySuggestionToSection,
@@ -60,6 +61,7 @@ export function ImproveTextPanel() {
     recommendations: true,
   });
   const [analyzed, setAnalyzed] = useState(false);
+  const { locked: aiLocked } = useAiAccess();
 
   const visible = useMemo(() => {
     return suggestions.filter((s) => {
@@ -119,6 +121,12 @@ export function ImproveTextPanel() {
     setSuggestions(local);
     setAnalyzed(true);
 
+    if (aiLocked) {
+      // Free plan: the local checks above are the whole result. No AI request is made.
+      setLoading(false);
+      return;
+    }
+
     try {
       const res = await apiFetch<{ suggestions: ImproveSuggestion[] }>("/ai/improve", {
         method: "POST",
@@ -135,7 +143,9 @@ export function ImproveTextPanel() {
       }
       setSuggestions(merged.slice(0, 16));
     } catch (err) {
-      if (err instanceof ApiError && err.status === 429) {
+      if (isAiPaidOnly(err)) {
+        setError(null);
+      } else if (err instanceof ApiError && err.status === 429) {
         setError("Too many AI requests. Wait a minute and try again.");
       } else if (err instanceof ApiError && err.status === 401) {
         setError("Sign in to get AI suggestions. The local checks above still work.");
@@ -257,6 +267,18 @@ export function ImproveTextPanel() {
         >
           {loading ? "Analyzing…" : analyzed ? "Re-analyze Resume" : "Analyze Resume"}
         </button>
+
+        {aiLocked && (
+          <div data-testid="improve-ai-locked" className="mt-3 rounded-lg border border-[#e6dfc8] bg-[#fffaf0] px-3 py-2 text-xs text-[#5b4410]">
+            <p className="flex items-center gap-1.5 font-semibold">
+              <Lock size={12} aria-hidden="true" /> AI suggestions: Pro
+            </p>
+            <p className="mt-0.5 leading-snug">{AI_UPGRADE_NOTE} Spelling, wording and tips below are checked on your device.</p>
+            <button type="button" data-testid="improve-upgrade" onClick={openUpgrade} className="mt-1.5 rounded-md bg-[#7a5a14] px-2.5 py-1 text-[12px] font-semibold text-white hover:bg-[#654a0f]">
+              Upgrade
+            </button>
+          </div>
+        )}
 
         {loading && (
           <p className="mt-3 text-sm text-[#6b7280]">Analyzing resume…</p>

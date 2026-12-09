@@ -2,6 +2,8 @@
 
 import clsx from "clsx";
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { Lock } from "lucide-react";
+import { isAiPaidOnly, openUpgrade, useAiAccess } from "@/lib/aiAccess";
 import { ApiError, apiFetch } from "@/lib/api";
 import { isPlaceholder } from "@/lib/placeholders";
 import { sanitizeHtml } from "@/lib/sanitizeHtml";
@@ -147,6 +149,7 @@ export function EditableText({
   const [ignored, setIgnored] = useState<Set<string>>(() => new Set());
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [rewriteError, setRewriteError] = useState<string | null>(null);
+  const { locked: aiLocked } = useAiAccess();
   const assistOff = useSyncExternalStore(subscribeAssist, assistDisabled, () => false);
   const proposalRef = useRef<Proposal | null>(null);
   const suppressInput = useRef(false);
@@ -299,6 +302,7 @@ export function EditableText({
   }
 
   function rewriteErrorMessage(err: unknown) {
+    if (isAiPaidOnly(err)) return "AI rewrite is part of the Pro plan.";
     if (err instanceof ApiError && err.status === 429) {
       return "Too many AI requests. Wait a minute and try again.";
     }
@@ -307,6 +311,10 @@ export function EditableText({
   }
 
   async function runRewrite(mode: RewriteMode) {
+    if (aiLocked) {
+      setRewriteError("AI rewrite is part of the Pro plan.");
+      return;
+    }
     const live = ref.current
       ? rich
         ? ref.current.innerHTML
@@ -606,7 +614,9 @@ export function EditableText({
                       onClick={() => void runRewrite(action.mode)}
                       className="rounded-md bg-[#5aaa7a] px-2.5 py-1 text-[12px] font-semibold text-white transition hover:brightness-105 disabled:opacity-60"
                     >
+                      {aiLocked && <Lock size={10} aria-hidden="true" className="mr-1 inline -mt-0.5" />}
                       {action.label}
+                      {aiLocked && <span className="ml-1 rounded bg-white/25 px-1 text-[9px] font-bold uppercase">Pro</span>}
                     </button>
                   ))}
                 </div>
@@ -615,7 +625,14 @@ export function EditableText({
                 <p className="mt-2 text-[11px] text-[#6b7280]">Rewriting…</p>
               )}
               {rewriteError && (
-                <p className="mt-2 text-[11px] leading-snug text-amber-700">{rewriteError}</p>
+                <p className="mt-2 text-[11px] leading-snug text-amber-700">
+                  {rewriteError}
+                  {aiLocked && (
+                    <button type="button" data-testid="rewrite-upgrade" onMouseDown={(e) => e.preventDefault()} onClick={openUpgrade} className="pointer-events-auto ml-1.5 font-semibold underline">
+                      Upgrade
+                    </button>
+                  )}
+                </p>
               )}
               {assist && (
                 <div

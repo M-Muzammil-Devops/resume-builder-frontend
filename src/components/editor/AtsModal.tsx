@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { ApiError, apiFetch } from "@/lib/api";
+import { useAiAccess } from "@/lib/aiAccess";
 import { jobDescriptionRejection } from "@/lib/atsEngine";
 import { refineAtsReport, scoreAgainstLabel } from "@/lib/atsChecker";
 import {
@@ -103,6 +104,7 @@ export function AtsModal() {
   const [sevFilter, setSevFilter] = useState<"all" | "high" | "medium" | "low">("all");
   const [fix, setFix] = useState<{ issue: AtsIssue; text: string; changes: string[]; source: AtsRewrite["source"] } | null>(null);
   const [fixBusy, setFixBusy] = useState<string | null>(null);
+  const { locked: aiLocked } = useAiAccess();
   const [toast, setToast] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const seq = useRef(0);
@@ -448,7 +450,7 @@ export function AtsModal() {
                           )}
                           {i.fixable && i.fieldPath && (
                             <button type="button" className={cx(a.btn, a.sm, a.primary)} onClick={() => void fixWithAi(i)} disabled={fixBusy !== null}>
-                              <Wand2 size={13} aria-hidden="true" /> {fixBusy === i.id ? "Rewriting…" : "Fix with AI"}
+                              <Wand2 size={13} aria-hidden="true" /> {fixBusy === i.id ? "Rewriting…" : aiLocked ? "Fix with ATS rules" : "Fix with AI"}
                             </button>
                           )}
                         </div>

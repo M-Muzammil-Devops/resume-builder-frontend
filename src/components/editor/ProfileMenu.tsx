@@ -24,6 +24,12 @@ export function ProfileMenu() {
       .catch(() => setName("Account"));
   }, []);
 
+  useEffect(() => {
+    const openIt = () => setUpgrade(true);
+    window.addEventListener("rb-open-upgrade", openIt);
+    return () => window.removeEventListener("rb-open-upgrade", openIt);
+  }, []);
+
   const upgradeBox = useRef<HTMLDivElement>(null);
   const menuBtn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -154,10 +160,10 @@ export function ProfileMenu() {
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" role="presentation" onClick={() => setUpgrade(false)} onKeyDown={(event) => { if (event.key === "Escape") setUpgrade(false); }}>
           <div ref={upgradeBox} role="dialog" aria-modal="true" aria-labelledby="upgrade-title" aria-describedby="upgrade-desc" data-testid="upgrade-dialog" className="w-full max-w-md whitespace-normal rounded-2xl bg-white p-6 text-slate-800 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <h2 id="upgrade-title" className="text-lg font-bold">Upgrade CVotter</h2>
-            <p id="upgrade-desc" className="mt-2 text-sm text-slate-600">Pro adds DOCX export, custom domains, and unlimited resumes. Online checkout is not open yet. To ask about Pro, contact us. Your Free plan keeps working as it is.</p>
+            <p id="upgrade-desc" className="mt-2 text-sm text-slate-600">Pro adds AI tools (job tailoring, rewrites and suggestions), DOCX export, custom domains, and unlimited resumes. Online checkout is not open yet. To ask about Pro, contact us. Your Free plan keeps working as it is.</p>
             <ul className="mt-4 space-y-2 text-sm">
-              <li>Free — PDF export with monthly plan limits</li>
-              <li>Pro — unlimited resumes, DOCX, share expiry</li>
+              <li>Free — PDF export with monthly plan limits, ATS checker, rule-based tips (no AI)</li>
+              <li>Pro — AI tools (30 runs a day), unlimited resumes, DOCX, share expiry</li>
             </ul>
             <Link href="/contact" data-primary className="auth-submit mt-5 block text-center" onClick={() => setUpgrade(false)}>
               Contact us about Pro

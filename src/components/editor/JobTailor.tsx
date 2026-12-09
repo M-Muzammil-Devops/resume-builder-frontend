@@ -7,7 +7,9 @@
  */
 import { useMemo, useState } from "react";
 import clsx from "clsx";
+import { Lock } from "lucide-react";
 import { ApiError, apiFetch } from "@/lib/api";
+import { isAiPaidOnly, openUpgrade, useAiAccess } from "@/lib/aiAccess";
 import { applySuggestionToSection } from "@/lib/improveEngine";
 import { useEditorStore } from "@/store/editorStore";
 import type { ImproveSuggestion, ResumeSection } from "@/shared";
@@ -60,6 +62,7 @@ export function JobTailor() {
       return "";
     }
   });
+  const { locked } = useAiAccess();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -105,6 +108,10 @@ export function JobTailor() {
       setRemaining(typeof res.remaining === "number" ? res.remaining : null);
       setCached(Boolean(res.cached));
     } catch (err) {
+      if (isAiPaidOnly(err)) {
+        setError(null);
+        return;
+      }
       const body = err instanceof ApiError ? (err.body as { result?: Result; error?: unknown; remaining?: unknown } | undefined) : undefined;
       if (body?.result) setResult(body.result);
       if (typeof body?.remaining === "number") setRemaining(body.remaining);
@@ -171,6 +178,30 @@ export function JobTailor() {
   }
 
   const acceptedCount = Object.values(status).filter((s) => s === "accepted").length + addedSkills.size;
+
+  if (locked) {
+    return (
+      <section data-testid="jd-tailor" data-ai-locked="true" className="rb-studio mb-4 rounded-xl border border-[#e6dfc8] bg-[#fffaf0] p-3">
+        <h3 className="flex items-center gap-2 text-[13px] font-semibold text-[#7a5a14]">
+          Tailor to a job (AI)
+          <span data-testid="ai-pro-badge" className="inline-flex items-center gap-1 rounded-full bg-[#7a5a14] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+            <Lock size={10} aria-hidden="true" /> Pro
+          </span>
+        </h3>
+        <p className="mt-1 text-[11.5px] leading-snug text-[#5b6470]">
+          AI tailoring is part of the Pro plan. Your free tools still work: the ATS checker and the rule-based tips.
+        </p>
+        <button
+          type="button"
+          data-testid="jd-upgrade"
+          onClick={openUpgrade}
+          className="mt-2 w-full rounded-lg bg-[#7a5a14] px-3 py-2.5 text-[13px] font-semibold text-white transition hover:bg-[#654a0f]"
+        >
+          Upgrade to use AI
+        </button>
+      </section>
+    );
+  }
 
   return (
     <section data-testid="jd-tailor" className="rb-studio mb-4 rounded-xl border border-[#d9e8df] bg-[#f6fbf8] p-3">
