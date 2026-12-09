@@ -155,7 +155,7 @@ export function DesignStudio({ startOn }: { startOn?: "templates" | "design" }) 
   const updateDesign = useEditorStore((s) => s.updateDesign);
   const commitDocument = useEditorStore((s) => s.commitDocument);
   const setActivePanel = useEditorStore((s) => s.setActivePanel);
-  const [open, setOpen] = useState<DesignSectionId | null>(startOn === "templates" ? "template" : "looks");
+  const [open, setOpen] = useState<DesignSectionId | null>(startOn === "templates" ? "template" : null);
   const [browse, setBrowse] = useState(startOn === "templates");
   const [confirmAll, setConfirmAll] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);

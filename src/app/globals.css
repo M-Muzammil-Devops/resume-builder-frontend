@@ -3230,3 +3230,48 @@ html {
 .editor-shell {
   overflow: clip !important;
 }
+
+/* ===== Plan A chrome (CEO 2026-12-10): navy top bar, full-width tool tabs, bottom bar with zoom + Share + Download ===== */
+.editor-top.editor-top--navy { flex-wrap: nowrap; height: 52px; min-height: 52px; padding-top: 0; padding-bottom: 0; }
+.editor-title-box { flex: 0 1 340px; min-width: 120px; }
+.editor-title-input { text-overflow: ellipsis; }
+.editor-title-input:focus { text-overflow: clip; }
+.editor-tools-row { animation: none; }
+.editor-tools-row::-webkit-scrollbar { display: none; }
+.editor-tools-row .editor-tool-btn { animation: none; }
+.editor-tools-row .editor-tool-btn:hover { transform: none; }
+@media (max-width: 1100px) {
+  .editor-title-box { flex-basis: 240px; }
+}
+@media (max-width: 720px) {
+  .editor-top.editor-top--navy { gap: 6px; padding: 0 10px; height: 48px; min-height: 48px; }
+  .editor-top--navy .editor-title-box { flex: 1 1 auto; min-width: 0; }
+  .editor-top--navy .editor-top-desktop,
+  .editor-top--navy .editor-save-pill,
+  .editor-top--navy .editor-upgrade-btn,
+  .editor-top--navy .editor-menu-avatar { display: none !important; }
+  .editor-top--navy .editor-menu-dots { display: inline-block !important; }
+  .editor-top--navy button[aria-label="Account menu"] { background: rgba(255, 255, 255, 0.1); border-radius: 8px; width: 32px; height: 32px; }
+  .editor-top--navy .editor-top-edit button { width: 30px; height: 30px; }
+  .editor-tools-row { display: none !important; }
+  .editor-mobile-tabs { align-items: center; gap: 8px !important; padding: 6px 10px !important; background: #fff !important; }
+  .editor-mobile-switch { display: flex; flex: 1; gap: 2px; padding: 3px; border-radius: 11px; background: #eef0f6; }
+  .editor-mobile-tab { background: transparent !important; color: #1e1b4b !important; font-weight: 700 !important; }
+  .editor-mobile-tab.is-active { background: #1e1b4b !important; color: #fff !important; }
+  .editor-mobile-saved { flex: none; border-radius: 99px; background: #dcfce7; color: #166534; font-size: 11.5px; font-weight: 700; padding: 4px 9px; }
+  .editor-mobile-saved.is-error { background: #fee2e2; color: #991b1b; }
+  .editor-mobile-bar { grid-template-columns: repeat(5, 1fr) !important; gap: 2px !important; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)) !important; }
+  .editor-mobile-bar > button { color: #1e1b4b !important; font-weight: 700 !important; }
+  .editor-mobile-bar > button.is-active { background: #eef2ff; }
+  .editor-zoom-bar { display: none !important; }
+  .editor-zoom-bar.is-mobile-preview { display: flex !important; padding: 0 10px; gap: 8px; }
+  .editor-zoom-bar.is-mobile-preview .editor-zoom-reset { display: none; }
+  .editor-zoom-bar.is-mobile-preview > div:last-child { flex: 1; }
+  .editor-zoom-bar.is-mobile-preview > div:last-child > button { flex: 1; justify-content: center; }
+  .editor-zoom-bar.is-mobile-preview > div:last-child > button:last-child { flex: 1.3; }
+}
+/* The unlayered "button, input { font: inherit }" reset would beat the Tailwind sizes/weights in the Plan A chrome. */
+.editor-top--navy :is(button, input, a),
+.editor-tools-row button,
+.editor-zoom-bar button,
+.editor-mobile-tabs > button { font: revert-layer; }

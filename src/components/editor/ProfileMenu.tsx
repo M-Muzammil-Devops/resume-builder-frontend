@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { assistDisabled, setAssistDisabled, subscribeAssist } from "@/lib/writingAssist";
 import Link from "next/link";
-import { ChevronDown, Globe, User } from "lucide-react";
+import { Globe, MoreVertical, User } from "lucide-react";
 import clsx from "clsx";
 import { aiInfoLabel, refreshAiAccess, useAiInfo } from "@/lib/aiAccess";
 import { apiFetch, logoutSession } from "@/lib/api";
@@ -14,12 +14,13 @@ const ITEMS = [
   { label: "Contact Us", href: "/contact" },
 ] as const;
 
-export function ProfileMenu() {
+export function ProfileMenu({ beforeAccount }: { beforeAccount?: ReactNode } = {}) {
   const [open, setOpen] = useState(false);
   const [upgrade, setUpgrade] = useState(false);
   const aiLabel = aiInfoLabel(useAiInfo());
   const assistOff = useSyncExternalStore(subscribeAssist, assistDisabled, () => false);
   const [name, setName] = useState("Account");
+  const initials = name && name !== "Account" ? name.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") : "";
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -100,10 +101,11 @@ export function ProfileMenu() {
           setOpen(false);
           setUpgrade(true);
         }}
-        className="rounded-lg bg-[#2f6f4b] px-3 py-1.5 text-xs max-[480px]:px-2 font-semibold text-white shadow-sm transition hover:bg-[#255a3c] hover:shadow"
+        className="editor-upgrade-btn rounded-[9px] border-[1.5px] border-[#fbbf24] px-3 py-1.5 text-[12.5px] font-extrabold text-[#fde68a] transition hover:bg-[#fbbf24]/15"
       >
-        Upgrade
+        <span aria-hidden="true">★ </span>Upgrade
       </button>
+      {beforeAccount}
       <button
         type="button"
         ref={menuBtn}
@@ -112,12 +114,12 @@ export function ProfileMenu() {
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className={clsx(
-          "inline-flex items-center gap-1 rounded-full border border-[#e4e7ec] bg-white px-2 py-1 text-[#5a6470] shadow-sm transition hover:bg-[#f5f6f8]",
-          open && "ring-2 ring-[var(--rb-teal)]/30"
+          "inline-flex h-[34px] w-[34px] items-center justify-center rounded-full bg-[#6366f1] text-[13px] font-extrabold text-white transition hover:bg-[#4f46e5]",
+          open && "ring-2 ring-white/60"
         )}
       >
-        <User size={16} />
-        <ChevronDown size={14} />
+        <span className="editor-menu-avatar inline-flex">{initials ? <span aria-hidden="true">{initials}</span> : <User size={16} aria-hidden="true" />}</span>
+        <MoreVertical size={17} aria-hidden="true" className="editor-menu-dots hidden" />
       </button>
 
       {open && (
@@ -145,6 +147,18 @@ export function ProfileMenu() {
             className="block w-full border-b border-[#f0f1f3] px-4 py-2.5 text-left text-[13px] text-[#3a414a] transition hover:bg-[#f5f6f8]"
           >
             Take the tour
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="menu-upgrade"
+            onClick={() => {
+              setOpen(false);
+              setUpgrade(true);
+            }}
+            className="editor-menu-upgrade hidden w-full border-b border-[#f0f1f3] px-4 py-2.5 text-left text-[13px] font-semibold text-[#92400e] transition hover:bg-[#fffbeb] max-[720px]:block"
+          >
+            ★ Upgrade
           </button>
           <button
             type="button"

@@ -84,8 +84,21 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, initial?: str
         first.focus();
       }
     };
+    // Modal dialogs: if the focused control disappears or becomes disabled (a busy button), focus would drop to the
+    // page behind. Put it back on the dialog.
+    const onFocusOut = () => {
+      if (!modal) return;
+      window.setTimeout(() => {
+        const root = ref.current;
+        if (!root || !root.isConnected || stack[stack.length - 1] !== id) return;
+        if (document.activeElement && document.activeElement !== document.body) return;
+        focusEl(focusables(root)[0] ?? root);
+      }, 0);
+    };
+    box?.addEventListener("focusout", onFocusOut);
     window.addEventListener("keydown", onKey, true);
     return () => {
+      box?.removeEventListener("focusout", onFocusOut);
       window.removeEventListener("keydown", onKey, true);
       const i = stack.indexOf(id);
       if (i >= 0) stack.splice(i, 1);

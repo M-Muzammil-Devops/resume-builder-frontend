@@ -114,7 +114,7 @@ export function AtsModal() {
   useEscapeClose(close);
   const dialogRef = useRef<HTMLDivElement>(null);
   // BUG-1860: focus moves into the report, Tab stays inside it, Esc gives it back to "Open full ATS report".
-  useDialogFocus(dialogRef);
+  useDialogFocus(dialogRef, 'button[aria-label="Close"]');
 
   const showToast = (t: string) => {
     setToast(t);
