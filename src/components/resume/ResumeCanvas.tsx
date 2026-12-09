@@ -117,7 +117,7 @@ function SectionHeading({
           value={value}
           onChange={onChange}
           className={clsx(
-            "shrink-0 text-[12.5px] font-bold tracking-[0.12em]",
+            "shrink-0 text-[12.5px] font-bold tracking-[0.06em]",
             uppercaseTitles !== false && "uppercase"
           )}
           style={{ color: ink }}
@@ -192,7 +192,7 @@ function SectionHeading({
       value={value}
       onChange={onChange}
       className={clsx(
-        "mb-1.5 border-b pb-0.5 text-[11px] font-bold tracking-[0.14em]",
+        "mb-1.5 border-b pb-0.5 text-[11px] font-bold tracking-[0.06em]",
         uppercaseTitles !== false && "uppercase"
       )}
       style={{ color: ink, borderColor: ink }}
@@ -480,13 +480,13 @@ function MetaDateLocation({
       ) : null;
     const locNode = (withDot: boolean) =>
       showLoc ? (
-        <span key="loc" data-rb-meta="loc" className={clsx("inline-flex items-center whitespace-nowrap", locEmpty && "rb-hint")}>
+        <span key="loc" data-rb-meta="loc" className={clsx("rb-meta-loc inline-flex min-w-0 max-w-full items-baseline", locEmpty && "rb-hint")}>
           {withDot && dot}
           <LocationAutocomplete
             value={location === "Location" ? "" : location}
             onChange={onLocationChange}
             placeholder="Location"
-            className="min-w-[60px] max-w-[160px]"
+            className="rb-loc-text min-w-[60px] max-w-full"
           />
         </span>
       ) : null;
@@ -509,7 +509,7 @@ function MetaDateLocation({
       >
         {left}
         {hasRight && (
-          <span className="rb-meta-right ml-auto inline-flex items-center whitespace-nowrap pl-2">{right}</span>
+          <span className="rb-meta-right ml-auto inline-flex min-w-0 max-w-full flex-wrap items-center justify-end pl-2 text-right">{right}</span>
         )}
       </div>
     );
@@ -520,7 +520,7 @@ function MetaDateLocation({
         "z-[5] text-[10px] text-slate-500",
         dateLeft
           ? "rb-meta-left absolute left-2 top-[0.3rem] flex w-[21%] flex-col items-start gap-0.5 text-[10.5px] text-slate-600"
-          : "relative flex flex-nowrap items-center gap-x-2"
+          : "rb-meta-legacy relative flex min-w-0 max-w-full flex-wrap items-center justify-end gap-x-2"
       )}
     >
       {showDateRow && (
@@ -537,13 +537,13 @@ function MetaDateLocation({
         </span>
       )}
       {showLoc && (
-        <span className={clsx("inline-flex items-center gap-0.5 whitespace-nowrap", locEmpty && "rb-hint")}>
-          {!dateLeft && <MapPin size={10} className="shrink-0 opacity-70" />}
+        <span className={clsx("rb-meta-loc inline-flex min-w-0 max-w-full items-baseline gap-0.5", locEmpty && "rb-hint")}>
+          {!dateLeft && <MapPin size={10} className="shrink-0 self-center opacity-70" />}
           <LocationAutocomplete
             value={location === "Location" ? "" : location}
             onChange={onLocationChange}
             placeholder="Location"
-            className="min-w-[72px] max-w-[140px]"
+            className="rb-loc-text min-w-[72px] max-w-full"
           />
         </span>
       )}
@@ -698,7 +698,7 @@ function ExperienceEntry({
               />
             )}
             {/* Company + date + location on ONE row (Enhancv-style) */}
-            <div className={clsx("mt-0.5 flex min-w-0 items-center", metaAligned ? "rb-company-line-aligned gap-0" : "gap-2")}>
+            <div className={clsx("mt-0.5 flex min-w-0 items-center", metaAligned ? "rb-company-line-aligned gap-0" : "rb-company-line gap-x-2")}>
               {st.subtitle !== false && (
                 <CompanyAutocomplete
                   value={item.company}
@@ -718,7 +718,7 @@ function ExperienceEntry({
                   }
                 />
               )}
-              <div className={metaAligned ? "relative flex min-w-0 flex-1" : "relative ml-auto shrink-0"}>
+              <div className={metaAligned ? "rb-meta-wrap relative flex min-w-0 flex-1" : "rb-meta-wrap relative ml-auto min-w-0 max-w-full"}>
                 <MetaDateLocation
                   startDate={item.startDate}
                   endDate={item.endDate}

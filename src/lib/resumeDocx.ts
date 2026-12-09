@@ -4,12 +4,8 @@ import {
   Document,
   Packer,
   Paragraph,
-  Table,
-  TableCell,
-  TableRow,
   TabStopType,
   TextRun,
-  WidthType,
 } from "docx";
 import {
   isLetterPage,
@@ -126,7 +122,7 @@ function headerBlock(section: Extract<ResumeSection, { type: "header" }>, ctx: C
   return out;
 }
 
-function skillsBlock(section: Extract<ResumeSection, { type: "skills" }>, ctx: Ctx): (Paragraph | Table)[] {
+function skillsBlock(section: Extract<ResumeSection, { type: "skills" }>, ctx: Ctx): Paragraph[] {
   const arrangement = ctx.design.skillsArrangement;
   const showName = section.settings?.groupName !== false;
   const cats = section.categories
@@ -142,40 +138,28 @@ function skillsBlock(section: Extract<ResumeSection, { type: "skills" }>, ctx: C
       ],
     });
   if (arrangement === "columns" && cats.length) {
-    const perRow = Math.min(4, cats.length);
+    // BUG-1825: columns are plain paragraphs with left tab stops (no table), so every ATS reads them in order.
+    const perRow = 3;
     const colW = Math.floor(ctx.contentW / perRow);
-    const none = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
-    const rows: TableRow[] = [];
-    for (let i = 0; i < cats.length; i += perRow) {
-      const slice = cats.slice(i, i + perRow);
-      while (slice.length < perRow) slice.push({ name: "", skills: [] });
-      rows.push(
-        new TableRow({
-          children: slice.map(
-            (cat) =>
-              new TableCell({
-                width: { size: colW, type: WidthType.DXA },
-                borders: { top: none, bottom: none, left: none, right: none },
-                children: [
-                  ...(cat.name ? [para(cat.name, ctx, { bold: true, after: 20 })] : []),
-                  ...cat.skills.map((s) => para(s, ctx, { after: 0 })),
-                  ...(cat.name || cat.skills.length ? [] : [new Paragraph("")]),
-                ],
-              })
-          ),
-        })
-      );
-    }
-    return [
-      new Table({
-        width: { size: ctx.contentW, type: WidthType.DXA },
-        columnWidths: Array.from({ length: perRow }, () => colW),
-        borders: {
-          top: none, bottom: none, left: none, right: none, insideHorizontal: none, insideVertical: none,
-        },
-        rows,
-      }),
-    ];
+    const stops = Array.from({ length: perRow - 1 }, (_, i) => ({ type: TabStopType.LEFT, position: colW * (i + 1) }));
+    return cats.flatMap((cat) => {
+      const lines: Paragraph[] = [];
+      if (cat.name) lines.push(para(cat.name, ctx, { bold: true, after: 20 }));
+      for (let i = 0; i < cat.skills.length; i += perRow) {
+        const slice = cat.skills.slice(i, i + perRow);
+        lines.push(
+          new Paragraph({
+            spacing: { after: 20 },
+            tabStops: stops,
+            children: slice.flatMap((skill, k) => [
+              ...(k ? [new TextRun({ text: "\t", font: ctx.font, size: SIZE })] : []),
+              run(skill, ctx),
+            ]),
+          })
+        );
+      }
+      return lines;
+    });
   }
   if (arrangement === "comma" || arrangement === "comma-list") return cats.map((cat) => row(cat, arrangement === "comma-list"));
   // No design-wide choice: follow the section's own style.
@@ -202,10 +186,10 @@ function genericBlock(section: ResumeSection, doc: ResumeDocument, ctx: Ctx) {
     .map((line) => (line.startsWith("- ") ? para(line.slice(2), ctx, { bullet: true }) : para(line, ctx)));
 }
 
-function sectionBlock(section: ResumeSection, doc: ResumeDocument, ctx: Ctx): (Paragraph | Table)[] {
+function sectionBlock(section: ResumeSection, doc: ResumeDocument, ctx: Ctx): Paragraph[] {
   const title = "title" in section && typeof section.title === "string" ? real(section.title) || section.type : section.type;
   const st = (section as { settings?: Record<string, unknown> }).settings || {};
-  const out: (Paragraph | Table)[] = [heading(title, ctx)];
+  const out: Paragraph[] = [heading(title, ctx)];
   const showDate = st.datePeriod !== false;
   const showLoc = st.location !== false;
   switch (section.type) {
@@ -288,7 +272,7 @@ export async function resumeToDocxBlob(doc: ResumeDocument): Promise<Blob> {
   const sections = doc.content.sections;
   const byId = new Map(sections.map((s) => [s.id, s]));
   const cols = resolveColumns(doc.content, doc.design.columnLayout);
-  const children: (Paragraph | Table)[] = [];
+  const children: Paragraph[] = [];
   const header = sections.find((s) => s.type === "header");
   if (header && header.type === "header") children.push(...headerBlock(header, ctx));
   for (const id of [...cols.left, ...cols.right]) {

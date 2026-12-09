@@ -145,6 +145,10 @@ function stripNode(node: unknown, path: string, marks: SampleFields): unknown {
   if (isRec(node)) {
     const out: Rec = {};
     for (const [k, v] of Object.entries(node)) out[k] = SKIP_KEYS.has(k) ? v : stripNode(v, `${path}/${k}`, marks);
+    // BUG-1832: "Present" on a role with a real start date is the user's choice, even when it matches the sample.
+    if (typeof node.endDate === "string" && /^present$/i.test(node.endDate.trim()) && out.endDate === "" && typeof out.startDate === "string" && out.startDate.trim()) {
+      out.endDate = node.endDate;
+    }
     return out;
   }
   return node;

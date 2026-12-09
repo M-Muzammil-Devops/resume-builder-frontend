@@ -68,20 +68,34 @@ function PrintView({ id }: { id: string }) {
   // (box-decoration-break: clone), so each page gets the same top/bottom margin and the
   // paper colour reaches the page edge. This style comes after ResumeCanvas's own
   // @page rule so it wins.
+  // BUG-1829: on white paper the top/bottom margins are real page margins, so a resume that fills the
+  // page never spills its bottom padding (or the branding line) onto an empty extra page. Tinted paper
+  // keeps the full-bleed padding so its colour reaches the page edge (BUG-506).
+  const pageMarginsY = paper.toLowerCase() === "#ffffff";
+  const padY = pageMarginsY ? 0 : pagePad;
   const printCss = `
-        @page { size: ${letter ? "8.5in 11in" : "A4"}; margin: 0; }
+        @page { size: ${letter ? "8.5in 11in" : "A4"}; margin: ${pageMarginsY ? `${pagePad}px 0` : "0"}; }
         html, body { margin: 0 !important; background: ${paper} !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         [data-print-ready] .resume-sheet-host { min-height: 0 !important; }
         [data-print-ready] .resume-page {
-          padding: ${banner ? `${pagePad}px 0` : `${pagePad}px ${margins.x}px`} !important;
+          padding: ${banner ? `${padY}px 0` : `${padY}px ${margins.x}px`} !important;
           min-height: 0 !important;
           box-decoration-break: clone;
           -webkit-box-decoration-break: clone;
           box-shadow: none !important;
         }
-        /* BUG-1290: long sections split between entries; a heading stays with its first entry. */
-        .rb-section-hit.group\\/header, .rb-section-hit:not(:has(.rb-entry)), .rb-entry, h2, h3, table, tr { break-inside: avoid; page-break-inside: avoid; }
+        /* BUG-1290 / BUG-1828: long sections split between entries, and a long entry splits between its
+           bullets. Short entries (up to 5 bullets) stay whole; a heading stays with its first entry and an
+           entry's title/company lines stay with its first bullet. */
+        .rb-section-hit.group\\/header, .rb-section-hit:not(:has(.rb-entry)), .rb-entry:not(:has(li:nth-child(6))), li, p, h2, h3, table, tr { break-inside: avoid; page-break-inside: avoid; }
         h2, h3, .rb-section-hit > :first-child { break-after: avoid; page-break-after: avoid; }
+        .rb-entry :is(ul, ol) > li:first-child { break-before: avoid; page-break-before: avoid; }
+        /* BUG-1824: positioned layers paint (and so reach the PDF text layer) after normal text. Making every
+           in-flow element positioned with no z-index keeps the PDF text in document order. */
+        [data-print-ready] .resume-page *:not(.absolute):not(.fixed):not(.sticky):not(:has(.absolute)) { position: relative; }
+        [data-print-ready] .resume-page *:not(.absolute):not(.fixed) { z-index: auto !important; }
+        /* BUG-1829: the branding line takes no height, so it can never start a page of its own. */
+        [data-print-ready] .rb-branding { height: 0; margin-top: -16px !important; overflow: visible; top: 22px; line-height: 12px; break-before: avoid; page-break-before: avoid; }
         [data-page-push] { margin-top: var(--rb-base-mt, 0px) !important; }
         a { color: inherit; text-decoration: underline; }
         /* BUG-027: empty fields never print their placeholder hint. */
