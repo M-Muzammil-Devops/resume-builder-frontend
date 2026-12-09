@@ -28,6 +28,8 @@ export function proxy(request: NextRequest) {
     dev: process.env.NODE_ENV === "development",
     // GA4 hosts are allowed only when an id is configured (they are still used only after consent).
     gaId: process.env.NEXT_PUBLIC_GA_ID,
+    // Turnstile (guest PDF tools): its host is allowed only when a site key is configured at build time.
+    turnstileSiteKey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
   });
 
   const requestHeaders = new Headers(request.headers);

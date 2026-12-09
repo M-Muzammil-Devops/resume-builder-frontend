@@ -26,7 +26,7 @@ export function PdfToolGrid({ inApp = false, headingLevel = 2 }: { inApp?: boole
             {/* BUG-1517: tools the admin switched off are not listed */}
             {g.tools.filter((t) => !status.isOff(t.slug)).map((t) => (
               <li key={t.slug}>
-                <Link href={toolLink(t.slug, t.live, signedIn, inApp)} className={s.item} title={t.blurb} data-tool={t.slug}>
+                <Link href={toolLink(t.slug, t.live, signedIn, inApp, status.guestOn)} className={s.item} title={t.blurb} data-tool={t.slug}>
                   <ToolIcon tool={t} size={32} />
                   <span className={s.text}>
                     <b>{t.title}</b>

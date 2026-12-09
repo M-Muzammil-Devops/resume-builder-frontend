@@ -27,11 +27,14 @@ ARG NEXT_PUBLIC_SITE_URL=
 # GA4 measurement id (G-XXXXXXXXXX). NEXT_PUBLIC_* values are inlined at BUILD time, so it must be a build arg.
 # Empty = no analytics code or CSP hosts at all. The tag still loads only after the visitor accepts analytics cookies.
 ARG NEXT_PUBLIC_GA_ID=
+# Cloudflare Turnstile SITE key (public by design) for the signed-out PDF tools. Empty = no widget and no CSP hosts.
+ARG NEXT_PUBLIC_TURNSTILE_SITE_KEY=
 # Frontend git SHA for public/version.json (the build context has no .git). Pass --build-arg GIT_SHA=...
 ARG GIT_SHA=
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} \
     NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL} \
     NEXT_PUBLIC_GA_ID=${NEXT_PUBLIC_GA_ID} \
+    NEXT_PUBLIC_TURNSTILE_SITE_KEY=${NEXT_PUBLIC_TURNSTILE_SITE_KEY} \
     GIT_SHA=${GIT_SHA} \
     NEXT_TELEMETRY_DISABLED=1 \
     NEXT_STANDALONE=1 \

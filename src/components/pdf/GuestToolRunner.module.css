@@ -1,0 +1,52 @@
+/*
+ * The tool runner was built for the dashboard and reads its colours from CSS variables the dashboard defines.
+ * Here they are defined again for the public page (Night = the site's default, Day = html[data-theme="light"]).
+ */
+.wrap {
+  --panel: rgba(17, 24, 54, 0.78);
+  --panel2: rgba(30, 41, 82, 0.82);
+  --line: rgba(148, 163, 184, 0.22);
+  --ink: #f1f5f9;
+  --ink2: #cbd5e1;
+  --mute: #9aa6c9;
+  --blue: #3b82f6;
+  --link: #7cb3ff;
+  --green: #4ade80;
+  --amber: #fbbf24;
+  --red: #fb7185;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  --head: var(--font-montserrat), ui-sans-serif, system-ui, sans-serif;
+  --body: var(--font-raleway), var(--font-montserrat), ui-sans-serif, system-ui, sans-serif;
+  scroll-margin-top: 84px;
+  margin: 28px auto 0;
+  width: min(1100px, 100%);
+  padding: 20px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 14px;
+  line-height: 1.45;
+  box-shadow: var(--shadow);
+  overflow-x: clip;
+}
+:global(html[data-theme="light"]) .wrap {
+  --panel: rgba(255, 255, 255, 0.94);
+  --panel2: #ffffff;
+  --line: #dfe5ef;
+  --ink: #0f172a;
+  --ink2: #334155;
+  --mute: #5b6b84;
+  --link: #2563eb;
+  --green: #15803d;
+  --amber: #b45309;
+  --red: #e11d48;
+  --shadow: 0 8px 24px rgba(30, 41, 90, 0.08);
+}
+.note { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 16px 0 0; color: var(--mute); font-size: 12.5px; font-weight: 600; }
+.note a { color: var(--link); font-weight: 800; }
+.loading { color: var(--mute); text-align: center; padding: 24px 0; }
+@media (max-width: 640px) {
+  .wrap { padding: 12px; border-radius: 14px; margin-top: 18px; }
+}

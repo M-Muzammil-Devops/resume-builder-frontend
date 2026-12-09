@@ -1,6 +1,7 @@
 "use client";
 
 import { ApiError, getApiUrl, getToken, tryRefreshSession } from "@/lib/api";
+import { takeGrant } from "./guest";
 
 /**
  * BUG-1752: server tools (Repair, Protect, Unlock, Word / Excel to PDF) upload with XMLHttpRequest so the
@@ -34,6 +35,12 @@ function send(path: string, form: FormData, onProgress: UploadProgress, processi
     xhr.open("POST", `${getApiUrl()}${path}`);
     const token = getToken();
     if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    else {
+      // Signed out: the single-use upload grant from /pdf-tools/guest/start (sent for /pdf-tools/run/<tool>)
+      const tool = /^\/pdf-tools\/run\/([a-z-]+)$/.exec(path)?.[1];
+      const grant = tool ? takeGrant(tool) : undefined;
+      if (grant) xhr.setRequestHeader("X-Pdf-Grant", grant);
+    }
     xhr.responseType = "arraybuffer";
     const t0 = Date.now();
     let last = 0;

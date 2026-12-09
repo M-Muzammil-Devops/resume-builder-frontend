@@ -8,5 +8,5 @@ export const dynamic = "force-static";
 export const revalidate = false;
 
 export default function Image() {
-  return ogCard("Every PDF tool in one place", "Merge, split, compress, convert, edit, sign and protect PDFs — free with your CVotter account.");
+  return ogCard("Every PDF tool in one place", "Merge, split, compress, convert, edit, sign and protect PDFs — free" + (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ? ", no sign-up needed." : " with your CVotter account."));
 }

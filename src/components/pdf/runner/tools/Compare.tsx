@@ -219,7 +219,7 @@ export default function Compare() {
       <div className={s.head}>
         <h2 className={s.title}>{tool.title}</h2>
         <p className={s.blurb}>{tool.blurb}</p>
-        <LimitLine plan={limits.limits?.plan} t={limits.tool} multi={false} />
+        <LimitLine plan={limits.limits?.plan} t={limits.tool} multi={false} daily={limits.limits?.daily} />
       </div>
       {st.phase === "working" && <Working note={st.note} progress={st.progress} />}
       {st.phase === "error" && <ErrorNote message={st.message} onClose={task.reset} />}

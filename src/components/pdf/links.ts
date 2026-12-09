@@ -15,11 +15,13 @@ export function useSignedIn(): boolean | null {
 }
 
 /**
- * Where a tool card goes: live tools run in the dashboard (logged-out visitors go to login first,
- * then straight to the tool); "Soon" tools open their public page.
+ * Where a tool card goes: live tools run in the dashboard; logged-out visitors use the tool on its public page when
+ * guest mode is on, otherwise they go to login first (then straight to the tool); "Soon" tools open their public page.
  */
-export function toolLink(slug: string, live: boolean, signedIn: boolean | null, inApp = false): string {
+export function toolLink(slug: string, live: boolean, signedIn: boolean | null, inApp = false, guestOn = false): string {
   if (!live) return inApp ? `${pdfToolHref(slug)}` : `/tools/pdf/${slug}`;
   if (inApp || signedIn) return pdfToolHref(slug);
+  // Signed out and guest mode is on: the public tool page opens the tool itself (no login first).
+  if (guestOn) return `/tools/pdf/${slug}#use`;
   return `/login?next=${encodeURIComponent(pdfToolHref(slug))}`;
 }
