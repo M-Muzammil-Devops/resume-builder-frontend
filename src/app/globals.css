@@ -40,6 +40,10 @@ a {
   color: inherit;
   text-decoration: none;
 }
+/* Menus that sit inside a dark header (editor account menu): let the Tailwind text colour win over `a { color: inherit }`. */
+.rb-account-menu a.rb-account-item {
+  color: revert-layer;
+}
 
 .rb-scroll::-webkit-scrollbar {
   width: 8px;

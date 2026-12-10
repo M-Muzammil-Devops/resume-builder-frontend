@@ -23,7 +23,7 @@ const TOOLS = [
   { id: "cover-letters", label: "Cover Letters", sub: "Generate, edit and download cover letters", href: "/user/cover-letters" },
   { id: "templates", label: "Templates", sub: "Browse every resume template", href: "/user/templates" },
   { id: "noise", label: "Noise Remover", sub: "Clean interview audio", href: "/user/noise-remover" },
-  { id: "pdf", label: "PDF Tools", sub: "25+ tools · coming soon", href: "/user/pdf-tools" },
+  { id: "pdf", label: "PDF Tools", sub: "Merge, split, convert, sign & more", href: "/user/pdf-tools" },
   { id: "jobs", label: "Jobs", sub: "Live jobs with your ATS match %", href: "/user/jobs" },
   { id: "tracker", label: "Tracker", sub: "Saved and applied jobs", href: "/user/tracker" },
   { id: "auto-apply", label: "Auto Apply", sub: "Targeting and demo queue", href: "/user/auto-apply" },

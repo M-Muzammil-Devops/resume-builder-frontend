@@ -3,16 +3,24 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { assistDisabled, setAssistDisabled, subscribeAssist } from "@/lib/writingAssist";
 import Link from "next/link";
-import { Globe, MoreVertical, User } from "lucide-react";
+import { Compass, Globe, LayoutDashboard, LogOut, Mail, MoreVertical, PenLine, Settings, User } from "lucide-react";
+import { useEscapeClose } from "@/hooks/useEscapeClose";
 import clsx from "clsx";
 import { aiInfoLabel, refreshAiAccess, useAiInfo } from "@/lib/aiAccess";
 import { apiFetch, logoutSession } from "@/lib/api";
 
+// Same links and icons as the dashboard account menu ("Account" was a second link to Settings, so it is gone).
 const ITEMS = [
-  { label: "Settings", href: "/user/settings" },
-  { label: "Account", href: "/user/settings" },
-  { label: "Contact Us", href: "/contact" },
+  { label: "Dashboard", href: "/user/dashboard", Icon: LayoutDashboard },
+  { label: "Settings", href: "/user/settings", Icon: Settings },
+  { label: "Contact us", href: "/contact", Icon: Mail },
 ] as const;
+
+/** One row style for every item. `rb-account-item` resets the global unlayered `a { color: inherit }`, which made the
+ * link rows take the navy header's white text (the 3 blank rows). */
+const ROW =
+  "rb-account-item flex w-full items-center gap-2.5 border-b border-[#f0f1f3] px-4 py-2.5 text-left text-[13px] font-medium text-[#3a414a] no-underline transition hover:bg-[#f5f6f8] focus-visible:bg-[#eef0ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#6366f1]";
+const ICON = "shrink-0 text-[#6b7480]";
 
 export function ProfileMenu({ beforeAccount }: { beforeAccount?: ReactNode } = {}) {
   const [open, setOpen] = useState(false);
@@ -60,29 +68,45 @@ export function ProfileMenu({ beforeAccount }: { beforeAccount?: ReactNode } = {
         }
       }
     };
-    const onEsc = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setUpgrade(false);
-    };
     document.addEventListener("keydown", onKey);
-    window.addEventListener("keydown", onEsc, true);
     return () => {
       document.removeEventListener("keydown", onKey);
-      window.removeEventListener("keydown", onEsc, true);
       prev?.focus?.();
     };
   }, [upgrade]);
 
+  useEscapeClose(() => setUpgrade(false), upgrade);
+  // Esc closes only the menu (not the editor's own Esc) and gives focus back to the avatar.
+  useEscapeClose(() => {
+    setOpen(false);
+    menuBtn.current?.focus();
+  }, open && !upgrade);
+
+  // Menu keyboard: focus the first item on open, Arrow Up/Down, Home/End move between items.
+  const menuRef = useRef<HTMLDivElement>(null);
+  const openedByKey = useRef(false);
   useEffect(() => {
     if (!open) return;
-    // The editor shell closes overlays on Escape in the capture phase and stops it, so listen there too.
+    const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>("[role^=menuitem]") ?? []).filter((el) => el.offsetParent !== null);
+    if (openedByKey.current) items()[0]?.focus();
+    openedByKey.current = false;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-        menuBtn.current?.focus();
+      const list = items();
+      if (!list.length || !menuRef.current?.contains(document.activeElement) && !["ArrowDown", "ArrowUp"].includes(event.key)) return;
+      const i = list.indexOf(document.activeElement as HTMLElement);
+      let next = -1;
+      if (event.key === "ArrowDown") next = i < 0 ? 0 : (i + 1) % list.length;
+      else if (event.key === "ArrowUp") next = i < 0 ? list.length - 1 : (i - 1 + list.length) % list.length;
+      else if (event.key === "Home") next = 0;
+      else if (event.key === "End") next = list.length - 1;
+      else if (event.key === "Tab") setOpen(false);
+      if (next >= 0) {
+        event.preventDefault();
+        list[next].focus();
       }
     };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
   useEffect(() => {
@@ -113,6 +137,15 @@ export function ProfileMenu({ beforeAccount }: { beforeAccount?: ReactNode } = {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " " || event.key === "ArrowDown") {
+            openedByKey.current = true;
+            if (event.key === "ArrowDown") {
+              event.preventDefault();
+              setOpen(true);
+            }
+          }
+        }}
         className={clsx(
           "inline-flex h-[34px] w-[34px] items-center justify-center rounded-full bg-[#6366f1] text-[13px] font-extrabold text-white transition hover:bg-[#4f46e5]",
           open && "ring-2 ring-white/60"
@@ -123,17 +156,12 @@ export function ProfileMenu({ beforeAccount }: { beforeAccount?: ReactNode } = {
       </button>
 
       {open && (
-        <div role="menu" aria-label="Account" className="rb-pop absolute right-0 top-full z-50 mt-2 w-52 overflow-hidden rounded-xl border border-[#e4e7ec] bg-white shadow-xl">
-          <p className="truncate border-b border-[#f0f1f3] px-4 py-2.5 text-[12px] font-semibold text-[#5a6470]">{name}</p>
-          {ITEMS.map((item) => (
-            <Link
-              key={item.label}
-              role="menuitem"
-              href={item.href}
-              onClick={() => setOpen(false)}
-              className="block border-b border-[#f0f1f3] px-4 py-2.5 text-[13px] text-[#3a414a] transition hover:bg-[#f5f6f8]"
-            >
-              {item.label}
+        <div ref={menuRef} role="menu" aria-label="Account" data-testid="account-menu" className="rb-pop rb-account-menu absolute right-0 top-full z-50 mt-2 w-60 overflow-hidden rounded-xl border border-[#e4e7ec] bg-white text-[#3a414a] shadow-xl">
+          <p className="truncate border-b border-[#f0f1f3] px-4 py-2.5 text-[12px] font-semibold text-[#5a6470]" title={name}>{name}</p>
+          {ITEMS.map(({ label, href, Icon }) => (
+            <Link key={label} role="menuitem" href={href} onClick={() => setOpen(false)} className={ROW}>
+              <Icon size={16} aria-hidden="true" className={ICON} />
+              {label}
             </Link>
           ))}
           <button
@@ -144,8 +172,9 @@ export function ProfileMenu({ beforeAccount }: { beforeAccount?: ReactNode } = {
               setOpen(false);
               window.dispatchEvent(new Event("rb-start-tour"));
             }}
-            className="block w-full border-b border-[#f0f1f3] px-4 py-2.5 text-left text-[13px] text-[#3a414a] transition hover:bg-[#f5f6f8]"
+            className={ROW}
           >
+            <Compass size={16} aria-hidden="true" className={ICON} />
             Take the tour
           </button>
           <button
@@ -156,9 +185,10 @@ export function ProfileMenu({ beforeAccount }: { beforeAccount?: ReactNode } = {
               setOpen(false);
               setUpgrade(true);
             }}
-            className="editor-menu-upgrade hidden w-full border-b border-[#f0f1f3] px-4 py-2.5 text-left text-[13px] font-semibold text-[#92400e] transition hover:bg-[#fffbeb] max-[720px]:block"
+            className={clsx(ROW, "editor-menu-upgrade hidden font-semibold !text-[#92400e] hover:!bg-[#fffbeb] max-[720px]:flex")}
           >
-            ★ Upgrade
+            <span aria-hidden="true" className="w-4 text-center">★</span>
+            Upgrade
           </button>
           <button
             type="button"
@@ -166,27 +196,30 @@ export function ProfileMenu({ beforeAccount }: { beforeAccount?: ReactNode } = {
             aria-checked={!assistOff}
             data-testid="menu-writing-assist"
             onClick={() => setAssistDisabled(!assistOff)}
-            className="flex w-full items-center justify-between gap-2 border-b border-[#f0f1f3] px-4 py-2.5 text-left text-[13px] text-[#3a414a] transition hover:bg-[#f5f6f8]"
+            className={ROW}
           >
-            <span>Writing tips &amp; rewrite</span>
+            <PenLine size={16} aria-hidden="true" className={ICON} />
+            <span className="flex-1">Writing tips &amp; rewrite</span>
             <span aria-hidden="true" className={clsx("relative h-[18px] w-[32px] shrink-0 rounded-full transition", assistOff ? "bg-[#cfd4db]" : "bg-[#2f7a53]")}>
               <span className={clsx("absolute top-[2px] h-[14px] w-[14px] rounded-full bg-white shadow transition", assistOff ? "left-[2px]" : "left-[16px]")} />
             </span>
           </button>
-          <div role="presentation" className="flex w-full items-center justify-between border-b border-[#f0f1f3] px-4 py-2.5 text-left text-[13px] text-[#626b76]">
+          <div role="presentation" className="flex w-full items-center gap-2.5 border-b border-[#f0f1f3] px-4 py-2.5 text-left text-[13px] text-[#626b76]">
+            <Globe size={16} aria-hidden="true" className={ICON} />
             <span>Language · English</span>
-            <Globe size={14} aria-hidden="true" />
           </div>
           <button
             type="button"
             role="menuitem"
+            data-testid="menu-logout"
             onClick={() => {
               setOpen(false);
               void logoutSession().finally(() => window.location.assign("/login"));
             }}
-            className="block w-full px-4 py-2.5 text-left text-[13px] text-[#3a414a] hover:bg-[#f5f6f8]"
+            className={clsx(ROW, "border-b-0 !text-[#b42318] hover:!bg-[#fef3f2]")}
           >
-            Log Out
+            <LogOut size={16} aria-hidden="true" className="shrink-0" />
+            Log out
           </button>
         </div>
       )}

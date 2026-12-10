@@ -22,19 +22,57 @@ export const cx = (...n: Array<string | false | null | undefined>) => n.filter(B
 
 // ---------------------------------------------------------------- limits
 
+/** Counts before a task started; after it finishes the counter shows at least one more (BUG-1868). */
+export type TaskCounts = { daily?: number; hour?: number };
+type Floor = TaskCounts & { until: number };
+
+function applyFloor(l: PdfLimits, slug: string, f: Floor): PdfLimits {
+  const next: PdfLimits = { ...l, daily: l.daily ? { ...l.daily } : l.daily, tools: { ...l.tools } };
+  if (next.daily && f.daily !== undefined && next.daily.used < f.daily) {
+    next.daily.used = f.daily;
+    if (next.daily.remaining !== undefined) next.daily.remaining = Math.max(0, next.daily.limit - f.daily);
+  }
+  const t = next.tools[slug];
+  if (t && f.hour !== undefined && t.usedThisHour < f.hour) next.tools[slug] = { ...t, usedThisHour: f.hour };
+  return next;
+}
+
 export function useToolLimits(slug: string) {
   const [limits, setLimits] = useState<PdfLimits | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const reload = useCallback(async (fresh = false) => {
+  const floor = useRef<Floor | null>(null);
+  const reload = useCallback(async (fresh = false, doneFrom?: TaskCounts) => {
+    // BUG-1868: a task just finished. Show it at once (the server can record a task a moment after the file is back),
+    // then ask the server again now and shortly after; a reply that is still behind never lowers the count.
+    if (doneFrom) {
+      floor.current = {
+        daily: doneFrom.daily !== undefined ? doneFrom.daily + 1 : undefined,
+        hour: doneFrom.hour !== undefined ? doneFrom.hour + 1 : undefined,
+        until: Date.now() + 30_000,
+      };
+      const f = floor.current;
+      setLimits((prev) => (prev ? applyFloor(prev, slug, f) : prev));
+      window.setTimeout(() => {
+        fetchPdfLimits(true)
+          .then((l) => {
+            const g = floor.current;
+            setLimits(g && Date.now() < g.until ? applyFloor(l, slug, g) : l);
+          })
+          .catch(() => undefined);
+      }, 2000);
+    }
     try {
-      const l = await fetchPdfLimits(fresh);
+      let l = await fetchPdfLimits(fresh);
+      const f = floor.current;
+      if (f && Date.now() < f.until) l = applyFloor(l, slug, f);
+      else floor.current = null;
       setLimits(l);
       setToolStatus(l.tools); // BUG-1517: the signed-in limits carry the same on/off states
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load your plan limits.");
     }
-  }, []);
+  }, [slug]);
   useEffect(() => {
     const t = window.setTimeout(() => void reload(), 0);
     return () => window.clearTimeout(t);
@@ -178,7 +216,7 @@ export type TaskState =
  * One task: client pre-check, server check + record (POST /pdf-tools/usage), then the work.
  * A plan limit opens the Upgrade popup instead of running.
  */
-export function useTask(slug: string, limits: PdfLimits | null, reloadLimits: (fresh?: boolean) => Promise<void>) {
+export function useTask(slug: string, limits: PdfLimits | null, reloadLimits: (fresh?: boolean, doneFrom?: TaskCounts) => Promise<void>) {
   const [state, setState] = useState<TaskState>({ phase: "idle" });
   const [hit, setHit] = useState<LimitHit | null>(null);
   const busy = useRef(false);
@@ -192,6 +230,8 @@ export function useTask(slug: string, limits: PdfLimits | null, reloadLimits: (f
       if (busy.current) return;
       busy.current = true;
       let taskId: string | null = null;
+      // counts before this task (the start call below can change the cached copy in place)
+      const before: TaskCounts = { daily: limits?.daily?.used, hour: limits?.tools[slug]?.usedThisHour };
       try {
         if (limits) {
           const pre = precheck(limits, slug, files, opts?.feature);
@@ -217,7 +257,7 @@ export function useTask(slug: string, limits: PdfLimits | null, reloadLimits: (f
         setState({ phase: "working", note: "Working on your file…" });
         const out = await work((note, progress) => setState({ phase: "working", note, progress }));
         setState({ phase: "done", ...out });
-        void reloadLimits(true);
+        void reloadLimits(true, before);
       } catch (err) {
         const hitErr = limitHitFrom(err);
         if (hitErr && hitErr.reason !== "unavailable" && hitErr.reason !== "other") {
