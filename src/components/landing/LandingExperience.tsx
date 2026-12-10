@@ -1063,6 +1063,8 @@ export function LandingExperience() {
                 <ul>
                   <li><Check size={16} aria-hidden="true" /> Resume editor and templates</li>
                   <li><Check size={16} aria-hidden="true" /> PDF download</li>
+                  <li><Check size={16} aria-hidden="true" /> DOCX export</li>
+                  <li><Check size={16} aria-hidden="true" /> Share links with expiry</li>
                   <li><Check size={16} aria-hidden="true" /> ATS check</li>
                 </ul>
                 <Link href="/register" className="rbx-btn rbx-btn-ghost rbx-btn-block">Create free account</Link>
@@ -1077,8 +1079,8 @@ export function LandingExperience() {
                   </p>
                   <ul>
                     <li><Check size={16} aria-hidden="true" /> Unlimited resumes</li>
-                    <li><Check size={16} aria-hidden="true" /> DOCX export</li>
-                    <li><Check size={16} aria-hidden="true" /> Share links with expiry</li>
+                    <li><Check size={16} aria-hidden="true" /> AI writing tools</li>
+                    <li><Check size={16} aria-hidden="true" /> Pro templates</li>
                     <li><Check size={16} aria-hidden="true" /> PDF tools: bigger files, up to 20 files per task</li>
                   </ul>
                   <Link href="/register" className="rbx-btn rbx-btn-gold rbx-btn-block">Start free today</Link>

@@ -19,7 +19,7 @@ export const FAQS = [
 export const STEPS = [
   { title: "Choose a template", body: "Look at the designs and pick the one that fits your job." },
   { title: "Edit live", body: "Type right on the page. It saves as you write. The layout does not move." },
-  { title: "AI polish", body: "Ask for shorter, longer, or clearer words, or fix grammar. Nothing changes until you say yes." },
+  { title: "AI polish (Pro)", body: "Ask for shorter, longer, or clearer words, or fix grammar. Nothing changes until you say yes." },
   { title: "Download PDF", body: "Download a free PDF in A4 or US Letter. Links in the PDF still work." },
 ] as const;
 
