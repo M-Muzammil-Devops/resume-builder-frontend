@@ -57,8 +57,6 @@ export function SiteFooter() {
                 <li key={t.slug}><Link href={pdfToolPageHref(t.slug)}>{t.title}</Link></li>
               ))}
             </ul>
-            <h3 className={s.gap}>Audio</h3>
-            <ul><li><Link href="/tools/audio-noise-remover">Remove background noise</Link></li></ul>
           </nav>
         </div>
 

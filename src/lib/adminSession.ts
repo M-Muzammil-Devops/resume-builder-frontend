@@ -22,7 +22,6 @@ export const ADMIN_PAGES = [
   "/admin/health",
   "/admin/consents",
   "/admin/audit",
-  "/admin/audio",
   "/admin/settings",
 ] as const;
 

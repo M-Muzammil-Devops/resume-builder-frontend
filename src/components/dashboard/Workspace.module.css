@@ -1,4 +1,4 @@
-/* Workspace pages inside the User Dashboard v2 shell (Jobs, Tracker, Auto Apply, Settings, Noise Remover,
+/* Workspace pages inside the User Dashboard v2 shell (Jobs, Tracker, Auto Apply, Settings,
    PDF Tools, cover letters). Colours come from the shell's tokens (--panel, --ink, --line…) set on
    Dashboard.module.css .root, so Day and Night mode follow automatically. CSP-safe: no inline scripts. */
 
@@ -159,9 +159,6 @@
 .soon h2 { font-size: 22px; }
 .soon p { color: var(--ink2); max-width: 520px; }
 .soonIco { width: 72px; height: 72px; border-radius: 20px; display: grid; place-items: center; color: #fff; background: var(--grad); box-shadow: 0 12px 28px rgba(59, 130, 246, 0.4); }
-
-/* ---------- Noise Remover (embedded tool) ---------- */
-.toolWrap { min-width: 0; }
 
 /* ---------- responsive (content width) ---------- */
 @container (max-width: 1100px) {

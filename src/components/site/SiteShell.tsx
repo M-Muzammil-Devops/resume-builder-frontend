@@ -7,7 +7,6 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { getToken } from "@/lib/api";
 import { ToolsMenu } from "@/components/nav/ToolsMenu";
-import { TOOL_LINKS } from "@/components/nav/tools";
 import { MobilePdfLinks } from "@/components/nav/MobilePdfLinks";
 import { HeaderAccount } from "@/components/nav/HeaderAccount";
 import { SiteLogo } from "@/components/brand/SiteLogo";
@@ -16,7 +15,7 @@ import s from "./SiteShell.module.css";
 
 const cx = (...names: Array<string | false | null | undefined>) => names.filter(Boolean).join(" ");
 
-// Same font files as the landing page and the audio tool (identical URLs, so the browser reuses its cache).
+// Same font files as the landing page (identical URLs, so the browser reuses its cache).
 const auroraBody = localFont({
   src: [
     { path: "../../../public/fonts/Raleway-Regular.woff", weight: "400", style: "normal" },
@@ -101,12 +100,6 @@ export function SiteShell({ children }: { children: ReactNode }) {
         <div id="site-menu" className={cx(s.menu, menuOpen && s.menuOpen)} hidden={!menuOpen}>
           <Link href="/#templates" onClick={close}>Templates</Link>
           <span className={s.menuLabel}>Tools</span>
-          {TOOL_LINKS.filter((t) => t.tone !== "c").map((t) => (
-            <Link key={t.href} href={t.href} onClick={close} aria-current={t.href === pathname ? "page" : undefined}>
-              {t.title}
-              {t.badge && <em className={s.menuBadge}>{t.badge}</em>}
-            </Link>
-          ))}
           <MobilePdfLinks onNavigate={close} pathname={pathname} />
           <Link href="/#pricing" onClick={close}>Pricing</Link>
           {signedIn ? (

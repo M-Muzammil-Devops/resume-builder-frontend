@@ -22,7 +22,7 @@ export type DashResume = {
 
 export type DashDownload = {
   id: string;
-  kind: "resume" | "audio";
+  kind: "resume";
   resumeId: string | null;
   title: string;
   format: string;
@@ -37,8 +37,6 @@ export type DashUsage = {
   pdfExportsUsed: number;
   /** 0 = unlimited */
   pdfExportsLimit: number;
-  audioMinutesUsed: number;
-  audioMinutesLimit: number;
   resumesUsed: number;
   resumesLimit: number;
   /** Free plan: max sections for PDF download; 0 = unlimited (Pro, Admin, or switched off). */

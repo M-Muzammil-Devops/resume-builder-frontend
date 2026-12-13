@@ -83,7 +83,7 @@ export function OverviewPanel({ data, range, health, onOpen }: { data: Overview 
         <Kpi icon={<FileText size={14} />} color="linear-gradient(135deg,#0ea5e9,#3b82f6)" label="Resumes" value={num(k.resumesCount.total)}
           hint={`+${num(k.resumesCount.period)} in ${long}`} />
         <Kpi icon={<FileDown size={14} />} color="linear-gradient(135deg,#14b8a6,#22c55e)" label="PDF exports" value={num(k.pdfExportsCount.period)}
-          hint={`${num(k.pdfExportsCount.total)} all time · ${num(k.audioJobsCount.period)} audio jobs`} />
+          hint={`${num(k.pdfExportsCount.total)} all time`} />
         <Kpi icon={<AlertTriangle size={14} />} color="linear-gradient(135deg,#f43f5e,#f97316)" label="Error rate" value={pct(k.errorRate.rate, 2)}
           hint={<span className={k.errorRate.rate > 0.02 ? s.dn : s.up}>{plural(k.errorRate.errors, "error", "errors")} / {plural(k.errorRate.requests, "request", "requests")}</span>} />
       </div>

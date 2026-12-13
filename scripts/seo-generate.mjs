@@ -134,7 +134,6 @@ const PAGE_SOURCES = {
   "/": ["src/app/page.tsx", "src/components/landing"],
   "/template-library": ["src/app/template-library/page.tsx", "src/components/library", "src/lib/resumeLibrary.ts"],
   "/template-library/[dept]": ["src/app/template-library/[dept]", "src/components/library", "src/lib/libDepts.ts"],
-  "/tools/audio-noise-remover": ["src/app/tools/audio-noise-remover", "src/components/tools/audio"],
   "/tools/pdf/[slug]": ["src/app/tools/pdf/[slug]", "src/components/nav/tools.ts"],
   "/privacy": ["src/app/privacy"],
   "/terms": ["src/app/terms"],

@@ -62,7 +62,6 @@ export function buildCsp(nonce: string, opts: { dev?: boolean; gaId?: string; tu
     `img-src 'self' data: blob:${gaConnect}`,
     // Resume and UI fonts are self-hosted (public/fonts, next/font).
     "font-src 'self' data:",
-    // Audio tool: Before/After players play fetched previews as blob: URLs.
     "media-src 'self' blob:",
     `connect-src 'self'${gaConnect}`,
     "object-src 'none'",

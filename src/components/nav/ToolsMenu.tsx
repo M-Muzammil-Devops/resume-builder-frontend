@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { AudioLines, ChevronDown } from "lucide-react";
-import { TOOL_LINKS, popularPdfTools, remainingPdfGroups } from "./tools";
+import { ChevronDown } from "lucide-react";
+import { popularPdfTools, remainingPdfGroups } from "./tools";
 import { PdfIcon } from "./PdfIcon";
 import s from "./ToolsMenu.module.css";
 
@@ -34,7 +34,6 @@ export function ToolsMenu({ className }: { className?: string }) {
   const ddRef = useRef<HTMLDivElement>(null);
   const itemsRef = useRef<Array<HTMLAnchorElement | null>>([]);
   const onTool = Boolean(pathname?.startsWith("/tools/"));
-  const audioTools = TOOL_LINKS.filter((tool) => tool.href.startsWith("/tools/audio"));
 
   useEffect(() => {
     if (!open) return;
@@ -179,31 +178,6 @@ export function ToolsMenu({ className }: { className?: string }) {
         hidden={!open}
         onKeyDown={onMenuKey}
       >
-        <p className={s.sec}>Audio</p>
-        {audioTools.map((tool) => {
-          const index = itemIndex++;
-          return (
-            <Link
-              key={tool.href}
-              ref={setItem(index)}
-              href={tool.href}
-              role="menuitem"
-              className={cx(s.item, pathname === tool.href && s.cur)}
-              aria-current={pathname === tool.href ? "page" : undefined}
-              onClick={() => setOpen(false)}
-            >
-              <span className={cx(s.ico, s.icA)} aria-hidden="true">
-                <AudioLines size={16} />
-              </span>
-              <span>
-                <b>
-                  {tool.title} {tool.badge && <em>{tool.badge}</em>}
-                </b>
-                <small>{tool.blurb}</small>
-              </span>
-            </Link>
-          );
-        })}
         <p className={s.sec}>
           Popular <span className={s.soon}>New</span>
         </p>

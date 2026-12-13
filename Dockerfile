@@ -64,7 +64,7 @@ ENV NODE_ENV=production \
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
-# Lifts Node's 5-minute request timeout so slow 100 MB audio uploads are not cut off.
+# Lifts Node's 5-minute request timeout so slow large file uploads are not cut off.
 COPY --from=build --chown=node:node /app/server-timeouts.cjs ./server-timeouts.cjs
 # No source maps in the runtime image (they are never served and only add size).
 RUN find . -name "*.map" -type f -delete

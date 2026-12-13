@@ -137,63 +137,9 @@ If you change how the canvas draws templates (CSS or markup), bump `RENDER_VERSI
 `src/lib/templateFingerprint.ts` and rerun step 3.
 
 
-## Tools: Audio Noise Remover
-
-| Route | What |
-|---|---|
-| `/tools/audio-noise-remover` | Tool page, "Remove noise" mode |
-| `/tools/ai-voice-cleaner` | **Retired.** Permanent redirect (308) to `/tools/audio-noise-remover` (`next.config.ts`) |
-
-- **Header menu:** `src/components/nav/ToolsMenu.tsx`. Add new tools to `src/components/nav/tools.ts`; the landing nav, the tool pages and the mobile menus all read from it. The app sidebar has a **Tools** link too.
-- **Page:** `src/components/tools/audio/` (`AudioToolPage`, `AudioCleaner`, `Waveform`, one CSS module). API client: `src/lib/audioApi.ts`.
-- **Modes:** a 2-way selector — **Remove noise** and **All voices** (`conversation`: meetings and rooms with several or far-away talkers; gentle 8–12 dB, nothing gated). Under the strength slider a hint shows the cap, e.g. "noise down up to 15 dB" (`maxReductionDb()` in `src/lib/audioLimits.ts`, same table as the backend README).
-- **One file at a time:** if an upload gets **409** (the user's earlier file is still processing, e.g. started in another tab), the panel says "Your earlier file is still processing", follows that job's progress, and offers **Cancel it & upload new file** (DELETE, then the picked file uploads) or **Cancel earlier file**. On page load the tool also asks `GET /audio/jobs/active`, so a job started elsewhere is shown and can be canceled.
-- **Flow:** upload with progress → queued → steps → Before/After players with an A/B toggle → download. Logged-out users are sent to `/login?next=/tools/...`.
-- **Drop zone:** a click anywhere in the upload box (icon, text, empty space) opens the file picker; "browse files" is plain text inside it, so there is one handler and no double open. The inner part is a `role="button"` with a tab stop: **Enter/Space** opens the picker and the whole zone gets a focus ring (`.drop:has(.pick:focus-visible)`). Drag and drop still works. Elements marked `data-no-pick` (the remove ✕ button, the login links, the hidden input) never open it (`shouldOpenPicker()` in `src/lib/playbackSpeed.ts`).
-- **Playback speed:** the result player and the Example card have a compact **Speed** pill: 0.75×, 1×, 1.25×, 1.5×, 2× (default 1×). One speed covers Before and After, so it carries over A/B switches and changes live while playing. `applySpeed()` sets `playbackRate`, `defaultPlaybackRate` (kept after a new `src`) and `preservesPitch` with the `webkitPreservesPitch` / `mozPreservesPitch` fallbacks, so voices keep their pitch. Keyboard: Tab to the current speed, ←/→ (↑/↓, Home/End) to change. Component: `SpeedControl.tsx`, CSS module only (no inline styles). Tests: `src/lib/playbackSpeed.test.ts`.
-- **Example (Before/After):** the empty result panel plays a 10 s demo (`public/tools/demo/before|after.webm`, MP3 fallback, ~60–75 KB each, `preload="none"`). One clip plays at a time and switching keeps the position. It hides once a job starts. Peaks: `demoPeaks.ts`.
-- **Hero:** centered 1180 px container aligned with the header (two columns, 20 px gap). The badges sit beside the character on wide screens and in a row under him below 1100 px, so they never cover him.
-- **Limits:** up to 100 MB · 20 min (`src/lib/audioLimits.ts`; the page reads the real values from `/audio/capabilities`). Long files show chunk progress from `chunks.done/total`: the step text reads "Denoising · Part 3 of 19" and the hint "Part 3 of 19 · ~40s left" (`progressHint()`).
-- **Hourly limit:** 10 finished files per hour per user (admin / owner accounts are not limited; canceled or failed files don't count). When it's reached, the panel shows the API's wait time, e.g. "Try again in ~12 min".
-- **Layout:** the two tool columns never overlap. Long file names end with "…", mode buttons wrap to two lines, and the sticky header turns solid when you scroll. Checked at 100% and 110% zoom from 375 to 1920 px.
-- **Performance:** the waveform is drawn on a canvas from server-computed peaks (no audio decoding in the browser). The strength slider is sent as a whole number 0-100 (the API rejects anything else with 400). Previews stream straight from short-lived **signed links** (`previews` in the job, 5 min) with `preload="metadata"`: no blob download, nothing re-fetched on each play (the browser uses Range requests and the private cache). Pause and Cancel stay clickable while a track loads. When a link is about to expire or fails, the player gets a fresh one and resumes at the same position. Previews are mono MP3, 48 kbps, never bigger than the source. The character art is one 65 KB WebP.
-- **CSP:** `media-src 'self' blob:` added for the players. The page uses no inline styles.
-- **Uploads:** `next.config.ts` sets `experimental.proxyClientMaxBodySize = "110mb"`. The `/rb-api` proxy allows **60 minutes** for `POST /audio/*` (env `AUDIO_UPLOAD_TIMEOUT_MS`, minimum 60 s). Node's own 5-minute `requestTimeout` would cut a slow 100 MB upload, so production starts with `node --require ./server-timeouts.cjs node_modules/next/dist/bin/next start ...`; the preload sets `requestTimeout` to the upload timeout + 60 s (tested in `src/lib/serverTimeouts.test.ts`).
-- **Note:** Cloudflare quick tunnels cap request bodies at about 100 MB, so a file right at 100 MB may be refused at the edge (413) before it reaches the app.
-
-Backend details (engine, endpoints, limits, setup): `resume-builder-backend/README.md` → *Audio tool*.
-
-> The **AI Voice Cleaner** is fully retired: its page, menu and sitemap entries, and the **Voice clean** mode button (voice EQ + −16 LUFS loudness) inside Remove Background Noise. The API treats an old `mode=voice` upload as plain noise removal.
-
 ## Tools hub & PDF tools
 
 24 PDF tools in 6 groups (iLovePDF-style), **all live**. 19 run fully **in the browser** (files never leave the device; the server only counts tasks for the plan limits). 5 upload the file to our API, which processes it and deletes it right away: **Repair, Protect, Unlock** (qpdf) and **Word to PDF, Excel to PDF** (LibreOffice).
-
-| Route | What |
-|---|---|
-| `/tools/audio-noise-remover` | Tool page, "Remove noise" mode |
-| `/tools/ai-voice-cleaner` | **Retired.** Permanent redirect (308) to `/tools/audio-noise-remover` (`next.config.ts`) |
-
-- **Header menu:** `src/components/nav/ToolsMenu.tsx`. Add new tools to `src/components/nav/tools.ts`; the landing nav, the tool pages and the mobile menus all read from it. The app sidebar has a **Tools** link too.
-- **Page:** `src/components/tools/audio/` (`AudioToolPage`, `AudioCleaner`, `Waveform`, one CSS module). API client: `src/lib/audioApi.ts`.
-- **Modes:** a 2-way selector — **Remove noise** and **All voices** (`conversation`: meetings and rooms with several or far-away talkers; gentle 8–12 dB, nothing gated). Under the strength slider a hint shows the cap, e.g. "noise down up to 15 dB" (`maxReductionDb()` in `src/lib/audioLimits.ts`, same table as the backend README).
-- **One file at a time:** if an upload gets **409** (the user's earlier file is still processing, e.g. started in another tab), the panel says "Your earlier file is still processing", follows that job's progress, and offers **Cancel it & upload new file** (DELETE, then the picked file uploads) or **Cancel earlier file**. On page load the tool also asks `GET /audio/jobs/active`, so a job started elsewhere is shown and can be canceled.
-- **Flow:** upload with progress → queued → steps → Before/After players with an A/B toggle → download. Logged-out users are sent to `/login?next=/tools/...`.
-- **Drop zone:** a click anywhere in the upload box (icon, text, empty space) opens the file picker; "browse files" is plain text inside it, so there is one handler and no double open. The inner part is a `role="button"` with a tab stop: **Enter/Space** opens the picker and the whole zone gets a focus ring (`.drop:has(.pick:focus-visible)`). Drag and drop still works. Elements marked `data-no-pick` (the remove ✕ button, the login links, the hidden input) never open it (`shouldOpenPicker()` in `src/lib/playbackSpeed.ts`).
-- **Playback speed:** the result player and the Example card have a compact **Speed** pill: 0.75×, 1×, 1.25×, 1.5×, 2× (default 1×). One speed covers Before and After, so it carries over A/B switches and changes live while playing. `applySpeed()` sets `playbackRate`, `defaultPlaybackRate` (kept after a new `src`) and `preservesPitch` with the `webkitPreservesPitch` / `mozPreservesPitch` fallbacks, so voices keep their pitch. Keyboard: Tab to the current speed, ←/→ (↑/↓, Home/End) to change. Component: `SpeedControl.tsx`, CSS module only (no inline styles). Tests: `src/lib/playbackSpeed.test.ts`.
-- **Example (Before/After):** the empty result panel plays a 10 s demo (`public/tools/demo/before|after.webm`, MP3 fallback, ~60–75 KB each, `preload="none"`). One clip plays at a time and switching keeps the position. It hides once a job starts. Peaks: `demoPeaks.ts`.
-- **Hero:** centered 1180 px container aligned with the header (two columns, 20 px gap). The badges sit beside the character on wide screens and in a row under him below 1100 px, so they never cover him.
-- **Limits:** up to 100 MB · 20 min (`src/lib/audioLimits.ts`; the page reads the real values from `/audio/capabilities`). Long files show chunk progress from `chunks.done/total`: the step text reads "Denoising · Part 3 of 19" and the hint "Part 3 of 19 · ~40s left" (`progressHint()`).
-- **Hourly limit:** 10 finished files per hour per user (admin / owner accounts are not limited; canceled or failed files don't count). When it's reached, the panel shows the API's wait time, e.g. "Try again in ~12 min".
-- **Layout:** the two tool columns never overlap. Long file names end with "…", mode buttons wrap to two lines, and the sticky header turns solid when you scroll. Checked at 100% and 110% zoom from 375 to 1920 px.
-- **Performance:** the waveform is drawn on a canvas from server-computed peaks (no audio decoding in the browser). The strength slider is sent as a whole number 0-100 (the API rejects anything else with 400). Previews stream straight from short-lived **signed links** (`previews` in the job, 5 min) with `preload="metadata"`: no blob download, nothing re-fetched on each play (the browser uses Range requests and the private cache). Pause and Cancel stay clickable while a track loads. When a link is about to expire or fails, the player gets a fresh one and resumes at the same position. Previews are mono MP3, 48 kbps, never bigger than the source. The character art is one 65 KB WebP.
-- **CSP:** `media-src 'self' blob:` added for the players. The page uses no inline styles.
-- **Uploads:** `next.config.ts` sets `experimental.proxyClientMaxBodySize = "110mb"`. The `/rb-api` proxy allows **60 minutes** for `POST /audio/*` (env `AUDIO_UPLOAD_TIMEOUT_MS`, minimum 60 s). Node's own 5-minute `requestTimeout` would cut a slow 100 MB upload, so production starts with `node --require ./server-timeouts.cjs node_modules/next/dist/bin/next start ...`; the preload sets `requestTimeout` to the upload timeout + 60 s (tested in `src/lib/serverTimeouts.test.ts`).
-- **Note:** Cloudflare quick tunnels cap request bodies at about 100 MB, so a file right at 100 MB may be refused at the edge (413) before it reaches the app.
-
-Backend details (engine, endpoints, limits, setup): `resume-builder-backend/README.md` → *Audio tool*.
-
-> The **AI Voice Cleaner** is fully retired: its page, menu and sitemap entries, and the **Voice clean** mode button (voice EQ + −16 LUFS loudness) inside Remove Background Noise. The API treats an old `mode=voice` upload as plain noise removal.
 
 ## Tools hub & PDF tools
 
@@ -201,7 +147,7 @@ Backend details (engine, endpoints, limits, setup): `resume-builder-backend/READ
 
 | Route | What |
 |---|---|
-| `/tools` | Public showcase: hero, PDF mega-menu bar, grouped grid (6 colored sections), how it works, Free/Pro note, audio tool card |
+| `/tools` | Public showcase: hero, PDF mega-menu bar, grouped grid (6 colored sections), how it works, Free/Pro note |
 | `/tools/pdf/<slug>` | Public page per tool: live tools get an **Open tool** button, the rest show **Coming soon** |
 | `/user/pdf-tools` | Signed-in grid of all tools (sidebar **PDF Tools · NEW**) |
 | `/user/pdf-tools/<slug>` | The tool itself (live tools only; others link back to the grid) |
@@ -359,14 +305,14 @@ The **Edit Text** toggle in the editor toolbar finds the PDF's existing text and
 
 | Route | What |
 |---|---|
-| `/privacy` | Privacy Policy: data collected, cookies (essential, preferences, analytics, marketing), audio deleted after 1 h, retention, account deletion, contact |
+| `/privacy` | Privacy Policy: data collected, cookies (essential, preferences, analytics, marketing), retention, account deletion, contact |
 | `/terms` | Terms of Service: accounts, your content, acceptable use, tools/AI, plans, deletion, liability |
 | `/contact` | Contact form (name, email, message) → `POST /rb-api/contact` → email to `ADMIN_EMAIL` |
 
 - **Template:** Privacy and Terms carry a visible *"Template — pending owner review"* note. Review the text before launch.
 - **Shared frame:** `src/components/site/SiteShell.tsx` (glass header with the Tools menu, centred 1180 px column, legal footer) + `pages.module.css`. Legal layout: `LegalPage.tsx` (sticky table of contents). CSS modules only, no inline styles (CSP).
 - **Contact form:** `ContactForm.tsx`. Client checks first (name ≥ 2, valid email, message ≥ 10, max 5000), then shows the API's field errors. A hidden **honeypot** field (`website`) is sent with every request; the API drops bot submissions silently. **429** after 5 messages per hour per IP shows a friendly wait message.
-- **Footer:** Privacy · Terms · Contact on the landing page, the audio tool and every page above.
+- **Footer:** Privacy · Terms · Contact on the landing page and every page above.
 
 ## Cursor and text selection
 
@@ -463,7 +409,6 @@ Checked by `src/components/landing/aurora/landingPerf.test.ts` (part of the back
 
 - `OverviewPanel` — KPI tiles, line chart (daily sign-ups & traffic), bar chart (peak / quiet hours in PKT + busiest days), donuts (devices, Free vs Pro), geography world map, top pages, system health, latest leads.
 - `UsersPanel` (search, plan/status filters, detail drawer, suspend / activate, soft or permanent delete with a confirm dialog — permanent needs typing `DELETE`), `BillingPanel`, `TeamPanel` (invite, roles, permission matrix), `HealthPanel`, `ListPanels` (Leads, Website Pages, Cookie Consents, Audit Log), `UploadsPanel`.
-- `AudioPanel` (`/admin/audio`, Content): KPI strip, status + search filters, jobs table (cards on phones), empty state. Uses the range switcher.
 - `SettingsPanel` (`/admin/settings`, System): brand, support email, Free limits, sign-ups and maintenance toggles, read-only integration badges, Save / Reset with a toast.
 - `Dialog.tsx`: `ConfirmDialog` and `Toast`, shared by the panels. `components/system/SiteBanner.tsx` shows the maintenance banner on the public site.
 - Charts are plain React SVG (CSP-safe, no chart library). The world map paths (`v2/worldMap.ts`, Natural Earth 110m, ISO alpha-2 codes) load lazily on the Overview.

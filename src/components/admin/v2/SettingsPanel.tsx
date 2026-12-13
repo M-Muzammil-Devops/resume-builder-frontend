@@ -63,7 +63,7 @@ export function SettingsPanel({ access }: { access: AdminAccess | null }) {
     if (form.siteName.trim().length > 60) return "Site name can be up to 60 characters.";
     if (form.supportEmail.trim() && !EMAIL_RE.test(form.supportEmail.trim())) return "Enter a valid support email (or leave it empty).";
     const lim = form.freeLimits;
-    for (const [v, name, max] of [[lim.pdfExportsPerMonth, "PDF export limit", 100000], [lim.audioMinutesPerMonth, "Audio minutes limit", 100000], [lim.maxResumes, "Max resumes", 1000], [lim.maxSectionsForFreePdf, "Max sections for PDF download", 100]] as const) {
+    for (const [v, name, max] of [[lim.pdfExportsPerMonth, "PDF export limit", 100000], [lim.maxResumes, "Max resumes", 1000], [lim.maxSectionsForFreePdf, "Max sections for PDF download", 100]] as const) {
       if (!Number.isFinite(v) || v < 0 || v > max) return `${name} must be a whole number from 0 to ${max.toLocaleString("en-US")}.`;
     }
     if (form.maintenance.message.length > 300) return "Maintenance message can be up to 300 characters.";
@@ -154,8 +154,6 @@ export function SettingsPanel({ access }: { access: AdminAccess | null }) {
             <div className={s.fields}>
               <NumField id="v2-set-pdf" label="PDF exports per month" value={form.freeLimits.pdfExportsPerMonth} max={100000} disabled={off}
                 hint="Same value as PDF & Templates → export settings." onChange={(n) => setLimit("pdfExportsPerMonth", n)} />
-              <NumField id="v2-set-audio" label="Audio minutes per month" value={form.freeLimits.audioMinutesPerMonth} max={100000} disabled={off}
-                hint="Noise Remover minutes for Free accounts." onChange={(n) => setLimit("audioMinutesPerMonth", n)} />
               <NumField id="v2-set-resumes" label="Max resumes" value={form.freeLimits.maxResumes} max={1000} disabled={off}
                 hint="Resumes a Free account can keep." onChange={(n) => setLimit("maxResumes", n)} />
               <div className={s.fl}>

@@ -41,7 +41,6 @@ export function UsageCard({ usage, onPlans }: { usage: DashUsage; onPlans: () =>
         </span>
       </div>
       <Meter label="PDF exports" used={usage.pdfExportsUsed} limit={usage.pdfExportsLimit} />
-      <Meter label="Noise Remover" used={usage.audioMinutesUsed} limit={usage.audioMinutesLimit} unit="min" />
       <Meter label="Resumes" used={usage.resumesUsed} limit={usage.resumesLimit} />
       <div className={s.upg}>
         <Sparkles size={17} aria-hidden="true" color="#a78bfa" />

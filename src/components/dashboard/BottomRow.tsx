@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { AudioLines, FileType2, Mail, Plus, Sparkles, Briefcase } from "lucide-react";
+import { FileType2, Mail, Plus, Sparkles, Briefcase } from "lucide-react";
 import type { CoverLetterRow } from "./types";
 import { cx, timeAgo } from "./format";
 import s from "./Dashboard.module.css";
 
 const TOOLS = [
-  { href: "/user/noise-remover", label: "Noise Remover", sub: "Clean interview audio", icon: AudioLines, bg: "linear-gradient(135deg,#22d3ee,#3b82f6)" },
   { href: "/user/pdf-tools", label: "PDF Tools", sub: "Merge, split, convert, sign & more", icon: FileType2, bg: "linear-gradient(135deg,#f59e0b,#f43f5e)" },
   { href: "/user/jobs", label: "Jobs", sub: "Live jobs matched to your resume", icon: Briefcase, bg: "linear-gradient(135deg,#22c55e,#14b8a6)" },
   { href: "/user/tracker", label: "Tracker", sub: "Your applications", icon: Sparkles, bg: "linear-gradient(135deg,#8b5cf6,#ec4899)" },

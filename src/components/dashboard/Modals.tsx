@@ -80,7 +80,6 @@ export function PlansDialog({ usage, onClose }: { usage: DashUsage; onClose: () 
           <ul>
             <li>{usage.plan === "FREE" ? lim(usage.resumesLimit) : "Limited"} resumes</li>
             <li>{usage.plan === "FREE" ? lim(usage.pdfExportsLimit) : "Limited"} PDF exports / month</li>
-            <li>{usage.plan === "FREE" ? lim(usage.audioMinutesLimit, " min") : "Limited"} Noise Remover / month</li>
           </ul>
         </div>
         <div className={cx(s.planCol, s.planPro)}>
@@ -88,7 +87,6 @@ export function PlansDialog({ usage, onClose }: { usage: DashUsage; onClose: () 
           <ul>
             <li>More resumes</li>
             <li>More PDF exports, no watermark</li>
-            <li>More Noise Remover minutes</li>
           </ul>
         </div>
       </div>

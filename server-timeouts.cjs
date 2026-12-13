@@ -2,7 +2,7 @@
  * Preloaded into `next start` (node --require ./server-timeouts.cjs ...; see logs/start-frontend.cmd).
  *
  * Node's HTTP server drops any request whose body takes longer than 5 minutes (server.requestTimeout,
- * default 300 000 ms), and `next start` has no option for it. A 100 MB audio upload on a slow line
+ * default 300 000 ms), and `next start` has no option for it. A 100 MB file upload on a slow line
  * takes longer than that, so the limit is raised for every server Next creates. Header timeouts stay
  * short (60 s), so slow-loris style connections are still closed.
  */

@@ -2,7 +2,7 @@
 
 > CVotter (https://cvotter.com) is a free online resume builder. Pick a template, edit it live in the browser, polish the wording with AI suggestions, check the ATS score, and download a PDF that matches the editor. Resumes are single-column with real text, in A4 or US Letter.
 
-CVotter also offers a library of 263 ATS-friendly resume templates for 16 departments (junior, mid and senior levels), free PDF tools, and a background noise remover for audio. The AI only gives suggestions; the user accepts or rejects each change.
+CVotter also offers a library of 263 ATS-friendly resume templates for 16 departments (junior, mid and senior levels), and free PDF tools. The AI only gives suggestions; the user accepts or rejects each change.
 
 ## Key pages
 
@@ -12,7 +12,6 @@ CVotter also offers a library of 263 ATS-friendly resume templates for 16 depart
 - [DevOps, Cloud & Infrastructure templates](https://cvotter.com/template-library/devops-cloud-infrastructure)
 - [Cybersecurity templates](https://cvotter.com/template-library/cybersecurity)
 - [Data & AI templates](https://cvotter.com/template-library/data-ai)
-- [Remove background noise from audio](https://cvotter.com/tools/audio-noise-remover): free AI noise remover for audio and video files.
 - [Merge PDF](https://cvotter.com/tools/pdf/merge): one of the free PDF tools.
 
 ## Machine-readable

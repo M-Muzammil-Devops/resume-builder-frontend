@@ -27,7 +27,6 @@ export type Overview = {
     billingPlanSplit: { free: number; pro: number };
     resumesCount: { total: number; period: number };
     pdfExportsCount: { total: number; period: number };
-    audioJobsCount: { period: number };
     errorRate: { rate: number; errors: number; requests: number };
   };
   dailyTrend: { date: string; signups: number; visits: number; pageViews: number; logins: number }[];
@@ -120,39 +119,11 @@ export type TeamMember = Perms & {
 };
 export type Team = { owners: TeamMember[]; members: TeamMember[]; roles: (Perms & { role: string })[] };
 
-export type AudioJobStatus = "queued" | "processing" | "done" | "failed" | "canceled";
-export type AudioJobRow = {
-  id: string;
-  userId: string | null;
-  user: string | null;
-  mode: string;
-  strength: number | null;
-  outputFormat: string | null;
-  inputExt: string | null;
-  sizeBytes: number;
-  durationSec: number | null;
-  status: AudioJobStatus;
-  errorCode: string | null;
-  engine: string | null;
-  processingMs: number | null;
-  createdAt: string;
-  finishedAt: string | null;
-};
-export type AudioJobs = {
-  range: string;
-  summary: { total: number; completed: number; failed: number; canceled: number; active: number; minutesProcessed: number; inRange: number; untracked: number };
-  jobs: AudioJobRow[];
-  total: number;
-  take: number;
-  skip: number;
-};
-
 export type AdminSettings = {
   siteName: string;
   supportEmail: string;
   freeLimits: {
     pdfExportsPerMonth: number;
-    audioMinutesPerMonth: number;
     maxResumes: number;
     watermark: boolean;
     /** Free plan: PDF download blocked above this many sections (Header excluded; 0 = unlimited). */

@@ -1,10 +1,4 @@
 /** Header "Tools" entries. Add future tools here (one list for the landing nav, tool pages and mobile menus). */
-export type ToolLink = { href: string; title: string; blurb: string; badge?: string; tone: "a" | "b" | "c" };
-
-export const TOOL_LINKS: ToolLink[] = [
-  { href: "/tools/audio-noise-remover", title: "Remove Background Noise", blurb: "Clean noise from any audio or video", badge: "New", tone: "a" },
-];
-
 /**
  * PDF tools catalog: 24 tools in 6 groups. Ids match the backend
  * (resume-builder-backend/src/shared/pdfTools.ts). `live` tools work now inside /user/pdf-tools/<slug>;

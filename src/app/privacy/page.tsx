@@ -23,7 +23,7 @@ const sections: LegalSection[] = [
         <p>
           CVotter (&quot;we&quot;, &quot;us&quot;) is the resume and career service at{" "}
           <a href="https://cvotter.com">https://cvotter.com</a>. We help you write resumes and cover letters, track job
-          applications and clean up audio.
+          applications.
         </p>
         <p>
           For privacy questions, email us at{" "}
@@ -51,8 +51,7 @@ const sections: LegalSection[] = [
             resume, job applications you track and settings you choose.
           </li>
           <li>
-            <strong>Files for tools:</strong> audio or video files you upload to the audio tools, and other files you
-            upload to site tools.
+            <strong>Files for tools:</strong> files you upload to site tools, such as PDFs.
           </li>
           <li>
             <strong>Messages:</strong> what you send us through the contact form or by email.
@@ -130,7 +129,7 @@ const sections: LegalSection[] = [
       <ul>
         <li>To create and secure your account, sign you in and keep you signed in.</li>
         <li>To save, display and export your resumes and cover letters (PDF, DOCX, TXT).</li>
-        <li>To run the tools you choose, such as background noise removal.</li>
+        <li>To run the tools you choose, such as the PDF tools.</li>
         <li>To send service email: verification, sign-in codes, password resets and replies to your messages.</li>
         <li>To prevent abuse, fraud and security incidents (for example, rate limits and suspicious sign-in checks).</li>
         <li>To understand and improve the product, only with your consent for analytics.</li>
@@ -185,10 +184,6 @@ const sections: LegalSection[] = [
       <>
         <ul>
           <li>Account data and documents are kept while your account is active.</li>
-          <li>
-            Audio uploads and cleaned results are processed on our server and <strong>deleted automatically after 1 hour</strong>.
-            They are never shared, sold or used to train AI models.
-          </li>
           <li>Security logs (IP, device, sign-in times) are kept for a limited period for security, then deleted.</li>
           <li>Backups are overwritten on a rolling schedule after account deletion.</li>
         </ul>

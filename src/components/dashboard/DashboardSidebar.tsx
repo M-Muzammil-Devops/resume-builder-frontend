@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import {
-  AudioLines,
   Briefcase,
   CreditCard,
   FileText,
@@ -24,7 +23,7 @@ import { SiteLogo } from "@/components/brand/SiteLogo";
 /** In-page sections of /user/dashboard (the dashboard shows the user's resumes; templates have their own page). */
 export type SectionKey = "dashboard" | "resumes" | "plan";
 /** Workspace pages that open inside the same User Dashboard shell. */
-export type RouteKey = "cover-letters" | "templates" | "jobs" | "tracker" | "auto-apply" | "noise-remover" | "pdf-tools" | "ats" | "settings";
+export type RouteKey = "cover-letters" | "templates" | "jobs" | "tracker" | "auto-apply" | "pdf-tools" | "ats" | "settings";
 export type NavKey = SectionKey | RouteKey;
 
 export const SECTION_KEYS: SectionKey[] = ["dashboard", "resumes", "plan"];
@@ -68,7 +67,6 @@ export function navGroups(counts: NavCounts): NavGroup[] {
       label: "Tools",
       items: [
         { key: "ats", label: "ATS Checker", icon: Target, href: "/user/ats", badge: { text: "NEW", tone: "bl" } },
-        { key: "noise-remover", label: "Noise Remover", icon: AudioLines, href: "/user/noise-remover" },
         { key: "pdf-tools", label: "PDF Tools", icon: FileType2, href: "/user/pdf-tools", badge: { text: "NEW", tone: "bl" } },
       ],
     },
@@ -174,7 +172,7 @@ export function DashboardSidebar({
       {showUpgrade && (
         <div className={s.planbox}>
           <span className={cx(s.pill, s.bl)}>FREE PLAN</span>
-          <p>More resumes, more PDF exports and more Noise Remover minutes with Pro.</p>
+          <p>More resumes and more PDF exports with Pro.</p>
           <button type="button" className={cx(s.btn, s.primary, s.sm)} style={{ width: "100%" }} onClick={onUpgrade}>
             Upgrade to Pro
           </button>

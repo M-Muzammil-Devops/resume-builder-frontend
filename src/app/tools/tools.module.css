@@ -17,7 +17,6 @@
   border: 1px dashed rgba(148, 163, 184, 0.3); color: #c3cdee; font-size: 13.5px; font-weight: 600; line-height: 1.5;
 }
 .plans svg { flex: none; margin-top: 2px; color: #fbbf24; }
-.audio { text-decoration: none; }
 :global(html[data-theme="light"]) .steps li { background: #fff; border-color: #dfe5ef; box-shadow: 0 8px 24px rgba(30, 41, 90, 0.07); }
 :global(html[data-theme="light"]) .steps small { color: #5b6b84; }
 :global(html[data-theme="light"]) .plans > div { color: #334155; border-color: #cfd8e6; }

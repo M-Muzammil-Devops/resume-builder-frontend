@@ -7,7 +7,7 @@ const q = (s: string) => new URLSearchParams(s);
 test("BUG-1327 next/tpl survive sign-in (password and demo use the same parser)", () => {
   assert.deepEqual(parseLoginNext(q("next=template&tpl=cm123-abc")), { kind: "template", tplId: "cm123-abc" });
   assert.deepEqual(parseLoginNext(q("next=/user/editor/abc123")), { kind: "path", path: "/user/editor/abc123" });
-  assert.deepEqual(parseLoginNext(q("next=/tools/audio-noise-remover")), { kind: "path", path: "/tools/audio-noise-remover" });
+  assert.deepEqual(parseLoginNext(q("next=/user/pdf-tools")), { kind: "path", path: "/user/pdf-tools" });
   assert.deepEqual(parseLoginNext(q("")), { kind: "default" });
   assert.deepEqual(parseLoginNext(q("next=template&tpl=<x>")), { kind: "default" });
 });

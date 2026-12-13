@@ -98,7 +98,7 @@ export function WorkspaceHeader({ title, sub, actions, icon }: { title: string; 
 
 /**
  * Wrapper for workspace pages other than /user/dashboard (Jobs, Tracker, Auto Apply, Settings,
- * Noise Remover, PDF Tools, cover letters): signs the visitor in or sends them to /login?next=…,
+ * PDF Tools, cover letters): signs the visitor in or sends them to /login?next=…,
  * loads the summary for the sidebar, top bar and alerts, and keeps the user inside the shell.
  */
 export function UserWorkspace({ active, children, className }: { active: NavKey; children: ReactNode; className?: string }) {

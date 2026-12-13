@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
   ...(process.env.NEXT_STANDALONE === "1" ? { output: "standalone" as const } : {}),
   allowedDevOrigins: ["*.trycloudflare.com"],
   experimental: {
-    // Audio tool uploads (100 MB + multipart overhead) pass through the proxy layer.
+    // File uploads (PDF tools, up to ~100 MB + multipart overhead) pass through the proxy layer.
     proxyClientMaxBodySize: "110mb",
   },
   async headers() {
@@ -56,9 +56,14 @@ const nextConfig: NextConfig = {
       { source: "/user/jobs/auto-apply", destination: "/user/auto-apply", permanent: false },
       { source: "/auto-apply", destination: "/user/auto-apply", permanent: false },
       { source: "/cover-letters", destination: "/user/cover-letters", permanent: false },
-      // The AI Voice Cleaner tool was retired; old links land on Remove Background Noise.
-      { source: "/tools/ai-voice-cleaner", destination: "/tools/audio-noise-remover", permanent: true },
-      { source: "/tools/noise-remover", destination: "/tools/audio-noise-remover", permanent: false },
+      // Noise Remover (audio) was removed: indexed and bookmarked URLs get a permanent 301 instead of a 404.
+      { source: "/user/noise-remover", destination: "/user/dashboard", statusCode: 301 },
+      { source: "/user/noise-remover/:path*", destination: "/user/dashboard", statusCode: 301 },
+      { source: "/tools/audio-noise-remover", destination: "/", statusCode: 301 },
+      { source: "/tools/audio-noise-remover/:path*", destination: "/", statusCode: 301 },
+      { source: "/tools/ai-voice-cleaner", destination: "/", statusCode: 301 },
+      { source: "/tools/noise-remover", destination: "/", statusCode: 301 },
+      { source: "/admin/audio", destination: "/admin", statusCode: 301 },
       // The browser-only "local editor" demo was removed.
       { source: "/user/editor/local-demo", destination: "/user/dashboard", permanent: false },
       // "Edit PDF" lives at /tools/pdf/pdf-editor (permanent: 308).

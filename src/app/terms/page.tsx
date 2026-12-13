@@ -50,7 +50,7 @@ const sections: LegalSection[] = [
       <ul>
         <li>No illegal, harmful, misleading or infringing content.</li>
         <li>No attempts to break, overload, scrape or reverse-engineer the Service, or to bypass limits and security.</li>
-        <li>No uploading malware, or audio you do not have the right to process.</li>
+        <li>No uploading malware, or files you do not have the right to process.</li>
         <li>No reselling or automated bulk use without our written permission.</li>
       </ul>
     ),
@@ -61,8 +61,7 @@ const sections: LegalSection[] = [
     body: (
       <>
         <p>
-          AI suggestions are generated automatically and may be inaccurate; review everything before you use it. Audio files are
-          processed on our server and deleted automatically after 1 hour. Fair-use limits (such as uploads per hour and file size) apply.
+          AI suggestions are generated automatically and may be inaccurate; review everything before you use it. Fair-use limits (such as uploads per hour and file size) apply.
         </p>
         <p>Features marked &quot;Coming soon&quot; are not yet available and may change before launch.</p>
       </>

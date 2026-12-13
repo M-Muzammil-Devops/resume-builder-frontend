@@ -21,7 +21,6 @@ export function pageEntries(): Entry[] {
     { path: "/", lastmod: P["/"] ?? undefined },
     { path: "/template-library", lastmod: libAll },
     ...LIB_DEPTS.map((d) => ({ path: `/template-library/${d.slug}`, lastmod: deptDate(d.slug) })),
-    { path: "/tools/audio-noise-remover", lastmod: P["/tools/audio-noise-remover"] ?? undefined },
     ...PDF_TOOLS.filter((x) => x.live).map((x) => ({ path: `/tools/pdf/${x.slug}`, lastmod: P["/tools/pdf/[slug]"] ?? undefined })),
     { path: "/privacy", lastmod: P["/privacy"] ?? undefined },
     { path: "/terms", lastmod: P["/terms"] ?? undefined },
