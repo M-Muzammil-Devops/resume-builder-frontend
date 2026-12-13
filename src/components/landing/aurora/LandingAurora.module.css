@@ -1810,6 +1810,10 @@
 .menu a.menuLabel {
   padding: 10px 14px 2px;
   text-decoration: none;
+  color: #7dd3fc;
+}
+:global(html[data-theme="light"]) .menu a.menuLabel {
+  color: #2563eb;
 }
 :global(html[data-theme="light"]) .menu.menuOpen {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(246, 248, 255, 0.98));
