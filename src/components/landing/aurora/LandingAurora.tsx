@@ -498,6 +498,7 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
             <a href="#how">How it works</a>
             <a href="#templates">Templates</a>
             <ToolsMenu />
+            <Link href="/user/pdf-tools">All PDF Tools</Link>
             <a href="#features">Features</a>
             <a href="#pricing">Pricing</a>
           </nav>
@@ -519,6 +520,7 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
           <a href="#features" onClick={closeMenu}>Features</a>
           <a href="#pricing" onClick={closeMenu}>Pricing</a>
           <span className={s.menuLabel}>Tools</span>
+          <Link href="/user/pdf-tools" onClick={closeMenu}>All PDF Tools</Link>
           <MobilePdfLinks onNavigate={closeMenu} />
           {signedIn ? (
             <Link href="/user/dashboard" className={cx(s.btn, s.btnSm)} onClick={closeMenu}>Dashboard</Link>
