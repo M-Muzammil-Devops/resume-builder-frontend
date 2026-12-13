@@ -37,7 +37,18 @@ export const GA_CONNECT_HOSTS = [
  */
 export const TURNSTILE_HOST = "https://challenges.cloudflare.com";
 
-export function buildCsp(nonce: string, opts: { dev?: boolean; gaId?: string; turnstileSiteKey?: string } = {}): string {
+/**
+ * Slim backend: the PDF renderer may load the print view over plain http from a non-loopback host
+ * (e.g. http://frontend-print:3000). Chrome upgrades every same-origin sub-resource of such a page to
+ * https because of "upgrade-insecure-requests", so the page never finishes loading; only loopback is
+ * exempt. With PRINT_ALLOW_HTTP_ORIGIN=1 (set it ONLY on the internal frontend instance the renderer
+ * talks to) the directive is left out for /print/* pages. Unset (default) = nothing changes.
+ */
+export function printAllowsHttp(pathname: string, flag: string | undefined): boolean {
+  return flag === "1" && /^\/print\/[^/]+\/?$/.test(pathname);
+}
+
+export function buildCsp(nonce: string, opts: { dev?: boolean; gaId?: string; turnstileSiteKey?: string; allowHttpSubresources?: boolean } = {}): string {
   const dev = Boolean(opts.dev);
   const turnstile = Boolean(opts.turnstileSiteKey && /^[0-9A-Za-z_-]{8,80}$/.test(opts.turnstileSiteKey.trim()));
   const ga = Boolean(opts.gaId && /^G-[A-Z0-9]{4,20}$/.test(opts.gaId.trim()));
@@ -73,7 +84,7 @@ export function buildCsp(nonce: string, opts: { dev?: boolean; gaId?: string; tu
     "worker-src 'self'",
     "manifest-src 'self'",
     // Never mix http sub-resources into the https site (not in local dev on http).
-    ...(dev ? [] : ["upgrade-insecure-requests"]),
+    ...(dev || opts.allowHttpSubresources ? [] : ["upgrade-insecure-requests"]),
   ];
   return directives.join("; ");
 }

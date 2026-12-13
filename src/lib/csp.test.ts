@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { NEXT_BUILTIN_STYLE_HASHES, buildCsp, createNonce } from "./csp";
+import { NEXT_BUILTIN_STYLE_HASHES, buildCsp, createNonce, printAllowsHttp } from "./csp";
 
 test("BUG-916 production CSP uses a nonce and no unsafe-inline/unsafe-eval for scripts", () => {
   const nonce = createNonce();
@@ -86,4 +86,19 @@ test("Turnstile host is allowed only when a site key is configured, and nonce + 
   assert.equal(dir(withTs, "connect-src"), dir(without, "connect-src"));
   assert.equal(dir(withTs, "default-src"), "default-src 'self'");
   assert.equal(dir(withTs, "frame-ancestors"), "frame-ancestors 'none'");
+});
+
+test("slim backend: upgrade-insecure-requests is dropped only for /print/<id> when PRINT_ALLOW_HTTP_ORIGIN=1", () => {
+  assert.equal(printAllowsHttp("/print/abc123", undefined), false);
+  assert.equal(printAllowsHttp("/print/abc123", ""), false);
+  assert.equal(printAllowsHttp("/print/abc123", "0"), false);
+  assert.equal(printAllowsHttp("/print/abc123", "1"), true);
+  assert.equal(printAllowsHttp("/dashboard", "1"), false);
+  assert.equal(printAllowsHttp("/print/a/b", "1"), false);
+  assert.equal(printAllowsHttp("/printer/abc", "1"), false);
+  // Default CSP is byte-for-byte what it was; only the one directive differs when allowed.
+  assert.equal(buildCsp("n", { allowHttpSubresources: false }), buildCsp("n"));
+  const open = buildCsp("n", { allowHttpSubresources: true });
+  assert.equal(open.includes("upgrade-insecure-requests"), false);
+  assert.equal(open, buildCsp("n").replace("; upgrade-insecure-requests", ""));
 });

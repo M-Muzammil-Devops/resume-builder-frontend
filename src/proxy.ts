@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { buildCsp, createNonce } from "@/lib/csp";
+import { buildCsp, createNonce, printAllowsHttp } from "@/lib/csp";
 import { ADMIN_COOKIE, ADMIN_LOGIN_PATH } from "@/lib/adminSession";
 
 /** /admin pages except the admin sign-in itself. */
@@ -30,6 +30,8 @@ export function proxy(request: NextRequest) {
     gaId: process.env.NEXT_PUBLIC_GA_ID,
     // Turnstile (guest PDF tools): its host is allowed only when a site key is configured at build time.
     turnstileSiteKey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
+    // Internal print instance only (PRINT_ALLOW_HTTP_ORIGIN=1): /print/* may load over http from a non-loopback host.
+    allowHttpSubresources: printAllowsHttp(pathname, process.env.PRINT_ALLOW_HTTP_ORIGIN),
   });
 
   const requestHeaders = new Headers(request.headers);
