@@ -9,7 +9,7 @@ const PRODUCT: Array<[string, string]> = [
   ["Resume builder", "/register"],
   ["Resume templates", "/template-library"],
   ["ATS score", "/#features"],
-  ["AI improve", "/#features"],
+  ["AI improve (Pro)", "/#features"],
   ["Cover letters", "/user/cover-letters"],
   ["Job search", "/user/jobs"],
   ["Job tracker", "/user/tracker"],

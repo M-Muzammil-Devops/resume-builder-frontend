@@ -73,6 +73,11 @@ const nextConfig: NextConfig = {
       { source: "/tools", destination: "/", permanent: true },
       { source: "/tools/pdf/:slug(compress|ocr|powerpoint-to-pdf|html-to-pdf|pdf-to-pdfa|redact)", destination: "/", permanent: false },
       { source: "/user/pdf-tools/:slug(compress|ocr|powerpoint-to-pdf|html-to-pdf|pdf-to-pdfa|redact)", destination: "/user/pdf-tools", permanent: false },
+      // BUG-1873: short paths people type. Pricing is a section of the homepage; there is no public PDF hub,
+      // so /tools/pdf opens the all-tools grid (logged-out visitors sign in first, then land on it).
+      { source: "/pricing", destination: "/#pricing", statusCode: 301 },
+      { source: "/templates", destination: "/template-library", statusCode: 301 },
+      { source: "/tools/pdf", destination: "/user/pdf-tools", statusCode: 301 },
       // People type /signup; the create-account page is /register.
       { source: "/signup", destination: "/register", permanent: true },
     ];

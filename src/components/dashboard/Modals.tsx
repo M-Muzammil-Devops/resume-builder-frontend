@@ -80,6 +80,8 @@ export function PlansDialog({ usage, onClose }: { usage: DashUsage; onClose: () 
           <ul>
             <li>{usage.plan === "FREE" ? lim(usage.resumesLimit) : "Limited"} resumes</li>
             <li>{usage.plan === "FREE" ? lim(usage.pdfExportsLimit) : "Limited"} PDF exports / month</li>
+            <li>DOCX export</li>
+            <li>Share links (optional 7/30-day expiry)</li>
           </ul>
         </div>
         <div className={cx(s.planCol, s.planPro)}>

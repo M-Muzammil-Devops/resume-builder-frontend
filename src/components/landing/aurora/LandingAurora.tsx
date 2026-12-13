@@ -585,7 +585,7 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
                 <Image className={s.heroChar} src="/auth/man-shadow.webp" alt="" width={540} height={1069} priority sizes="(max-width: 767px) 180px, 260px" />
                 <div className={s.heroBadges}>
                 <div className={cx(s.chip, s.chipA, s.f1)}><span className={cx(s.dot, s.dGreen)}>✓</span><div>ATS score 92<small>Sample score</small></div></div>
-                <div className={cx(s.chip, s.chipB, s.f3)}><span className={cx(s.dot, s.dViolet)}>✦</span><div>AI polish<small>You accept every change</small></div></div>
+                <div className={cx(s.chip, s.chipB, s.f3)}><span className={cx(s.dot, s.dViolet)}>✦</span><div>AI polish (Pro)<small>You accept every change</small></div></div>
                 <div className={cx(s.chip, s.chipC, s.f2)}><span className={cx(s.dot, s.dBlue)}>⤓</span><div>PDF ready<small>A4 · US Letter</small></div></div>
                 </div>
                 <Sphere at={s.pHeroC} kind="sb" float="f3" depth={0.04} />

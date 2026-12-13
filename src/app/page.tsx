@@ -13,11 +13,11 @@ export async function generateMetadata(): Promise<Metadata> {
     alternates: site ? { canonical: site } : undefined,
     title: "CVotter — ATS-ready resumes in minutes",
     description:
-      "Pick a template, edit live, polish with AI, check the ATS score, and download a PDF that matches the page.",
+      "Pick a template, edit live, polish with AI (Pro), check the ATS score, and download a PDF that matches the page.",
     keywords: ["resume builder", "ATS resume", "CV template", "AI resume"],
     openGraph: {
       title: "CVotter — ATS-ready resumes in minutes",
-      description: "Templates, live editing, AI polish, and a PDF that matches the editor.",
+      description: "Templates, live editing, AI polish (Pro), and a PDF that matches the editor.",
       type: "website",
       url: site || "/",
       images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "CVotter" }],
@@ -25,7 +25,7 @@ export async function generateMetadata(): Promise<Metadata> {
     twitter: {
       card: "summary_large_image",
       title: "CVotter — ATS-ready resumes in minutes",
-      description: "Templates, live editing, AI polish, and a PDF that matches the editor.",
+      description: "Templates, live editing, AI polish (Pro), and a PDF that matches the editor.",
       images: ["/og-image.png"],
     },
   };

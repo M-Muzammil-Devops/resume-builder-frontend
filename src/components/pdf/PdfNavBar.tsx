@@ -101,9 +101,10 @@ export function PdfNavBar({ inApp = false, className }: { inApp?: boolean; class
           </div>
         </div>
         <div className={cx(s.dd, s.ddAll)} onPointerEnter={(e) => e.pointerType === "mouse" && hover("all")} onPointerLeave={(e) => e.pointerType === "mouse" && hover(null)}>
-          <button type="button" className={cx(s.top, open === "all" && s.topOn)} aria-expanded={open === "all"} aria-controls={ids.all} onClick={() => setOpen((v) => (v === "all" ? null : "all"))}>
+          {/* BUG-1873: a real link to the all-tools grid; mouse hover still opens the panel below. */}
+          <Link href="/user/pdf-tools" className={cx(s.top, open === "all" && s.topOn)} onClick={() => setOpen(null)}>
             All PDF Tools <ChevronDown size={14} aria-hidden="true" className={cx(s.chev, open === "all" && s.chevUp)} />
-          </button>
+          </Link>
           <div id={ids.all} className={cx(s.panel, s.panelAll, open === "all" && s.panelOpen)} hidden={open !== "all"}>
             {PDF_TOOL_GROUPS.map((g) => (
               <div key={g.id} className={s.col}>

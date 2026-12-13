@@ -8,6 +8,7 @@ import {
   AuroraInput,
   AuroraPassword,
   AuroraSubmit,
+  FieldError,
 } from "@/components/auth/AuroraFields";
 import { apiFetch, setSession } from "@/lib/api";
 import { continueAfterAuth } from "@/lib/continueAfterAuth";
@@ -36,6 +37,7 @@ export function RegisterPanel({ onSwitch, active = true }: { onSwitch: () => voi
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const [resent, setResent] = useState(false);
   const [view, setView] = useState<"password" | "magic">("password");
+  const [fieldErrors, setFieldErrors] = useState<{ name?: string; email?: string; password?: string }>({});
 
   function focusTitle() {
     requestAnimationFrame(() => document.getElementById("register-title")?.focus({ preventScroll: true }));
@@ -46,6 +48,18 @@ export function RegisterPanel({ onSwitch, active = true }: { onSwitch: () => voi
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    // BUG-1871: inline field errors (same as the sign-in form) instead of the native browser bubble.
+    const errs: { name?: string; email?: string; password?: string } = {};
+    if (!name.trim()) errs.name = "Enter your full name.";
+    if (!email.trim()) errs.email = "Enter your email address.";
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errs.email = "Enter a valid email address, like name@example.com.";
+    if (!password) errs.password = "Create a password.";
+    setFieldErrors(errs);
+    if (errs.name || errs.email || errs.password) {
+      setError(null);
+      document.getElementById(errs.name ? "reg-name" : errs.email ? "reg-email" : "reg-password")?.focus();
+      return;
+    }
     const weak = passwordError(password);
     if (weak) {
       setError(weak);
@@ -165,7 +179,7 @@ export function RegisterPanel({ onSwitch, active = true }: { onSwitch: () => voi
           : "Start building ATS-ready resumes in minutes."}
       </p>
       <PendingRoleNote className={s.hint} mode="register" />
-      <form onSubmit={onSubmit} className={s.form}>
+      <form onSubmit={onSubmit} noValidate className={s.form}>
         <AuroraInput
           id="reg-name"
           label="Full name"
@@ -176,7 +190,10 @@ export function RegisterPanel({ onSwitch, active = true }: { onSwitch: () => voi
           autoComplete="name"
           placeholder="Your name"
           maxLength={80}
+          invalid={Boolean(fieldErrors.name)}
+          describedBy={fieldErrors.name ? "reg-name-error" : undefined}
         />
+        {fieldErrors.name ? <FieldError id="reg-name-error">{fieldErrors.name}</FieldError> : null}
         <AuroraInput
           id="reg-email"
           label="Email"
@@ -187,7 +204,10 @@ export function RegisterPanel({ onSwitch, active = true }: { onSwitch: () => voi
           required
           autoComplete="email"
           placeholder="you@example.com"
+          invalid={Boolean(fieldErrors.email)}
+          describedBy={fieldErrors.email ? "reg-email-error" : undefined}
         />
+        {fieldErrors.email ? <FieldError id="reg-email-error">{fieldErrors.email}</FieldError> : null}
         <AuroraPassword
           id="reg-password"
           value={password}
@@ -195,7 +215,10 @@ export function RegisterPanel({ onSwitch, active = true }: { onSwitch: () => voi
           minLength={8}
           required
           autoComplete="new-password"
+          invalid={Boolean(fieldErrors.password)}
+          describedBy={fieldErrors.password ? "reg-password-error" : undefined}
         />
+        {fieldErrors.password ? <FieldError id="reg-password-error">{fieldErrors.password}</FieldError> : null}
         <AuroraError message={error} />
         <AuroraSubmit loading={loading} idleLabel="Create account" loadingLabel="Creating…" />
       </form>
