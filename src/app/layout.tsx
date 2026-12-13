@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import "./globals.css";
 import "./theme.css";
 import { ChunkReloadGuard } from "@/components/system/ChunkReloadGuard";
+import { ThemeRestore } from "@/components/theme/ThemeRestore";
 import { CookieConsent } from "@/components/consent/CookieConsent";
 import { SiteBanner } from "@/components/system/SiteBanner";
 import { JsonLd } from "@/components/seo/JsonLd";
@@ -80,6 +81,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="min-h-screen antialiased">
         {/* SEO: Organization + WebSite structured data on every page (data block, not executed). */}
         {site && <JsonLd data={[organizationLd(site), websiteLd(site)]} />}
+        <ThemeRestore />
         <ChunkReloadGuard />
         <SiteBanner />
         {children}
