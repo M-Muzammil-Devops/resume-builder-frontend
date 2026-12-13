@@ -554,7 +554,7 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
                 <ul className={s.points}>
                   <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>Free PDF download</li>
                   <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>A4 &amp; US Letter</li>
-                  <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>AI asks before it changes</li>
+                  <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>AI asks before it changes (Pro)</li>
                 </ul>
               </div>
 
@@ -832,7 +832,7 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
                 <small className={s.note}>This is an example score.</small>
               </article>
               <article className={cx(s.glass, s.fcard)} data-reveal data-tilt="5">
-                <h3>AI improve</h3>
+                <h3>AI improve (Pro)</h3>
                 <p>On Pro: make a line shorter, longer, or clearer, or fix its grammar. You choose what to keep.</p>
                 <div className={s.ba}>
                   <p className={s.before}><small>Before</small>{AI_BEFORE}</p>

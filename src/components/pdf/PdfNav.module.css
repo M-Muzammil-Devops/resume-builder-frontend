@@ -93,6 +93,7 @@
   }
   .accHead span { flex: 1; }
   .accHead small { color: var(--px-mute); font-weight: 700; }
+  .accAll { text-decoration: none; }
   .accList { padding: 0 6px 8px; }
   .accList .mItem { min-height: 44px; }
 }

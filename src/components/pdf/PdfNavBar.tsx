@@ -124,6 +124,14 @@ export function PdfNavBar({ inApp = false, className }: { inApp?: boolean; class
           <LayoutGrid size={15} aria-hidden="true" className={s.allIco} /> All PDF tools <ChevronDown size={14} aria-hidden="true" className={cx(s.chev, mobileOpen && s.chevUp)} />
         </button>
         <div id={ids.mobile} className={cx(s.sheet, mobileOpen && s.sheetOpen)} hidden={!mobileOpen}>
+          {/* BUG-1873: touch / phone way to reach the all-tools grid (public /tools/pdf/* pages only). */}
+          {!inApp && (
+            <div className={s.accItem}>
+              <Link href="/user/pdf-tools" className={cx(s.accHead, s.accAll)} onClick={() => setMobileOpen(false)}>
+                <span>All PDF Tools →</span>
+              </Link>
+            </div>
+          )}
           {PDF_TOOL_GROUPS.map((g) => {
             const on = acc === g.id;
             return (
