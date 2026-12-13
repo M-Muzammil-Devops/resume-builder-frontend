@@ -61,7 +61,8 @@ export function ToolsMenu({ className, label = "Tools", href }: { className?: st
   useLayoutEffect(() => {
     const dd = ddRef.current;
     const root = rootRef.current;
-    const button = buttonRef.current;
+    // Homepage variant (href): the trigger is a link, and the panel is centered on the viewport.
+    const button = buttonRef.current ?? linkRef.current;
     if (!open || !dd || !root || !button) return;
 
     const place = () => {
@@ -89,7 +90,8 @@ export function ToolsMenu({ className, label = "Tools", href }: { className?: st
       let scale = scaleOf(dd);
       let trigger = button.getBoundingClientRect();
       let rect = dd.getBoundingClientRect();
-      cssLeft(trigger.left + trigger.width / 2 - (rect.left + rect.width / 2), scale);
+      const centerX = href ? view.left + view.width / 2 : trigger.left + trigger.width / 2;
+      cssLeft(centerX - (rect.left + rect.width / 2), scale);
 
       // 2) Clamp only if it overflows the viewport, 16px pad.
       scale = scaleOf(dd);
@@ -115,7 +117,7 @@ export function ToolsMenu({ className, label = "Tools", href }: { className?: st
       window.visualViewport?.removeEventListener("resize", place);
       window.visualViewport?.removeEventListener("scroll", place);
     };
-  }, [open]);
+  }, [open, href]);
 
   function focusItem(index: number) {
     const items = itemsRef.current.filter(Boolean) as HTMLAnchorElement[];
