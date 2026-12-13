@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { Building2 } from "lucide-react";
 import { companyLogoCandidates } from "@/lib/companies";
 import clsx from "clsx";
+import { ReadOnlyCtx } from "./readOnlyContext";
 
 type Props = {
   name?: string;
@@ -38,6 +39,7 @@ export function CompanyLogo({
     setFailedAll(candidates.length === 0);
   }, [candidates]);
 
+  const readOnly = useContext(ReadOnlyCtx);
   const letter = (name.trim().charAt(0) || "?").toUpperCase();
   const src = !failedAll ? candidates[idx] : undefined;
 
@@ -51,7 +53,8 @@ export function CompanyLogo({
         style={{ width: size, height: size }}
         title={name || "Company"}
       >
-        {name.trim() ? (
+        {/* BUG-1826: exports draw an icon, not a letter, so ATS text never picks up a stray "A". */}
+        {name.trim() && !readOnly ? (
           <span className="text-[11px] font-bold text-[#5a6470]">{letter}</span>
         ) : (
           <Building2 size={iconSize} className="text-[#8b939e]" />

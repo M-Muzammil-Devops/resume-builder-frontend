@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Download, FileText, Mail, Sparkles, X } from "lucide-react";
 import { ApiError } from "@/lib/api";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { LETTER_TONES, downloadLetter, generateLetter, type CoverLetter, type LetterResume, type LetterTone } from "@/lib/coverLetters";
 import c from "./GenerateLetterDialog.module.css";
 
@@ -52,15 +53,19 @@ export function GenerateLetterDialog({
   const resume = resumes.find((r) => r.id === resumeId) ?? null;
   const draft = Boolean(resume && !resume.isComplete);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // BUG-1861: auto-opened after Finalize there is no opener to return to; fall back to Finalize / Download / the heading.
+  useDialogFocus(dialogRef, undefined, { returnTo: ["button[aria-label^='Finalized']", "button[aria-label='Finalize resume']", "button[aria-label='Download']", "[data-testid=mobile-bar-download]", "h1"] });
   useEffect(() => {
     first.current?.focus();
   }, []);
   useEffect(() => {
+    // Window + capture: inside the editor the shell stops Escape in the capture phase, so a document listener never saw it.
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !busy) onClose();
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [busy, onClose]);
 
   async function submit() {
@@ -101,7 +106,7 @@ export function GenerateLetterDialog({
 
   return (
     <div className={c.back} role="presentation" onClick={() => !busy && onClose()}>
-      <div className={c.dialog} role="dialog" aria-modal="true" aria-labelledby="gl-title" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialogRef} className={c.dialog} role="dialog" aria-modal="true" aria-labelledby="gl-title" onClick={(e) => e.stopPropagation()}>
         <div className={c.head}>
           <span className={c.ico} aria-hidden="true">
             {done ? <CheckCircle2 size={20} /> : <Mail size={20} />}

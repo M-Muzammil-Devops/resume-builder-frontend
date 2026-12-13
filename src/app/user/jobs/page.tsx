@@ -1,5 +1,6 @@
 "use client";
 
+import { FocusGuard } from "@/components/a11y/FocusGuard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -132,6 +133,7 @@ function JobDrawer({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"save" | "apply" | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -210,7 +212,8 @@ function JobDrawer({
 
   return (
     <div className={j.scrim} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <aside className={j.drawer} role="dialog" aria-modal="true" aria-labelledby="job-drawer-title">
+      <aside ref={drawerRef} className={j.drawer} role="dialog" aria-modal="true" aria-labelledby="job-drawer-title">
+        <FocusGuard boxRef={drawerRef} initial="button" />
         <div className={j.dHead}>
           <div className={j.dHeadTxt}>
             <div>
@@ -318,6 +321,7 @@ function JobsView() {
   const [data, setData] = useState<FeedResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const refreshBusy = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [open, setOpen] = useState<FeedJob | null>(null);
@@ -405,6 +409,9 @@ function JobsView() {
   }
 
   async function refresh() {
+    // B4: a fast double click sends one request (state updates land after the second click).
+    if (refreshBusy.current) return;
+    refreshBusy.current = true;
     setRefreshing(true);
     setError(null);
     try {
@@ -415,6 +422,7 @@ function JobsView() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not refresh jobs");
     } finally {
+      refreshBusy.current = false;
       setRefreshing(false);
     }
   }

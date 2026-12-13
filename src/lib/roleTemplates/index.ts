@@ -37,11 +37,11 @@ function editorDate(v: string): string {
   return v;
 }
 
-function presetIdFor(level: RoleLevel) {
+export function presetIdFor(level: RoleLevel) {
   return level === "junior" ? "role-se-junior" : "role-se-pro";
 }
 
-function sectionsOf(doc: RoleDoc): ResumeSection[] {
+export function sectionsOf(doc: RoleDoc): ResumeSection[] {
   const out: ResumeSection[] = [
     {
       type: "header",
@@ -170,6 +170,39 @@ export function buildRoleDocument(key: string): RoleResume | null {
     role: hit.set.role,
     level: hit.level,
   };
+}
+
+/**
+ * BUG-1842: starter content for a role that has no library text yet. Neutral prompts that name the chosen role,
+ * no other department's persona. Every field is untouched sample text, so nothing here is exported until edited.
+ */
+export function buildNeutralSections(role: string): ResumeSection[] {
+  const doc: RoleDoc = {
+    name: "Your Name",
+    title: role,
+    location: "City, Country",
+    email: "you@email.com",
+    phone: "+00 000 000 0000",
+    linkedin: "linkedin.com/in/yourname",
+    summary: `Write 2 to 3 lines about your ${role} experience: what you do, your strongest results, and the kind of role you want next.`,
+    skills: [["Core skills", ["Add a key skill", "Add a tool you use", "Add a method you know"]]],
+    experience: [
+      [
+        role,
+        "Company name",
+        "City, Country",
+        "2023-01",
+        "Present",
+        [
+          `Describe a result you delivered as a ${role}. Add a number if you can.`,
+          "Name a tool, method or system you used and what it improved.",
+          "Show how you worked with others or led a piece of work.",
+        ],
+      ],
+    ],
+    education: [["Degree or qualification", "School or university", "City, Country", "2018-01", "2022-01"]],
+  };
+  return sectionsOf(doc);
 }
 
 /** BUG-1819: one label per section id (the preset's section titles, then the section's own title), for every width. */

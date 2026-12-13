@@ -199,18 +199,18 @@ export function DateRangePicker({
           {!isPresent || tab === "from" ? (
             <>
               <div className="mb-2 flex items-center justify-between px-1">
-                <button type="button" onClick={() => setDecadeStart((d) => d - 12)} className="p-1 text-slate-400">
+                <button type="button" aria-label="Earlier years" data-testid="date-years-prev" onClick={() => setDecadeStart((d) => d - 12)} className="p-1 text-slate-400">
                   <ChevronLeft size={14} />
                 </button>
                 <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-400">
-                  <Pencil size={10} /> Year
+                  <Pencil size={10} /> {years[0]}–{years[years.length - 1]}
                 </span>
-                <button type="button" onClick={() => setDecadeStart((d) => d + 12)} className="p-1 text-slate-400">
+                <button type="button" aria-label="Later years" data-testid="date-years-next" onClick={() => setDecadeStart((d) => d + 12)} className="p-1 text-slate-400">
                   <ChevronRight size={14} />
                 </button>
               </div>
-              <div className="mb-2 grid grid-cols-3 gap-1">
-                {years.slice(0, 3).map((y) => (
+              <div className="mb-2 grid grid-cols-4 gap-1" data-testid="date-years">
+                {years.map((y) => (
                   <button
                     key={y}
                     type="button"

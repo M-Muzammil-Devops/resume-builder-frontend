@@ -2,9 +2,11 @@
 
 import { setToolStatus } from "../toolStatus";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, CheckCircle2, Crown, Download, FileUp, Loader2, RotateCcw, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Crown, Download, FileText, FileUp, Loader2, RotateCcw, UserPlus, X } from "lucide-react";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { useEscapeClose } from "@/hooks/useEscapeClose";
 import { findPdfTool, pdfToolHref, PDF_TOOLS } from "@/components/nav/tools";
 import { downloadBytes, PdfToolError } from "@/lib/pdf/client";
@@ -12,25 +14,65 @@ import { failTask, fetchPdfLimits, formatBytes, planName, limitHitFrom, precheck
 import type { OutFile } from "@/lib/pdf/zip";
 import { handOff, outputLabel, takeHandOff } from "@/lib/pdf/handoff";
 import { ToolIcon } from "../ToolIcon";
+import { isGuestSession } from "@/lib/pdf/guest";
+import { useRunnerMode } from "./mode";
 import s from "./Runner.module.css";
 
 export const cx = (...n: Array<string | false | null | undefined>) => n.filter(Boolean).join(" ");
 
 // ---------------------------------------------------------------- limits
 
+/** Counts before a task started; after it finishes the counter shows at least one more (BUG-1868). */
+export type TaskCounts = { daily?: number; hour?: number };
+type Floor = TaskCounts & { until: number };
+
+function applyFloor(l: PdfLimits, slug: string, f: Floor): PdfLimits {
+  const next: PdfLimits = { ...l, daily: l.daily ? { ...l.daily } : l.daily, tools: { ...l.tools } };
+  if (next.daily && f.daily !== undefined && next.daily.used < f.daily) {
+    next.daily.used = f.daily;
+    if (next.daily.remaining !== undefined) next.daily.remaining = Math.max(0, next.daily.limit - f.daily);
+  }
+  const t = next.tools[slug];
+  if (t && f.hour !== undefined && t.usedThisHour < f.hour) next.tools[slug] = { ...t, usedThisHour: f.hour };
+  return next;
+}
+
 export function useToolLimits(slug: string) {
   const [limits, setLimits] = useState<PdfLimits | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const reload = useCallback(async (fresh = false) => {
+  const floor = useRef<Floor | null>(null);
+  const reload = useCallback(async (fresh = false, doneFrom?: TaskCounts) => {
+    // BUG-1868: a task just finished. Show it at once (the server can record a task a moment after the file is back),
+    // then ask the server again now and shortly after; a reply that is still behind never lowers the count.
+    if (doneFrom) {
+      floor.current = {
+        daily: doneFrom.daily !== undefined ? doneFrom.daily + 1 : undefined,
+        hour: doneFrom.hour !== undefined ? doneFrom.hour + 1 : undefined,
+        until: Date.now() + 30_000,
+      };
+      const f = floor.current;
+      setLimits((prev) => (prev ? applyFloor(prev, slug, f) : prev));
+      window.setTimeout(() => {
+        fetchPdfLimits(true)
+          .then((l) => {
+            const g = floor.current;
+            setLimits(g && Date.now() < g.until ? applyFloor(l, slug, g) : l);
+          })
+          .catch(() => undefined);
+      }, 2000);
+    }
     try {
-      const l = await fetchPdfLimits(fresh);
+      let l = await fetchPdfLimits(fresh);
+      const f = floor.current;
+      if (f && Date.now() < f.until) l = applyFloor(l, slug, f);
+      else floor.current = null;
       setLimits(l);
       setToolStatus(l.tools); // BUG-1517: the signed-in limits carry the same on/off states
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load your plan limits.");
     }
-  }, []);
+  }, [slug]);
   useEffect(() => {
     const t = window.setTimeout(() => void reload(), 0);
     return () => window.clearTimeout(t);
@@ -39,15 +81,17 @@ export function useToolLimits(slug: string) {
 }
 
 /** "Free plan: files up to 25 MB · 10 files per task · 7 of 10 tasks left this hour". */
-export function LimitLine({ plan, t, multi }: { plan: PdfLimits["plan"] | undefined; t: ToolLimit | null; multi: boolean }) {
+export function LimitLine({ plan, t, multi, daily }: { plan: PdfLimits["plan"] | undefined; t: ToolLimit | null; multi: boolean; daily?: PdfLimits["daily"] }) {
   if (!t || !plan) return <p className={s.limits}>&nbsp;</p>;
   const parts = [`files up to ${t.maxMb} MB`];
   if (multi) parts.push(`${t.maxFiles} files per task`);
-  if (t.perHour > 0) parts.push(`${Math.max(0, t.perHour - t.usedThisHour)} of ${t.perHour} tasks left this hour`);
+  // Free accounts and guests have a daily count across all tools; otherwise the hourly count per tool.
+  if (daily && daily.limit > 0) parts.push(`${Math.max(0, daily.limit - daily.used)} of ${daily.limit} tasks left today`);
+  else if (t.perHour > 0) parts.push(`${Math.max(0, t.perHour - t.usedThisHour)} of ${t.perHour} tasks left this hour`);
   else parts.push("no hourly limit");
   return (
     <p className={s.limits} data-testid="pdf-limits">
-      <span className={cx(s.planChip, plan !== "free" && s.planPro)}>{planName(plan)}</span> {parts.join(" · ")}
+      <span className={cx(s.planChip, plan !== "free" && plan !== "guest" && s.planPro)}>{plan === "guest" ? "Free · no sign-up" : planName(plan)}</span> {parts.join(" · ")}
     </p>
   );
 }
@@ -172,7 +216,7 @@ export type TaskState =
  * One task: client pre-check, server check + record (POST /pdf-tools/usage), then the work.
  * A plan limit opens the Upgrade popup instead of running.
  */
-export function useTask(slug: string, limits: PdfLimits | null, reloadLimits: (fresh?: boolean) => Promise<void>) {
+export function useTask(slug: string, limits: PdfLimits | null, reloadLimits: (fresh?: boolean, doneFrom?: TaskCounts) => Promise<void>) {
   const [state, setState] = useState<TaskState>({ phase: "idle" });
   const [hit, setHit] = useState<LimitHit | null>(null);
   const busy = useRef(false);
@@ -186,6 +230,8 @@ export function useTask(slug: string, limits: PdfLimits | null, reloadLimits: (f
       if (busy.current) return;
       busy.current = true;
       let taskId: string | null = null;
+      // counts before this task (the start call below can change the cached copy in place)
+      const before: TaskCounts = { daily: limits?.daily?.used, hour: limits?.tools[slug]?.usedThisHour };
       try {
         if (limits) {
           const pre = precheck(limits, slug, files, opts?.feature);
@@ -199,7 +245,8 @@ export function useTask(slug: string, limits: PdfLimits | null, reloadLimits: (f
         // a check that can refuse the task before it is counted (e.g. the Urdu text shaper did not load)
         if (opts?.before) await opts.before();
         // Server tools check + record the task on the upload itself.
-        const blocked = opts?.serverRecords ? null : await startTask(slug, files, opts?.feature, (id) => (taskId = id));
+        // Signed out: every task (server tools too) starts with the guest start call (bot check, daily quota, upload grant).
+        const blocked = opts?.serverRecords && !isGuestSession() ? null : await startTask(slug, files, opts?.feature, (id) => (taskId = id));
         if (blocked) {
           setState({ phase: "idle" });
           if (blocked.reason === "unavailable" || blocked.reason === "other") setState({ phase: "error", message: blocked.message });
@@ -210,7 +257,7 @@ export function useTask(slug: string, limits: PdfLimits | null, reloadLimits: (f
         setState({ phase: "working", note: "Working on your file…" });
         const out = await work((note, progress) => setState({ phase: "working", note, progress }));
         setState({ phase: "done", ...out });
-        void reloadLimits(true);
+        void reloadLimits(true, before);
       } catch (err) {
         const hitErr = limitHitFrom(err);
         if (hitErr && hitErr.reason !== "unavailable" && hitErr.reason !== "other") {
@@ -279,6 +326,7 @@ export function ErrorNote({ message, onClose }: { message: string; onClose?: () 
 /** Result: download + start over + next tools. Auto-downloads once. */
 export function ResultCard({ slug, file, count, note, onReset }: { slug: string; file: OutFile; count: number; note?: string; onReset: () => void }) {
   const fired = useRef(false);
+  const guest = useRunnerMode() === "guest";
   useEffect(() => {
     if (fired.current) return;
     fired.current = true;
@@ -310,6 +358,17 @@ export function ResultCard({ slug, file, count, note, onReset }: { slug: string;
           <RotateCcw size={16} aria-hidden="true" /> Start over
         </button>
       </div>
+      {/* After the download: the resume builder (signed out: register first, then the new-resume screen). */}
+      <div className={s.cta} data-testid="pdf-resume-cta">
+        <FileText size={22} aria-hidden="true" />
+        <div>
+          <b>Resume bhi banana hai?</b>
+          <span>260+ ATS-friendly templates, free to start.</span>
+        </div>
+        <Link href={guest ? "/register?next=/user/new" : "/user/new"} className={s.ctaBtn} data-testid="pdf-resume-cta-link">
+          Free ATS resume banayein
+        </Link>
+      </div>
       {next.length > 0 && (
         <div className={s.next}>
           <span>Continue with</span>
@@ -317,7 +376,7 @@ export function ResultCard({ slug, file, count, note, onReset }: { slug: string;
             {next.map((t) => (
               <li key={t.slug}>
                 <Link
-                  href={pdfToolHref(t.slug)}
+                  href={guest ? `/tools/pdf/${t.slug}#use` : pdfToolHref(t.slug)}
                   className={s.nextItem}
                   onClick={isPdf ? () => handOff(file, t.slug) : undefined}
                   title={isPdf ? `Open ${file.name} in ${t.title}` : undefined}
@@ -340,19 +399,20 @@ const REASON_TITLE: Record<string, string> = {
   files: "Too many files for your plan",
   file_size: "This file is too big for your plan",
   hourly: "Hourly limit reached",
+  daily: "Daily limit reached",
   pro_feature: "Pro feature",
 };
 
 export function UpgradeDialog({ hit, tool, onClose }: { hit: LimitHit; tool: ToolLimit | null; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   useEscapeClose(onClose);
-  useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null;
-    box.current?.querySelector<HTMLElement>("[data-primary]")?.focus();
-    return () => prev?.focus?.();
-  }, []);
+  useDialogFocus(box, "[data-primary]");
   const mins = hit.retryAfter ? Math.max(1, Math.ceil(hit.retryAfter / 60)) : null;
+  const hours = hit.retryAfter ? Math.max(1, Math.ceil(hit.retryAfter / 3600)) : null;
   const pro = tool?.pro;
+  // Signed out: after sign-up the visitor lands back in this tool inside the dashboard.
+  const here = (usePathname() || "").split("/").filter(Boolean).pop() || "";
+  const back = /^[a-z-]{2,40}$/.test(here) && findPdfTool(here) ? pdfToolHref(here) : "/user/pdf-tools";
   if (typeof document === "undefined") return null;
   return createPortal(
     <div className={s.back} role="presentation" onClick={onClose}>
@@ -363,12 +423,20 @@ export function UpgradeDialog({ hit, tool, onClose }: { hit: LimitHit; tool: Too
         <div className={s.crown} aria-hidden="true">
           <Crown size={22} />
         </div>
-        <h2 id="pdf-up-title">{hit.upgrade ? "Upgrade your plan" : REASON_TITLE[hit.reason] || "Limit reached"}</h2>
-        {hit.upgrade && <p className={s.dlgSub}>{REASON_TITLE[hit.reason] || "Limit reached"}</p>}
+        <h2 id="pdf-up-title">{hit.signup ? "Create a free account" : hit.upgrade ? "Upgrade your plan" : REASON_TITLE[hit.reason] || "Limit reached"}</h2>
+        {(hit.upgrade || hit.signup) && <p className={s.dlgSub}>{REASON_TITLE[hit.reason] || "Limit reached"}</p>}
         <p className={s.dlgText}>
           {hit.message}
           {hit.reason === "hourly" && mins ? ` You can use it again in about ${mins} minute${mins === 1 ? "" : "s"}.` : ""}
+          {hit.reason === "daily" && hours ? ` Your next free task opens in about ${hours} hour${hours === 1 ? "" : "s"}.` : ""}
         </p>
+        {hit.signup && (
+          <ul className={s.signupList} role="list">
+            <li>Bigger files and more tasks every day</li>
+            <li>Your task history in one place</li>
+            <li>Free, no card needed. Files are still never kept.</li>
+          </ul>
+        )}
         {hit.upgrade && pro && tool && (
           <table className={s.cmp}>
             <thead>
@@ -400,9 +468,19 @@ export function UpgradeDialog({ hit, tool, onClose }: { hit: LimitHit; tool: Too
           </table>
         )}
         <div className={s.dlgActs}>
-          <button type="button" className={s.ghostBtn} onClick={onClose} data-primary={hit.upgrade ? undefined : true}>
-            {hit.upgrade ? "Not now" : "OK"}
+          <button type="button" className={s.ghostBtn} onClick={onClose} data-primary={hit.upgrade || hit.signup ? undefined : true}>
+            {hit.upgrade || hit.signup ? "Not now" : "OK"}
           </button>
+          {hit.signup && (
+            <>
+              <Link href={`/login?next=${encodeURIComponent(back)}`} className={s.ghostBtn}>
+                I have an account
+              </Link>
+              <Link href={`/register?next=${encodeURIComponent(back)}`} className={s.action} data-primary data-testid="pdf-signup">
+                <UserPlus size={16} aria-hidden="true" /> Create free account
+              </Link>
+            </>
+          )}
           {hit.upgrade && (
             <Link href="/contact" className={s.action} data-primary>
               <Crown size={16} aria-hidden="true" /> Upgrade to Pro

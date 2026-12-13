@@ -1,6 +1,7 @@
 "use client";
 
 import { ApiError, getApiUrl, getToken, tryRefreshSession } from "@/lib/api";
+import { takeGrant } from "./guest";
 
 /**
  * BUG-1752: server tools (Repair, Protect, Unlock, Word / Excel to PDF) upload with XMLHttpRequest so the
@@ -34,6 +35,12 @@ function send(path: string, form: FormData, onProgress: UploadProgress, processi
     xhr.open("POST", `${getApiUrl()}${path}`);
     const token = getToken();
     if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    else {
+      // Signed out: the single-use upload grant from /pdf-tools/guest/start (sent for /pdf-tools/run/<tool>)
+      const tool = /^\/pdf-tools\/run\/([a-z-]+)$/.exec(path)?.[1];
+      const grant = tool ? takeGrant(tool) : undefined;
+      if (grant) xhr.setRequestHeader("X-Pdf-Grant", grant);
+    }
     xhr.responseType = "arraybuffer";
     const t0 = Date.now();
     let last = 0;
@@ -73,6 +80,8 @@ export async function uploadWithProgress(path: string, form: FormData, onProgres
     body = null;
   }
   const o = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
-  const msg = typeof o.error === "string" && o.error !== "Internal Server Error" && o.error.length <= 160 ? o.error : `Request failed (${r.status})`;
+  // nginx answers 429 itself (plain HTML, no JSON) when one network sends too many uploads in a minute.
+  const fallback = r.status === 429 ? "Too many uploads from your network in a short time. Wait a minute and try again." : `Request failed (${r.status})`;
+  const msg = typeof o.error === "string" && o.error !== "Internal Server Error" && o.error.length <= 160 ? o.error : fallback;
   throw new ApiError(msg, r.status, body);
 }

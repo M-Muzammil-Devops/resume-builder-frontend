@@ -30,20 +30,26 @@
 .count { margin: 10px 0 16px; text-align: center; font-size: 13px; font-weight: 600; color: var(--mut, #a9b4d8); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 18px; margin: 0; padding: 0; list-style: none; }
 .card { display: flex; flex-direction: column; gap: 10px; height: 100%; padding: 10px; border-radius: 16px; color: var(--ink, #eef2ff); background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); transition: transform 0.2s, border-color 0.2s; }
-.card:hover, .card:focus-visible { transform: translateY(-4px); border-color: rgba(125, 170, 255, 0.75); outline: none; }
+.card:hover, .card:focus-within { transform: translateY(-4px); border-color: rgba(125, 170, 255, 0.75); outline: none; }
 .card img { display: block; width: 100%; height: auto; aspect-ratio: 340 / 481; object-fit: cover; object-position: top; border-radius: 9px; background: #fff; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3); }
 .meta { display: flex; flex-direction: column; gap: 3px; }
 .meta b { font-size: 14px; line-height: 1.25; }
 .meta small { font-size: 12px; color: var(--mut, #a9b4d8); }
 .meta em { margin-top: 4px; font-style: normal; font-size: 12.5px; font-weight: 700; color: #7dd3fc; }
+.preview { display: flex; flex-direction: column; gap: 10px; color: inherit; text-decoration: none; border-radius: 10px; }
+.preview:focus-visible, .use:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
+.use { margin-top: auto; display: inline-flex; white-space: nowrap; text-align: center; line-height: 1.2; align-items: center; justify-content: center; min-height: 36px; padding: 6px 10px; border-radius: 10px; font-size: 12.5px; font-weight: 700; color: #0b1020; background: #7dd3fc; text-decoration: none; }
+.use:hover { background: #bae6fd; }
 .more { display: flex; justify-content: center; margin-top: 26px; }
 .more button { padding: 11px 22px; border-radius: 12px; font: inherit; font-weight: 700; color: #fff; background: #2563eb; border: 0; cursor: pointer; }
 .more button:hover { filter: brightness(1.1); }
 .empty { text-align: center; padding: 40px 0; color: var(--mut, #a9b4d8); }
-@media (max-width: 600px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .card { padding: 8px; } .meta b { font-size: 13px; } .search { width: 100%; } }
+@media (max-width: 600px) { .use { font-size: 12px; padding: 6px; } .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .card { padding: 8px; } .meta b { font-size: 13px; } .search { width: 100%; } }
 :global(html[data-theme="light"]) .chip, :global(html[data-theme="light"]) .card, :global(html[data-theme="light"]) .seg, :global(html[data-theme="light"]) .search { background: rgba(255, 255, 255, 0.78); border-color: rgba(30, 41, 99, 0.16); }
 :global(html[data-theme="light"]) .chip:hover { color: #1d3fa8; background: #fff; }
 :global(html[data-theme="light"]) .chip.on, :global(html[data-theme="light"]) .seg button.on { color: #fff; background: #2563eb; }
 :global(html[data-theme="light"]) .meta em { color: #1d4ed8; }
+:global(html[data-theme="light"]) .use { color: #fff; background: #1d4ed8; }
+:global(html[data-theme="light"]) .use:hover { background: #1e40af; }
 :global(html[data-theme="light"]) .card img { box-shadow: 0 8px 20px rgba(30, 41, 99, 0.2); }
 @media (prefers-reduced-motion: reduce) { .card { transition: none; } .card:hover { transform: none; } }

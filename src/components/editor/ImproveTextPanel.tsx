@@ -5,12 +5,20 @@ import { ChevronDown, Lock, MapPin, X } from "lucide-react";
 import clsx from "clsx";
 import type { ImproveSuggestion } from "@/shared";
 import { ApiError, apiFetch } from "@/lib/api";
+import { AI_UPGRADE_NOTE, isAiPaidOnly, openUpgrade, useAiAccess } from "@/lib/aiAccess";
 import {
   analyzeResume,
   applySuggestionToSection,
   filterValidSuggestions,
 } from "@/lib/improveEngine";
 import { useEditorStore } from "@/store/editorStore";
+import dynamic from "next/dynamic";
+
+/** A3: loaded only when Improve Text opens. */
+const JobTailor = dynamic(() => import("@/components/editor/JobTailor").then((m) => m.JobTailor), {
+  ssr: false,
+  loading: () => <div className="mb-4 h-[188px] rounded-xl border border-[#d9e8df] bg-[#f6fbf8]" aria-hidden />,
+});
 
 type ToggleKey = "tailored" | "spellcheck" | "wording" | "recommendations";
 
@@ -53,6 +61,7 @@ export function ImproveTextPanel() {
     recommendations: true,
   });
   const [analyzed, setAnalyzed] = useState(false);
+  const { locked: aiLocked } = useAiAccess();
 
   const visible = useMemo(() => {
     return suggestions.filter((s) => {
@@ -112,6 +121,12 @@ export function ImproveTextPanel() {
     setSuggestions(local);
     setAnalyzed(true);
 
+    if (aiLocked) {
+      // Free plan: the local checks above are the whole result. No AI request is made.
+      setLoading(false);
+      return;
+    }
+
     try {
       const res = await apiFetch<{ suggestions: ImproveSuggestion[] }>("/ai/improve", {
         method: "POST",
@@ -128,7 +143,9 @@ export function ImproveTextPanel() {
       }
       setSuggestions(merged.slice(0, 16));
     } catch (err) {
-      if (err instanceof ApiError && err.status === 429) {
+      if (isAiPaidOnly(err)) {
+        setError(null);
+      } else if (err instanceof ApiError && err.status === 429) {
         setError("Too many AI requests. Wait a minute and try again.");
       } else if (err instanceof ApiError && err.status === 401) {
         setError("Sign in to get AI suggestions. The local checks above still work.");
@@ -150,6 +167,7 @@ export function ImproveTextPanel() {
 
   function canApply(s: ImproveSuggestion) {
     if (!s.sectionId || !s.original) return false;
+    if (s.adviceOnly) return false;
     if (s.category === "recommendation") {
       const adviceOnly =
         s.suggestion.toLowerCase().startsWith("expand the summary") ||
@@ -169,14 +187,15 @@ export function ImproveTextPanel() {
           type="button"
           aria-label="Close improve text"
           onClick={() => setActivePanel(null)}
-          className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded-md p-1 text-[#9aa3ad] hover:bg-[#f1f3f5] hover:text-[#4b5563]"
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded-md p-1 text-[#626b76] hover:bg-[#f1f3f5] hover:text-[#4b5563]"
         >
           <X size={18} />
         </button>
       </div>
 
       <div className="rb-scroll flex-1 overflow-y-auto px-3.5 py-4">
-        <label className="mb-1.5 block text-[12px] text-[#8b939e]">Document Language</label>
+        <JobTailor />
+        <label className="mb-1.5 block text-[12px] text-[#626b76]">Document Language</label>
         <div className="relative mb-2">
           <button
             type="button"
@@ -221,10 +240,11 @@ export function ImproveTextPanel() {
                   type="button"
                   role="switch"
                   aria-checked={toggles[t.key]}
+                  aria-label={t.label}
                   onClick={() => setToggles((prev) => ({ ...prev, [t.key]: !prev[t.key] }))}
                   className={clsx(
                     "relative h-[20px] w-[36px] cursor-pointer rounded-full transition",
-                    toggles[t.key] ? "bg-[#5aaa7a]" : "bg-[#cfd4db]"
+                    toggles[t.key] ? "bg-[#2f7a53]" : "bg-[#cfd4db]"
                   )}
                 >
                   <span
@@ -243,10 +263,22 @@ export function ImproveTextPanel() {
           type="button"
           onClick={runImprove}
           disabled={loading || !resume}
-          className="mt-1.5 w-full cursor-pointer rounded-lg bg-[#5aaa7a] px-3 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#4d966b] disabled:cursor-not-allowed disabled:opacity-60"
+          className="mt-1.5 w-full cursor-pointer rounded-lg bg-[#2f7a53] px-3 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#256944] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading ? "Analyzing…" : analyzed ? "Re-analyze Resume" : "Analyze Resume"}
         </button>
+
+        {aiLocked && (
+          <div data-testid="improve-ai-locked" className="mt-3 rounded-lg border border-[#e6dfc8] bg-[#fffaf0] px-3 py-2 text-xs text-[#5b4410]">
+            <p className="flex items-center gap-1.5 font-semibold">
+              <Lock size={12} aria-hidden="true" /> AI suggestions: Pro
+            </p>
+            <p className="mt-0.5 leading-snug">{AI_UPGRADE_NOTE} Spelling, wording and tips below are checked on your device.</p>
+            <button type="button" data-testid="improve-upgrade" onClick={openUpgrade} className="mt-1.5 rounded-md bg-[#7a5a14] px-2.5 py-1 text-[12px] font-semibold text-white hover:bg-[#654a0f]">
+              Upgrade
+            </button>
+          </div>
+        )}
 
         {loading && (
           <p className="mt-3 text-sm text-[#6b7280]">Analyzing resume…</p>
@@ -279,10 +311,10 @@ export function ImproveTextPanel() {
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-[#5aaa7a]">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-[#2f7a53]">
                       {CATEGORY_LABEL[s.category]}
                     </span>
-                    <span className="text-[11px] capitalize text-[#9aa3ad]">{s.severity}</span>
+                    <span className="text-[11px] capitalize text-[#626b76]">{s.severity}</span>
                   </div>
 
                   {s.locationLabel && (
@@ -293,12 +325,12 @@ export function ImproveTextPanel() {
                   )}
 
                   {s.original ? (
-                    <p className="mt-2 text-sm text-[#8b939e] line-through decoration-[#c5cbd3]">
+                    <p className="mt-2 text-sm text-[#626b76] line-through decoration-[#c5cbd3]">
                       {s.original}
                     </p>
                   ) : null}
                   <p className="mt-0.5 text-sm font-medium text-[#3a414a]">{s.suggestion}</p>
-                  <p className="mt-1 text-xs text-[#8b939e]">{s.reason}</p>
+                  <p className="mt-1 text-xs text-[#626b76]">{s.reason}</p>
 
                   <div className="mt-3 flex items-center gap-2">
                     {s.sectionId && (
@@ -314,7 +346,7 @@ export function ImproveTextPanel() {
                       <button
                         type="button"
                         onClick={() => applySuggestion(s)}
-                        className="cursor-pointer rounded-md bg-[#5aaa7a] px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#4d966b]"
+                        className="cursor-pointer rounded-md bg-[#2f7a53] px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#256944]"
                       >
                         Apply
                       </button>

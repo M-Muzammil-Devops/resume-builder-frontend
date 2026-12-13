@@ -5,7 +5,9 @@ import { FileText, X } from "lucide-react";
 import { findPdfTool, runsOnServer } from "@/components/nav/tools";
 import { formatBytes } from "@/lib/pdf/limits";
 import { apiFetch } from "@/lib/api";
+import { runHeaders } from "@/lib/pdf/guest";
 import { closeDoc, openForRender, type PdfDoc } from "@/lib/pdf/pdfjs";
+import { useRunnerMode } from "./mode";
 import { ActionButton, Dropzone, ErrorNote, LimitLine, ResultCard, UpgradeDialog, Working, cx, undecodableImages, uploadHit, useTask, useToolLimits } from "./kit";
 import { usePdfDoc } from "./pages";
 import type { OutFile } from "@/lib/pdf/zip";
@@ -21,7 +23,7 @@ export function Head({ slug, limits, multi }: { slug: string; limits: Limits; mu
     <div className={s.head}>
       <h2 className={s.title}>{tool.title}</h2>
       <p className={s.blurb}>{tool.blurb}</p>
-      <LimitLine plan={limits.limits?.plan} t={limits.tool} multi={multi} />
+      <LimitLine plan={limits.limits?.plan} t={limits.tool} multi={multi} daily={limits.limits?.daily} />
     </div>
   );
 }
@@ -32,6 +34,7 @@ export function Head({ slug, limits, multi }: { slug: string; limits: Limits; mu
  * upload is deleted right after) and the tool continues with the unlocked copy.
  */
 function UnlockPrompt({ file, onUnlocked, onIgnore }: { file: File; onUnlocked: (f: File) => void; onIgnore?: () => void }) {
+  const guest = useRunnerMode() === "guest";
   const [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -46,7 +49,8 @@ function UnlockPrompt({ file, onUnlocked, onIgnore }: { file: File; onUnlocked: 
       const body = new FormData();
       body.append("password", pw);
       body.append("file", file, file.name);
-      const res = await apiFetch<Response>("/pdf-tools/run/unlock", { method: "POST", body });
+      // Signed out: this server step is a guest task of its own (bot check + daily quota, then a single-use upload grant)
+      const res = await apiFetch<Response>("/pdf-tools/run/unlock", { method: "POST", body, headers: await runHeaders("unlock", file) });
       const out = new Uint8Array(await res.arrayBuffer());
       onUnlocked(new File([out as BlobPart], file.name, { type: "application/pdf" }));
     } catch (err) {
@@ -77,7 +81,7 @@ function UnlockPrompt({ file, onUnlocked, onIgnore }: { file: File; onUnlocked: 
           Ignore this file
         </button>
       )}
-      <p className={s.muted}>The file is unlocked on our server and deleted right after (counts as one Unlock PDF task). Only unlock files you own or may open.</p>
+      <p className={s.muted}>The file is unlocked on our server and deleted right after (counts as one Unlock PDF task{guest ? " of your free tasks today" : ""}). Only unlock files you own or may open.</p>
     </form>
   );
 }

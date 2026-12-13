@@ -2,9 +2,13 @@
 .cvtb a,.cvtb button{font:inherit;color:#e2e8f0;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:8px;padding:7px 12px;cursor:pointer;text-decoration:none}
 .cvtb a:hover,.cvtb button:hover{background:rgba(255,255,255,.16)}
 .cvtb .cvtb-pri{background:var(--cv-accent,#2F80ED);border-color:transparent;color:#fff}
+.cvtb .cvtb-use{background:#16a34a;border-color:transparent;color:#fff;font-weight:700}
+.cvtb .cvtb-use:hover{background:#15803d}
 .cvtb .cvtb-on{outline:2px solid #fff}
 .cvtb .cvtb-t{flex:1;min-width:140px;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cvtb .cvtb-h{flex-basis:100%;font-weight:500;font-size:12px;opacity:.7}
 .cvtb .cvtb-sz{display:flex;gap:4px}
 @media (max-width:860px){.cv-page{width:auto!important;max-width:210mm;padding:20px 16px!important;min-height:0!important}}
 @media print{.cvtb{display:none!important}}
+/* SEO: the page <h1> is visually hidden (the toolbar already shows the same title); it is removed from "Download HTML". */
+.cv-seo-h1{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}

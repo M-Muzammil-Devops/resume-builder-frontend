@@ -5,12 +5,14 @@ import { markSkillFocus } from "@/lib/focusQueue";
 import {
   ADDABLE_SECTIONS,
   TEMPLATES,
+  TEMPLATE_STARTER_CONTENT,
   applyPresetStructure,
   buildTemplateDesign,
   createId,
   defaultSectionSettings,
   markNewEntries,
   pruneSampleMarks,
+  markSampleContent,
   touchSampleValue,
   resolveLandingPreset,
   type ResumeDesign,
@@ -21,7 +23,7 @@ import {
 } from "@/shared";
 
 export type SaveStatus = "idle" | "saving" | "saved" | "error";
-export type ActivePanel = null | "improve" | "templates" | "design" | "share";
+export type ActivePanel = null | "improve" | "templates" | "design" | "share" | "guide" | "ats" | "rearrange";
 export type EditorModal = null | "ats" | "rearrange" | "addSection" | "preview" | "download";
 
 export type ImproveFocus = {
@@ -61,6 +63,8 @@ type EditorState = {
   removeItem: (sectionId: string, itemId: string) => void;
   moveItem: (sectionId: string, itemId: string, delta: -1 | 1) => void;
   removeSection: (sectionId: string) => void;
+  /** Guided edit "Reset this section": starter text again (marked sample, so it never exports). Undo restores. */
+  resetSection: (sectionId: string) => void;
   setSaveStatus: (status: SaveStatus) => void;
   setActivePanel: (panel: ActivePanel) => void;
   setModal: (modal: EditorModal) => void;
@@ -74,6 +78,13 @@ type EditorState = {
   /** BUG-1240b: the user re-typed a field to its sample value; it is no longer untouched sample. */
   touchSample: (value: string) => void;
 };
+
+function withFreshItemIds<T extends ResumeSection>(section: T): T {
+  const rec = section as unknown as { items?: { id: string }[]; categories?: { id: string }[] };
+  rec.items?.forEach((it) => (it.id = createId("item")));
+  rec.categories?.forEach((c) => (c.id = createId("cat")));
+  return section;
+}
 
 function emptySection(type: Exclude<SectionType, "header">): ResumeSection {
   const id = createId(type);
@@ -339,6 +350,67 @@ function cloneDoc(doc: ResumeDocument): ResumeDocument {
   return JSON.parse(JSON.stringify(doc)) as ResumeDocument;
 }
 
+/**
+ * The design (and column structure) a template gives a resume, before the user's own Page Setup and alignment
+ * choices are carried over. Also the baseline for "Reset to template look" (Plan A).
+ */
+export function templateDesignFor(
+  document: ResumeDocument,
+  template: TemplateMeta
+): { design: ResumeDesign; content: ResumeDocument["content"] } {
+    const meta = TEMPLATES.find((t) => t.id === template.id) ?? template;
+    const preset =
+      resolveLandingPreset(meta.id) ||
+      resolveLandingPreset(document.templateId) ||
+      resolveLandingPreset(meta.layoutKey);
+
+    let design: ResumeDesign;
+    let content = document.content;
+
+    if (preset) {
+      design = {
+        ...buildTemplateDesign(preset.id),
+        // Keep catalog accent/font when picking a department variant
+        accentColor: meta.accentColor || preset.accentColor,
+        inkColor: preset.inkColor || document.design.inkColor || "#343334",
+        fontFamily: meta.fontFamily || preset.fontFamily,
+      };
+      content = applyPresetStructure(document.content, preset);
+    } else {
+      const headerStyle =
+        meta.layoutKey === "stylish"
+          ? "banner"
+          : meta.layoutKey === "classic" || meta.layoutKey === "timeline"
+            ? "centered"
+            : "default";
+      const columnLayout =
+        meta.layoutKey === "classic" ||
+        meta.layoutKey === "timeline" ||
+        meta.layoutKey === "single-column"
+          ? "single"
+          : meta.layoutKey === "compact" || meta.layoutKey === "ivy-league"
+            ? "wide-right"
+            : "wide-left";
+      design = {
+        ...document.design,
+        accentColor: meta.accentColor,
+        fontFamily: meta.fontFamily,
+        headerStyle,
+        columnLayout,
+        background: "white",
+        inkColor: document.design.inkColor || "#343334",
+        photoPosition: "right",
+        titlePlacement: "below",
+        sectionHeadingStyle: "underline",
+        contactLayout: "row",
+        entryLayout: "side-meta",
+        listColumns: undefined,
+        density: undefined,
+      };
+    }
+  return { design, content };
+}
+
 export const useEditorStore = create<EditorState>((set, get) => ({
   document: null,
   saveStatus: "idle",
@@ -372,6 +444,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     let next = input;
     if (current.content.sampleFields && next.content && !next.content.sampleFields) {
       next = { ...next, content: { ...next.content, sampleFields: current.content.sampleFields } };
+    }
+    // Rearrange: hidden sections stay hidden across edits that rebuild the content object.
+    if (current.content.hiddenSectionIds && next.content && !("hiddenSectionIds" in next.content)) {
+      next = { ...next, content: { ...next.content, hiddenSectionIds: current.content.hiddenSectionIds } };
     }
     next = { ...next, content: pruneSampleMarks(next.content) };
     const unchanged =
@@ -468,7 +544,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       content: {
         ...document.content,
         sections: document.content.sections.map((s) =>
-          s.id === sectionId ? updater(s) : s
+          s.id === sectionId ? currentRoleFirst(s, updater(s)) : s
         ),
       },
     });
@@ -478,55 +554,23 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     const { document } = get();
     if (!document) return;
     const meta = TEMPLATES.find((t) => t.id === template.id) ?? template;
-    const preset =
-      resolveLandingPreset(meta.id) ||
-      resolveLandingPreset(document.templateId) ||
-      resolveLandingPreset(meta.layoutKey);
-
-    let design: ResumeDesign;
-    let content = document.content;
-
-    if (preset) {
-      design = {
-        ...buildTemplateDesign(preset.id),
-        // Keep catalog accent/font when picking a department variant
-        accentColor: meta.accentColor || preset.accentColor,
-        inkColor: preset.inkColor || document.design.inkColor || "#343334",
-        fontFamily: meta.fontFamily || preset.fontFamily,
-      };
-      content = applyPresetStructure(document.content, preset);
-    } else {
-      const headerStyle =
-        meta.layoutKey === "stylish"
-          ? "banner"
-          : meta.layoutKey === "classic" || meta.layoutKey === "timeline"
-            ? "centered"
-            : "default";
-      const columnLayout =
-        meta.layoutKey === "classic" ||
-        meta.layoutKey === "timeline" ||
-        meta.layoutKey === "single-column"
-          ? "single"
-          : meta.layoutKey === "compact" || meta.layoutKey === "ivy-league"
-            ? "wide-right"
-            : "wide-left";
-      design = {
-        ...document.design,
-        accentColor: meta.accentColor,
-        fontFamily: meta.fontFamily,
-        headerStyle,
-        columnLayout,
-        background: "white",
-        inkColor: document.design.inkColor || "#343334",
-        photoPosition: "right",
-        titlePlacement: "below",
-        sectionHeadingStyle: "underline",
-        contactLayout: "row",
-        entryLayout: "side-meta",
-        listColumns: undefined,
-        density: undefined,
-      };
-    }
+    const base = templateDesignFor(document, template);
+    let design = base.design;
+    const content = base.content;
+    // Page Setup and Alignments & Layouts are the user's choices: they survive a template switch.
+    const prev = document.design;
+    design = {
+      ...design,
+      pageSize: prev.pageSize || design.pageSize,
+      ...(prev.marginXIn !== undefined ? { marginXIn: prev.marginXIn } : {}),
+      ...(prev.marginYIn !== undefined ? { marginYIn: prev.marginYIn } : {}),
+      ...(prev.headerAlign ? { headerAlign: prev.headerAlign } : {}),
+      ...(prev.dateAlign ? { dateAlign: prev.dateAlign } : {}),
+      ...(prev.locationAlign ? { locationAlign: prev.locationAlign } : {}),
+      ...(prev.skillsArrangement ? { skillsArrangement: prev.skillsArrangement } : {}),
+    };
+    // A new template starts on its own look.
+    delete design.lookId;
 
     get().commitDocument({
       ...document,
@@ -562,6 +606,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     get().commitDocument({
       ...document,
       content: {
+        ...document.content,
         sections: [...document.content.sections, section],
         leftColumnIds,
         rightColumnIds,
@@ -578,6 +623,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     get().commitDocument({
       ...document,
       content: {
+        ...document.content,
+        ...(document.content.hiddenSectionIds ? { hiddenSectionIds: document.content.hiddenSectionIds.filter((id) => id !== sectionId) } : {}),
         sections: document.content.sections.filter((s) => s.id !== sectionId),
         leftColumnIds: document.content.leftColumnIds.filter((id) => id !== sectionId),
         rightColumnIds: document.content.rightColumnIds.filter((id) => id !== sectionId),
@@ -586,12 +633,34 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     set({ selectedSectionId: null });
   },
 
+  resetSection: (sectionId) => {
+    const { document } = get();
+    if (!document) return;
+    const current = document.content.sections.find((s) => s.id === sectionId);
+    if (!current || current.type === "header") return;
+    // BUG-1850: the template starter's real sample text (e.g. the full summary), else the blank-entry starter.
+    const fromStarter = TEMPLATE_STARTER_CONTENT.sections.find((x) => x.type === current.type);
+    const starter = fromStarter ? withFreshItemIds(structuredClone(fromStarter)) : emptySection(current.type as Exclude<SectionType, "header">);
+    const fresh = { ...starter, id: current.id, title: current.title, ...("settings" in current && current.settings ? { settings: current.settings } : {}) } as ResumeSection;
+    const marks = (markSampleContent({ sections: [fresh], leftColumnIds: [], rightColumnIds: [] } as ResumeDocument["content"]) as ResumeDocument["content"]).sampleFields ?? {};
+    get().commitDocument({
+      ...document,
+      content: {
+        ...document.content,
+        sections: document.content.sections.map((s) => (s.id === sectionId ? fresh : s)),
+        sampleFields: { ...(document.content.sampleFields ?? {}), ...marks },
+      },
+    });
+    set({ selectedItemId: null });
+  },
+
   removeItem: (sectionId, itemId) => {
     const { updateSection } = get();
     updateSection(sectionId, (s) => {
       if (s.type === "skills") {
         const categories = s.categories.filter((c) => c.id !== itemId);
-        if (!categories.length) return s;
+        // The last group is cleared instead of silently kept, so "Delete" always does what it says.
+        if (!categories.length) return { ...s, categories: [{ id: createId("cat"), name: "", skills: [] }] };
         return { ...s, categories };
       }
       if (!("items" in s) || !Array.isArray(s.items)) return s;
@@ -824,3 +893,21 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 }));
 
 export const ADDABLE_SECTION_OPTIONS = ADDABLE_SECTIONS;
+
+const isPresentDate = (v: unknown) => typeof v === "string" && v.trim().toLowerCase() === "present";
+
+/** A role that just became "I work here now" moves to the top of Experience (reverse-chronological order). */
+function currentRoleFirst(before: ResumeSection, after: ResumeSection): ResumeSection {
+  if (after.type !== "experience" || before.type !== "experience") return after;
+  const wasPresent = new Set(before.items.filter((it) => isPresentDate(it.endDate)).map((it) => it.id));
+  const idx = after.items.findIndex((it) => isPresentDate(it.endDate) && !wasPresent.has(it.id));
+  if (idx <= 0) return after;
+  const items = [...after.items];
+  const [moved] = items.splice(idx, 1);
+  // Behind any role that was already current, ahead of past roles.
+  let at = 0;
+  while (at < items.length && isPresentDate(items[at].endDate)) at += 1;
+  if (at >= idx) return after;
+  items.splice(at, 0, moved);
+  return { ...after, items };
+}

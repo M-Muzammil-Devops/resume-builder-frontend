@@ -14,6 +14,7 @@ import { SignatureDialog, type SigKind, type Signature } from "../../editor/Sign
 import { type EditorTool, objId, useEditor } from "../../editor/store";
 import edStyles from "../../editor/Editor.module.css";
 import { SinglePdfTool } from "../frame";
+import { useRunnerMode } from "../mode";
 import { runnerStyles as s } from "../kit";
 
 const TOOLS: EditorTool[] = ["select", "text"];
@@ -103,6 +104,8 @@ export default function SignPdf() {
   };
   const [fullName, setFullName] = useState("");
   // BUG-1665: optional certificate-based signature (self-signed, PAdES), made on the server
+  // The certificate signature needs an account (the certificate belongs to the account); the drawn/typed signature is free for everyone.
+  const guestMode = useRunnerMode() === "guest";
   const [digital, setDigital] = useState(false);
   // BUG-1734: a PDF that is already digitally signed (any signer): saving it again breaks that signature.
   const [alreadySigned, setAlreadySigned] = useState(false);
@@ -254,10 +257,16 @@ export default function SignPdf() {
               This PDF already has a digital signature. Signing it here saves a new copy, so readers will show the existing signature as invalid (changed after signing). A second digital signature cannot be added to it.
             </p>
           )}
-          <label className={s.check}>
-            <input type="checkbox" checked={digital} disabled={alreadySigned} onChange={(e) => setDigital(e.target.checked)} data-testid="sign-digital" /> Also add a digital signature (self-signed certificate)
-          </label>
-          {digital && (
+          {guestMode ? (
+            <p className={s.muted} data-testid="sign-digital-guest">
+              A certificate-based digital signature needs a free account. <a href="/register?next=/user/pdf-tools/sign">Create one</a> to add it.
+            </p>
+          ) : (
+            <label className={s.check}>
+              <input type="checkbox" checked={digital} disabled={alreadySigned} onChange={(e) => setDigital(e.target.checked)} data-testid="sign-digital" /> Also add a digital signature (self-signed certificate)
+            </label>
+          )}
+          {digital && !guestMode && (
             <>
               <label className={edStyles.label} htmlFor="sign-reason">
                 Reason (optional)

@@ -11,7 +11,7 @@ import {
 } from "@/shared";
 import { EditorShell } from "@/components/editor/EditorShell";
 import { SplashLoader } from "@/components/editor/SplashLoader";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, getToken, getRefreshToken } from "@/lib/api";
 import { useEditorStore } from "@/store/editorStore";
 
 /** Older resumes may lack chrome fields — fill from landing preset without wiping text. */
@@ -66,6 +66,11 @@ export default function EditorPage() {
     let cancelled = false;
 
     async function load() {
+      // BUG-1822: signed out (no access or refresh token): go to login without a 401 request first.
+      if (!getToken() && !getRefreshToken()) {
+        window.location.assign(`/login?next=${encodeURIComponent(`/user/editor/${id}`)}`);
+        return;
+      }
       setLoading(true);
       setError(null);
       try {

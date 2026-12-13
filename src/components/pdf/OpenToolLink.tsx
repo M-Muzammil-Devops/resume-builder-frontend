@@ -17,8 +17,15 @@ export function OpenToolLink({ slug, title, className }: { slug: string; title: 
         {TOOL_OFF_MESSAGE(title)}
       </p>
     );
+  // Signed out + guest mode: a plain in-page anchor (a real hashchange) that opens the tool right here.
+  if (signedIn === false && status.guestOn)
+    return (
+      <a href="#use" className={className} data-testid="open-tool">
+        Use {title} free, no sign-up <ArrowRight size={16} aria-hidden="true" />
+      </a>
+    );
   return (
-    <Link href={toolLink(slug, true, signedIn)} className={className} data-testid="open-tool">
+    <Link href={toolLink(slug, true, signedIn, false, status.guestOn)} className={className} data-testid="open-tool">
       {signedIn === false ? `Log in to use ${title}` : `Open ${title}`} <ArrowRight size={16} aria-hidden="true" />
     </Link>
   );
@@ -30,7 +37,7 @@ export function ToolCardLink({ slug, live, className, children }: { slug: string
   const status = useToolStatus();
   if (status.isOff(slug)) return null;
   return (
-    <Link href={toolLink(slug, live, signedIn)} className={className}>
+    <Link href={toolLink(slug, live, signedIn, false, status.guestOn)} className={className}>
       {children}
     </Link>
   );

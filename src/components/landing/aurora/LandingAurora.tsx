@@ -840,7 +840,7 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
               </article>
               <article className={cx(s.glass, s.fcard)} data-reveal data-tilt="5">
                 <h3>AI improve</h3>
-                <p>Make a line shorter, longer, or clearer, or fix its grammar. You choose what to keep.</p>
+                <p>On Pro: make a line shorter, longer, or clearer, or fix its grammar. You choose what to keep.</p>
                 <div className={s.ba}>
                   <p className={s.before}><small>Before</small>{AI_BEFORE}</p>
                   <p className={s.after}><small>After</small>{AI_AFTER}</p>
@@ -882,6 +882,8 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
                 <ul>
                   <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>Resume editor and templates</li>
                   <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>PDF download</li>
+                  <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>DOCX export</li>
+                  <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>Share links that expire</li>
                   <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>ATS check</li>
                 </ul>
                 <Link href="/register" className={cx(s.ghost, s.block)}>Create free account</Link>
@@ -892,8 +894,8 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
                 <p className={s.amt}>Soon<small>{billing === "monthly" ? "monthly plan" : "yearly plan"}</small></p>
                 <ul>
                   <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>Unlimited resumes</li>
-                  <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>DOCX export</li>
-                  <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>Share links that expire</li>
+                  <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>AI writing tools</li>
+                  <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>Pro templates</li>
                   <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>PDF tools: bigger files, up to 20 files at once</li>
                 </ul>
                 <Link href="/register" className={cx(s.btn, s.btnLight, s.block)}>

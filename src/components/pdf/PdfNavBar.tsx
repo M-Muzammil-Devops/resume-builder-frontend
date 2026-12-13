@@ -63,7 +63,7 @@ export function PdfNavBar({ inApp = false, className }: { inApp?: boolean; class
   };
   const href = (slug: string) => {
     const t = findPdfTool(slug);
-    return toolLink(slug, Boolean(t?.live), signedIn, inApp);
+    return toolLink(slug, Boolean(t?.live), signedIn, inApp, status.guestOn);
   };
   const isCur = (slug: string) => pathname.endsWith(`/${slug}`);
   const convertGroups = PDF_TOOL_GROUPS.filter((g) => g.id === "convert-to" || g.id === "convert-from");

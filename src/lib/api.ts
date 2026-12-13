@@ -45,6 +45,7 @@ export function clearToken() {
   if (typeof window === "undefined") return;
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(REFRESH_KEY);
+  window.dispatchEvent(new Event("rb-session-cleared"));
   // BUG-1731: saved Sign PDF signatures (rb_sigs:<user>) and the "remember" choice leave with the session.
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {

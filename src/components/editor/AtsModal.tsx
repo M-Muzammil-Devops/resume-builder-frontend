@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { ApiError, apiFetch } from "@/lib/api";
+import { useAiAccess } from "@/lib/aiAccess";
 import { jobDescriptionRejection } from "@/lib/atsEngine";
 import { refineAtsReport, scoreAgainstLabel } from "@/lib/atsChecker";
 import {
@@ -30,6 +31,7 @@ import {
 } from "@/lib/atsAdvanced";
 import { useEditorStore } from "@/store/editorStore";
 import { useEscapeClose } from "@/hooks/useEscapeClose";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import a from "@/components/ats/AtsChecker.module.css";
 
 const cx = (...n: Array<string | false | null | undefined>) => n.filter(Boolean).join(" ");
@@ -103,12 +105,16 @@ export function AtsModal() {
   const [sevFilter, setSevFilter] = useState<"all" | "high" | "medium" | "low">("all");
   const [fix, setFix] = useState<{ issue: AtsIssue; text: string; changes: string[]; source: AtsRewrite["source"] } | null>(null);
   const [fixBusy, setFixBusy] = useState<string | null>(null);
+  const { locked: aiLocked } = useAiAccess();
   const [toast, setToast] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const seq = useRef(0);
 
   const close = useCallback(() => setModal(null), [setModal]);
   useEscapeClose(close);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // BUG-1860: focus moves into the report, Tab stays inside it, Esc gives it back to "Open full ATS report".
+  useDialogFocus(dialogRef, 'button[aria-label="Close"]');
 
   const showToast = (t: string) => {
     setToast(t);
@@ -285,7 +291,7 @@ export function AtsModal() {
 
   return (
     <div className={a.back} role="presentation" onClick={close}>
-      <div className={a.root} role="dialog" aria-modal="true" aria-labelledby="ats-title" onClick={(e) => e.stopPropagation()} style={{ position: "relative" }}>
+      <div ref={dialogRef} className={a.root} role="dialog" aria-modal="true" aria-labelledby="ats-title" onClick={(e) => e.stopPropagation()} style={{ position: "relative" }}>
         <header className={a.head}>
           <span className={a.headIco} aria-hidden="true">
             <FileSearch size={19} />
@@ -448,7 +454,7 @@ export function AtsModal() {
                           )}
                           {i.fixable && i.fieldPath && (
                             <button type="button" className={cx(a.btn, a.sm, a.primary)} onClick={() => void fixWithAi(i)} disabled={fixBusy !== null}>
-                              <Wand2 size={13} aria-hidden="true" /> {fixBusy === i.id ? "Rewriting…" : "Fix with AI"}
+                              <Wand2 size={13} aria-hidden="true" /> {fixBusy === i.id ? "Rewriting…" : aiLocked ? "Fix with ATS rules" : "Fix with AI"}
                             </button>
                           )}
                         </div>

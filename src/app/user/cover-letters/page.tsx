@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/a11y/ConfirmDialog";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Download, FileText, Mail, RefreshCw, Save, Sparkles, Trash2 } from "lucide-react";
@@ -47,6 +48,8 @@ function CoverLettersView() {
   const [msg, setMsg] = useState<{ tone: "ok" | "err" | "info"; text: string } | null>(null);
   const [dialog, setDialog] = useState<null | { resumeId?: string; role?: string; company?: string; jd?: string }>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** BUG-1865: the letter as it was just before the last Regenerate, so it can be put back. */
+  const [previous, setPrevious] = useState<null | { id: string; title: string; body: string; tone: LetterTone; targetRole: string | null; targetCompany: string | null }>(null);
 
   const fill = useCallback((l: CoverLetter) => {
     setLetter(l);
@@ -143,10 +146,11 @@ function CoverLettersView() {
     return () => window.removeEventListener("beforeunload", onBefore);
   }, [dirty]);
 
-  function select(id: string) {
+  async function select(id: string) {
     if (id === selectedId) return;
-    if (dirty && !window.confirm("You have unsaved changes. Discard them?")) return;
+    if (dirty && !(await confirmDialog({ title: "Discard unsaved changes?", body: "You have unsaved changes in this letter.", confirmLabel: "Discard", danger: true }))) return;
     setMsg(null);
+    setPrevious(null);
     setSelectedId(id);
     setQuery(id);
   }
@@ -184,7 +188,17 @@ function CoverLettersView() {
       setDialog({});
       return;
     }
-    if (dirty && !window.confirm("Regenerating replaces the letter text with a new version. Continue?")) return;
+    if (
+      body.trim() &&
+      !(await confirmDialog({
+        title: "Replace your letter with a new version?",
+        body: dirty ? "Your unsaved edits will be lost. You can restore the previous version afterwards." : "The current text will be replaced. You can restore the previous version afterwards.",
+        confirmLabel: "Replace letter",
+        danger: true,
+      }))
+    )
+      return;
+    const before = { id: letter.id, title: title.trim() || letter.title, body, tone, targetRole: role.trim() || null, targetCompany: company.trim() || null };
     setBusy("regen");
     setMsg(null);
     try {
@@ -197,9 +211,30 @@ function CoverLettersView() {
       }
       fill(next);
       upsert(next);
+      if (before.body.trim()) setPrevious(before);
       setMsg({ tone: "ok", text: `New ${toneLabel(next.tone).toLowerCase()} version written from your latest resume.` });
     } catch (err) {
       setMsg({ tone: "err", text: err instanceof ApiError ? err.message : "Could not regenerate. Please try again." });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function restorePrevious() {
+    if (!letter || !previous || previous.id !== letter.id) return;
+    setBusy("save");
+    try {
+      const res = await apiFetch<{ coverLetter: CoverLetter }>(`/cover-letters/${letter.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ title: previous.title, body: previous.body, tone: previous.tone, targetRole: previous.targetRole, targetCompany: previous.targetCompany }),
+      });
+      const merged = { ...letter, ...res.coverLetter, resume: letter.resume };
+      fill(merged);
+      upsert(merged);
+      setPrevious(null);
+      setMsg({ tone: "ok", text: "Previous version restored." });
+    } catch (err) {
+      setMsg({ tone: "err", text: err instanceof ApiError ? err.message : "Could not restore. Please try again." });
     } finally {
       setBusy(null);
     }
@@ -220,7 +255,7 @@ function CoverLettersView() {
 
   async function remove() {
     if (!letter) return;
-    if (!window.confirm(`Delete "${letter.title}"? This cannot be undone.`)) return;
+    if (!(await confirmDialog({ title: `Delete "${letter.title}"?`, body: "This cannot be undone.", confirmLabel: "Delete", danger: true }))) return;
     setBusy("delete");
     try {
       await apiFetch(`/cover-letters/${letter.id}`, { method: "DELETE" });
@@ -398,6 +433,11 @@ function CoverLettersView() {
               {msg && (
                 <p role={msg.tone === "err" ? "alert" : "status"} className={cx(w.msg, msg.tone === "ok" ? w.msgOk : msg.tone === "err" ? w.msgErr : w.msgInfo)}>
                   {msg.text}
+                  {previous && previous.id === letter.id && msg.tone === "ok" && (
+                    <button type="button" data-testid="restore-previous" className={cx(s.btn, s.sm)} style={{ marginLeft: 10 }} onClick={() => void restorePrevious()} disabled={busy !== null}>
+                      Restore previous
+                    </button>
+                  )}
                 </p>
               )}
 

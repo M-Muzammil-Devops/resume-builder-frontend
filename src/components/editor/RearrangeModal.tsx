@@ -29,8 +29,9 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useEscapeClose } from "@/hooks/useEscapeClose";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { buildPageMap, freePercent, sharePercent, type PageMap, type PageSegment } from "@/lib/pageMap";
-import { isLetterPage, isSingleColumnLayout, resolveColumns } from "@/shared";
+import { isLetterPage, isSingleColumnLayout, resolveColumns, pageMarginsPx } from "@/shared";
 import { ResumeCanvas } from "@/components/resume/ResumeCanvas";
 import {
   applyDraft,
@@ -245,6 +246,8 @@ export function RearrangeModal() {
   const [draft, setDraft] = useState<RearrangeDraft | null>(() => (storeDoc ? draftFrom(storeDoc) : null));
   const document = useMemo(() => (storeDoc && draft ? applyDraft(storeDoc, draft) : storeDoc), [storeDoc, draft]);
   const measureRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialogRef);
 
   const [measured, setMeasured] = useState<Measured | null>(null);
   const [activeSid, setActiveSid] = useState<string | null>(null);
@@ -255,7 +258,7 @@ export function RearrangeModal() {
 
   const design = document?.design;
   const letter = isLetterPage(design?.pageSize);
-  const pad = design ? Math.round(48 + (Math.min(8, Math.max(0, design.pageMargins)) / 8) * 48) : 72;
+  const pad = pageMarginsPx(design).y;
   const cols = useMemo(
     () => (document ? resolveColumns(document.content, document.design.columnLayout) : { left: [], right: [] }),
     [document]
@@ -473,7 +476,7 @@ export function RearrangeModal() {
   const lastUsed = map ? map.used[pages - 1] : 0;
   const pageRatio = letter ? "8.5 / 11" : "210 / 297";
   const pageWpx = letter ? 816 : 794;
-  const padX = (pad / pageWpx) * 100;
+  const padX = (pageMarginsPx(design).x / pageWpx) * 100;
   const padY = (pad / (letter ? 1056 : 1123)) * 100;
   const gapPct = single ? 0 : 3;
 
@@ -497,6 +500,7 @@ export function RearrangeModal() {
         <ResumeCanvas readOnly documentOverride={document ?? undefined} />
       </div>
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="rearrange-title"

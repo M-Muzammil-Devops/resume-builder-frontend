@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/a11y/ConfirmDialog";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Briefcase, ExternalLink, Pencil, Plus, Search, SquareKanban, Trash2 } from "lucide-react";
@@ -236,7 +237,7 @@ function TrackerView() {
   );
 
   async function remove(item: TrackerApplication) {
-    if (!window.confirm(`Delete “${item.job.title}” from your tracker?`)) return;
+    if (!(await confirmDialog({ title: `Delete “${item.job.title}” from your tracker?`, confirmLabel: "Delete", danger: true }))) return;
     try {
       await apiFetch(`/tracker/${item.id}`, { method: "DELETE" });
       setItems((prev) => (prev ?? []).filter((row) => row.id !== item.id));

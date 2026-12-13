@@ -111,7 +111,7 @@ export function CompanyAutocomplete({
   return (
     <div
       ref={rootRef}
-      className={clsx("relative min-w-0 flex-1", showMenu && "z-[80]")}
+      className={clsx("rb-company-field relative min-w-0 flex-1", showMenu && "z-[80]")}
     >
       <input
         value={query}

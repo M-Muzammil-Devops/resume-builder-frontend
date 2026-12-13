@@ -1,7 +1,10 @@
 "use client";
 
 import clsx from "clsx";
-import { useCallback, useContext, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { Lock } from "lucide-react";
+import { assistDisabled, setAssistDisabled, subscribeAssist } from "@/lib/writingAssist";
+import { isAiPaidOnly, openUpgrade, useAiAccess } from "@/lib/aiAccess";
 import { ApiError, apiFetch } from "@/lib/api";
 import { isPlaceholder } from "@/lib/placeholders";
 import { sanitizeHtml } from "@/lib/sanitizeHtml";
@@ -53,9 +56,13 @@ type AssistState = {
   kind: AssistKind;
   original: string;
   suggestion?: string;
+  /** Wording tip text (Plan A2 writing tip); default is the hard-to-read hint. */
+  tip?: string;
 } | null;
 
-const OFF_KEY = "rb_field_assist_off";
+/** Plan A2 writing tip: a bullet that opens with a weak phrase instead of an action verb. */
+const WEAK_START = /^(responsible for|worked on|helped( with| to)?|duties included|tasked with|in charge of|involved in)\b/i;
+
 
 type RewriteMode = "shorter" | "longer" | "improve" | "grammar";
 
@@ -72,15 +79,13 @@ const REWRITE_ACTIONS: { mode: RewriteMode; label: string }[] = [
   { mode: "grammar", label: "Fix Grammar" },
 ];
 
-function assistDisabled(): boolean {
-  if (typeof window === "undefined") return false;
-  return localStorage.getItem(OFF_KEY) === "1";
-}
 
-function setAssistDisabled(off: boolean) {
-  if (typeof window === "undefined") return;
-  if (off) localStorage.setItem(OFF_KEY, "1");
-  else localStorage.removeItem(OFF_KEY);
+
+/** Same words after dropping case, spacing and punctuation (a "rewrite" that only moves a comma is no change). */
+function sameRewrite(a: string, b: string) {
+  const n = (t: string) =>
+    t.toLowerCase().replace(/[\u2018\u2019\u201c\u201d'"`.,;:!?()\[\]\-\u2013\u2014•*]/g, " ").replace(/\s+/g, " ").trim();
+  return n(a) === n(b);
 }
 
 export function EditableText({
@@ -118,13 +123,11 @@ export function EditableText({
   const [ignored, setIgnored] = useState<Set<string>>(() => new Set());
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [rewriteError, setRewriteError] = useState<string | null>(null);
-  const [assistOff, setAssistOff] = useState(false);
+  const [rewriteNote, setRewriteNote] = useState<string | null>(null);
+  const { locked: aiLocked } = useAiAccess();
+  const assistOff = useSyncExternalStore(subscribeAssist, assistDisabled, () => false);
   const proposalRef = useRef<Proposal | null>(null);
   const suppressInput = useRef(false);
-
-  useEffect(() => {
-    setAssistOff(assistDisabled());
-  }, []);
 
   useEffect(() => {
     if (!ref.current) return;
@@ -172,7 +175,15 @@ export function EditableText({
       if (wordingAssist && isHardToReadBullet(plain)) {
         const key = `wording:${plain.slice(0, 40).toLowerCase()}`;
         if (!ignored.has(key)) {
-          setAssist({ kind: "wording", original: plain });
+          setAssist({ kind: "wording", original: plain, tip: "This sentence is hard to read. Try splitting it in two." });
+          return;
+        }
+      }
+
+      if (wordingAssist && WEAK_START.test(plain)) {
+        const key = `wording:${plain.slice(0, 40).toLowerCase()}`;
+        if (!ignored.has(key)) {
+          setAssist({ kind: "wording", original: plain, tip: "Start with a strong verb, like Led, Built or Cut, then add the result." });
           return;
         }
       }
@@ -211,15 +222,17 @@ export function EditableText({
   }, [autoFocus]);
 
   useEffect(() => {
-    if (!assist && !proposal && !rewriteError) return;
+    if (!assist && !proposal && !rewriteError && !rewriteNote) return;
     function onDoc(e: MouseEvent) {
       const target = e.target as Node;
       if (wrapRef.current?.contains(target) || popRef.current?.contains(target)) return;
       setAssist(null);
+      setRewriteNote(null);
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
         setAssist(null);
+        setRewriteNote(null);
         if (proposalRef.current) rejectProposal();
       }
     }
@@ -229,7 +242,7 @@ export function EditableText({
       document.removeEventListener("mousedown", onDoc);
       document.removeEventListener("keydown", onKey);
     };
-  }, [assist, proposal, rewriteError]);
+  }, [assist, proposal, rewriteError, rewriteNote]);
 
   function commit() {
     if (proposalRef.current) return;
@@ -266,6 +279,7 @@ export function EditableText({
   }
 
   function rewriteErrorMessage(err: unknown) {
+    if (isAiPaidOnly(err)) return "AI rewrite is part of the Pro plan.";
     if (err instanceof ApiError && err.status === 429) {
       return "Too many AI requests. Wait a minute and try again.";
     }
@@ -274,6 +288,10 @@ export function EditableText({
   }
 
   async function runRewrite(mode: RewriteMode) {
+    if (aiLocked) {
+      setRewriteError("AI rewrite is part of the Pro plan.");
+      return;
+    }
     const live = ref.current
       ? rich
         ? ref.current.innerHTML
@@ -284,8 +302,9 @@ export function EditableText({
     if (!source || source.length < 3 || source.length > 2500) return;
     setBusy(true);
     setRewriteError(null);
+    setRewriteNote(null);
     try {
-      const res = await apiFetch<{ text: string }>("/ai/rewrite", {
+      const res = await apiFetch<{ text: string; unchanged?: boolean }>("/ai/rewrite", {
         method: "POST",
         body: JSON.stringify({ text: source, mode, variant: proposalRef.current ? 1 : 0 }),
       });
@@ -294,10 +313,15 @@ export function EditableText({
         setRewriteError("Couldn’t rewrite that text. Try again.");
         return;
       }
+      if (res.unchanged || sameRewrite(next, source)) {
+        // Nothing to accept: say so instead of showing an Accept button that changes nothing.
+        setRewriteNote("Looks good already, no change needed.");
+        return;
+      }
       const pending: Proposal = { mode, before, text: next };
+      // BUG-1866: the rewrite shows only in the suggestion box; the field changes on Accept.
       proposalRef.current = pending;
       setProposal(pending);
-      writeField(next, false);
     } catch (err) {
       setRewriteError(rewriteErrorMessage(err));
     } finally {
@@ -312,15 +336,15 @@ export function EditableText({
     setProposal(null);
     setRewriteError(null);
     setAssist(null);
+    writeField(pending.text, false);
     onChange(pending.text);
   }
 
   function rejectProposal() {
-    const before = proposalRef.current?.before ?? value;
+    // The field was never changed, so there is nothing to put back.
     proposalRef.current = null;
     setProposal(null);
     setRewriteError(null);
-    writeField(before, rich);
   }
 
   function insertLineBreak() {
@@ -353,7 +377,7 @@ export function EditableText({
     plainNow.length >= 3 &&
     plainNow.length <= 2500;
   const showRewriteActions = canRewrite && assist?.kind !== "spell";
-  const showPop = Boolean(assist || proposal || rewriteError || showRewriteActions);
+  const showPop = Boolean(assist || proposal || rewriteError || rewriteNote || showRewriteActions);
   if (readOnly && isPlaceholder(value)) return null;
 
   return (
@@ -410,6 +434,7 @@ export function EditableText({
         onInput={() => {
           if (suppressInput.current) return;
           userEditedRef.current = true;
+          setRewriteNote(null);
           if (proposalRef.current) {
             proposalRef.current = null;
             setProposal(null);
@@ -490,6 +515,9 @@ export function EditableText({
               {rewriteError && (
                 <p className="mb-2 text-[11px] leading-snug text-amber-700">{rewriteError}</p>
               )}
+              {rewriteNote && (
+                <p className="mb-2 text-[11px] leading-snug text-[#2f7a50]" role="status" data-testid="rewrite-no-change">{rewriteNote}</p>
+              )}
               <div
                 className="pointer-events-auto flex flex-wrap gap-1.5"
                 onMouseDown={(e) => e.preventDefault()}
@@ -528,9 +556,8 @@ export function EditableText({
                     <span className="h-1.5 w-1.5 rounded-full bg-[#f59e0b]" />
                     Wording &amp; Readability
                   </div>
-                  <p className="mb-2.5 text-[12px] leading-snug text-[#4b5563]">
-                    This sentence is hard to read. Split it and use one sentence per
-                    bullet.
+                  <p className="mb-2.5 text-[12px] leading-snug text-[#4b5563]" data-testid="writing-tip">
+                    {assist.tip ?? "This sentence is hard to read. Try splitting it in two."}
                   </p>
                 </>
               )}
@@ -574,7 +601,9 @@ export function EditableText({
                       onClick={() => void runRewrite(action.mode)}
                       className="rounded-md bg-[#5aaa7a] px-2.5 py-1 text-[12px] font-semibold text-white transition hover:brightness-105 disabled:opacity-60"
                     >
+                      {aiLocked && <Lock size={10} aria-hidden="true" className="mr-1 inline -mt-0.5" />}
                       {action.label}
+                      {aiLocked && <span className="ml-1 rounded bg-white/25 px-1 text-[9px] font-bold uppercase">Pro</span>}
                     </button>
                   ))}
                 </div>
@@ -582,8 +611,21 @@ export function EditableText({
               {busy && (
                 <p className="mt-2 text-[11px] text-[#6b7280]">Rewriting…</p>
               )}
+              {rewriteNote && !busy && (
+                <p className="mt-2 flex items-center gap-1.5 text-[11.5px] font-medium leading-snug text-[#2f7a50]" role="status" aria-live="polite" data-testid="rewrite-no-change">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#5aaa7a]" aria-hidden="true" />
+                  {rewriteNote}
+                </p>
+              )}
               {rewriteError && (
-                <p className="mt-2 text-[11px] leading-snug text-amber-700">{rewriteError}</p>
+                <p className="mt-2 text-[11px] leading-snug text-amber-700">
+                  {rewriteError}
+                  {aiLocked && (
+                    <button type="button" data-testid="rewrite-upgrade" onMouseDown={(e) => e.preventDefault()} onClick={openUpgrade} className="pointer-events-auto ml-1.5 font-semibold underline">
+                      Upgrade
+                    </button>
+                  )}
+                </p>
               )}
               {assist && (
                 <div
@@ -595,11 +637,10 @@ export function EditableText({
                     className="text-[#9aa3ad] transition hover:text-[#5a6470]"
                     onClick={() => {
                       setAssistDisabled(true);
-                      setAssistOff(true);
                       setAssist(null);
                     }}
                   >
-                    Turn Off
+                    Turn off tips
                   </button>
                   <button
                     type="button"

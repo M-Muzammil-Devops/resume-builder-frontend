@@ -29,17 +29,27 @@ export const GA_CONNECT_HOSTS = [
   "https://www.googletagmanager.com",
 ];
 
-export function buildCsp(nonce: string, opts: { dev?: boolean; gaId?: string } = {}): string {
+/**
+ * Cloudflare Turnstile (bot check for signed-out PDF tools). Only when a site key is configured
+ * (NEXT_PUBLIC_TURNSTILE_SITE_KEY). Only what Cloudflare documents is added: the script host in script-src and the
+ * challenge iframe in frame-src. The nonce and 'strict-dynamic' stay exactly as they were (the widget script is added by
+ * our own nonce-trusted bundle, so 'strict-dynamic' trusts it; the host is listed for browsers without strict-dynamic).
+ */
+export const TURNSTILE_HOST = "https://challenges.cloudflare.com";
+
+export function buildCsp(nonce: string, opts: { dev?: boolean; gaId?: string; turnstileSiteKey?: string } = {}): string {
   const dev = Boolean(opts.dev);
+  const turnstile = Boolean(opts.turnstileSiteKey && /^[0-9A-Za-z_-]{8,80}$/.test(opts.turnstileSiteKey.trim()));
   const ga = Boolean(opts.gaId && /^G-[A-Z0-9]{4,20}$/.test(opts.gaId.trim()));
   const gaScript = ga ? ` ${GA_SCRIPT_HOSTS.join(" ")}` : "";
+  const tsScript = turnstile ? ` ${TURNSTILE_HOST}` : "";
   const gaConnect = ga ? ` ${GA_CONNECT_HOSTS.join(" ")}` : "";
   const directives = [
     "default-src 'self'",
     // React dev tooling needs eval in `next dev` only. Production never gets it.
     // gtag.js is injected by the (nonce-trusted) app bundle only after analytics consent;
     // the host is listed for browsers without 'strict-dynamic'.
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${gaScript}${dev ? " 'unsafe-eval'" : ""}`,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${gaScript}${tsScript}${dev ? " 'unsafe-eval'" : ""}`,
     // BUG-1404: <style> elements need this request's nonce or one of the hashes of Next's own
     // built-in error/404 styles (those <style> tags never carry a nonce). <link> stylesheets are 'self'.
     // `next dev` injects un-nonced HMR styles, so only dev keeps inline styles allowed.
@@ -59,6 +69,8 @@ export function buildCsp(nonce: string, opts: { dev?: boolean; gaId?: string } =
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
+    // Turnstile renders its challenge in an iframe from challenges.cloudflare.com (only with a site key).
+    ...(turnstile ? [`frame-src 'self' ${TURNSTILE_HOST}`] : []),
     "worker-src 'self'",
     "manifest-src 'self'",
     // Never mix http sub-resources into the https site (not in local dev on http).

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { FocusGuard } from "@/components/a11y/FocusGuard";
 import Link from "next/link";
 import { Briefcase, FileText, Home, LogOut, Menu, Plus, X } from "lucide-react";
 import { cx } from "./format";
@@ -29,6 +30,7 @@ export function MobileTabBar({
   onSignOut: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const sheetRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -80,7 +82,8 @@ export function MobileTabBar({
       </nav>
       {open && (
         <div className={s.sheetBack} role="presentation" onClick={() => setOpen(false)}>
-          <div id="dash-mobile-menu" className={s.sheet} role="dialog" aria-modal="true" aria-label="Dashboard menu" onClick={(e) => e.stopPropagation()}>
+          <div ref={sheetRef} id="dash-mobile-menu" className={s.sheet} role="dialog" aria-modal="true" aria-label="Dashboard menu" onClick={(e) => e.stopPropagation()}>
+            <FocusGuard boxRef={sheetRef} />
             <div className={s.sheetHead}>
               <b>Menu</b>
               <button type="button" className={s.icoBtn} aria-label="Close menu" onClick={() => setOpen(false)}>

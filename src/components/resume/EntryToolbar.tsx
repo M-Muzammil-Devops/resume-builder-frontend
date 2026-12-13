@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { EscClose, FocusGuard } from "@/components/a11y/FocusGuard";
 import {
   CalendarDays,
   ChevronDown,
@@ -124,6 +125,8 @@ export function EntryToolbar({
   const updateSection = useEditorStore((s) => s.updateSection);
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const confirmRef = useRef<HTMLDivElement>(null);
+  const deleteBtnRef = useRef<HTMLButtonElement>(null);
   const [iconsOpen, setIconsOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const current = { ...defaultSectionSettings(sectionType), ...settings };
@@ -201,6 +204,8 @@ export function EntryToolbar({
   }
 
   const skillsLayout = current.skillsLayout || "tags";
+  // Design panel "Skills Layout" overrides every skills section until one is picked here.
+  const skillsArrangement = useEditorStore((s) => s.document?.design.skillsArrangement);
   const skillBorderOn = current.skillBorder !== false;
   const groupNameOn = current.groupName !== false;
   const langProficiencyOn = current.subtitle !== false;
@@ -210,8 +215,13 @@ export function EntryToolbar({
   return (
     <div
       ref={ref}
-      className="rb-toolbar absolute -top-9 left-1/2 z-50 flex -translate-x-1/2 items-center gap-px rounded-lg border border-[#e4e7ec] bg-white px-0.5 py-0.5 shadow-md"
+      className="rb-toolbar absolute -top-9 left-1/2 z-50 flex w-max max-w-[92vw] -translate-x-1/2 items-center whitespace-nowrap gap-px rounded-lg border border-[#e4e7ec] bg-white px-0.5 py-0.5 shadow-md"
       onClick={(e) => e.stopPropagation()}
+      // Pressing a toolbar button must not blur the text being edited: the blur re-flows the page and the
+      // button moves out from under the pointer before the click lands (Skills group Delete at 768px).
+      onMouseDown={(e) => {
+        if (!(e.target as HTMLElement).closest("input,textarea,select,label,[contenteditable]")) e.preventDefault();
+      }}
     >
       <button
         type="button"
@@ -220,7 +230,7 @@ export function EntryToolbar({
           addItem(sectionId, isSkills ? itemId : undefined);
           if (!isSkills) selectAddedItem(sectionId, before);
         }}
-        className="rb-toolbar-btn-primary inline-flex cursor-pointer items-center gap-0.5 whitespace-nowrap rounded-md bg-[#5aaa7a] px-1.5 py-1 text-[10px] font-semibold text-white"
+        className="rb-toolbar-btn-primary inline-flex cursor-pointer items-center gap-0.5 whitespace-nowrap rounded-md bg-[#2f7a53] px-1.5 py-1 text-[10px] font-semibold text-white"
       >
         <Plus size={10} /> {isSkills ? "Skill" : "Entry"}
       </button>
@@ -228,7 +238,7 @@ export function EntryToolbar({
         <button
           type="button"
           onClick={addSkillGroup}
-          className="rb-toolbar-btn-primary inline-flex cursor-pointer items-center gap-0.5 rounded-md bg-[#6b5b95] px-1.5 py-1 text-[10px] font-semibold text-white"
+          className="rb-toolbar-btn-primary inline-flex cursor-pointer items-center gap-0.5 rounded-md bg-[#5b4b85] px-1.5 py-1 text-[10px] font-semibold text-white"
         >
           <Plus size={10} /> Group
         </button>
@@ -304,24 +314,23 @@ export function EntryToolbar({
       )}
       {confirming && (
         <div
+          ref={confirmRef}
           role="dialog"
           aria-modal="true"
           aria-labelledby="rb-delete-entry-title"
           className="absolute left-1/2 top-full z-[80] mt-2 w-56 -translate-x-1/2 rounded-xl border border-[#e4e7ec] bg-white p-3 shadow-xl"
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setConfirming(false);
-          }}
         >
+          <FocusGuard boxRef={confirmRef} initial="[data-cancel]" opener={deleteBtnRef} />
+          <EscClose onClose={() => setConfirming(false)} />
           <p id="rb-delete-entry-title" className="text-[13px] font-semibold text-[#3a414a]">
             {isSkills ? "Remove this group?" : "Remove this entry?"}
           </p>
           <div className="mt-3 flex justify-end gap-2">
-            <button type="button" className="rounded-md px-2 py-1 text-[12px]" onClick={() => setConfirming(false)}>
+            <button type="button" data-cancel className="rounded-md px-2 py-1 text-[12px]" onClick={() => setConfirming(false)}>
               Cancel
             </button>
             <button
               type="button"
-              autoFocus
               className="rounded-md bg-rose-600 px-2 py-1 text-[12px] font-semibold text-white"
               onClick={() => {
                 setConfirming(false);
@@ -337,6 +346,9 @@ export function EntryToolbar({
         type="button"
         title={isSkills ? "Delete group" : "Delete entry"}
         aria-label={isSkills ? "Delete group" : "Delete entry"}
+        ref={deleteBtnRef}
+        aria-haspopup="dialog"
+        aria-expanded={confirming}
         onClick={() => setConfirming(true)}
         className="rb-toolbar-btn rounded p-1 text-[#5a6470] hover:text-rose-500"
       >
@@ -371,7 +383,7 @@ export function EntryToolbar({
               onClick={() => patchSettings({ groupName: !groupNameOn })}
               className={clsx(
                 "relative h-5 w-9 rounded-full transition",
-                groupNameOn ? "bg-[#5aaa7a]" : "bg-[#cfd4db]"
+                groupNameOn ? "bg-[#2f7a53]" : "bg-[#cfd4db]"
               )}
             >
               <span
@@ -395,12 +407,15 @@ export function EntryToolbar({
                   ["bullets", "Bullets"],
                 ] as const
               ).map(([value, label]) => {
-                const active = skillsLayout === value;
+                const active = !skillsArrangement && skillsLayout === value;
                 return (
                   <button
                     key={value}
                     type="button"
-                    onClick={() => patchSettings({ skillsLayout: value })}
+                    onClick={() => {
+                      if (skillsArrangement) useEditorStore.getState().updateDesign({ skillsArrangement: undefined });
+                      patchSettings({ skillsLayout: value });
+                    }}
                     className="flex w-full items-center gap-2 rounded-lg px-0.5 py-1 text-left hover:bg-[#f5f6f8]"
                   >
                     <span
@@ -412,7 +427,7 @@ export function EntryToolbar({
                       )}
                     >
                       {active && (
-                        <span className="h-2 w-2 rounded-full bg-[#5aaa7a]" />
+                        <span className="h-2 w-2 rounded-full bg-[#2f7a53]" />
                       )}
                     </span>
                     <span className="text-[13px] text-[#3a414a]">{label}</span>
@@ -447,8 +462,8 @@ export function EntryToolbar({
                 className={clsx(
                   "h-5 w-5 rounded-full border-2 transition",
                   skillBorderOn
-                    ? "border-[#5aaa7a] bg-[#5aaa7a]"
-                    : "border-[#c5cad3] bg-[#5aaa7a]/70 hover:border-[#9aa3ad]"
+                    ? "border-[#5aaa7a] bg-[#2f7a53]"
+                    : "border-[#c5cad3] bg-[#2f7a53]/70 hover:border-[#9aa3ad]"
                 )}
               />
             </div>
@@ -469,7 +484,7 @@ export function EntryToolbar({
               onClick={() => patchSettings({ subtitle: !langProficiencyOn })}
               className={clsx(
                 "relative h-5 w-9 rounded-full transition",
-                langProficiencyOn ? "bg-[#5aaa7a]" : "bg-[#cfd4db]"
+                langProficiencyOn ? "bg-[#2f7a53]" : "bg-[#cfd4db]"
               )}
             >
               <span
@@ -490,7 +505,7 @@ export function EntryToolbar({
               onClick={() => patchSettings({ description: !langSliderOn })}
               className={clsx(
                 "relative h-5 w-9 rounded-full transition",
-                langSliderOn ? "bg-[#5aaa7a]" : "bg-[#cfd4db]"
+                langSliderOn ? "bg-[#2f7a53]" : "bg-[#cfd4db]"
               )}
             >
               <span
@@ -525,7 +540,7 @@ export function EntryToolbar({
                     className={clsx(
                       "h-3.5 w-3.5 rounded-full border transition",
                       active
-                        ? "border-[#5aaa7a] bg-[#5aaa7a]"
+                        ? "border-[#5aaa7a] bg-[#2f7a53]"
                         : "border-[#d0d5dd] bg-[#e8eaee] hover:border-[#9aa3ad]"
                     )}
                   />
@@ -554,7 +569,7 @@ export function EntryToolbar({
                 onClick={() => toggle(key)}
                 className={clsx(
                   "relative h-5 w-9 rounded-full transition",
-                  current[key] !== false ? "bg-[#5aaa7a]" : "bg-[#cfd4db]"
+                  current[key] !== false ? "bg-[#2f7a53]" : "bg-[#cfd4db]"
                 )}
               >
                 <span

@@ -7,6 +7,8 @@ import "./theme.css";
 import { ChunkReloadGuard } from "@/components/system/ChunkReloadGuard";
 import { CookieConsent } from "@/components/consent/CookieConsent";
 import { SiteBanner } from "@/components/system/SiteBanner";
+import { JsonLd } from "@/components/seo/JsonLd";
+import { organizationLd, websiteLd } from "@/lib/seo";
 
 /** BUG-1507: metadataBase makes every relative canonical / OG URL absolute (same origin as the home page). */
 export async function generateMetadata(): Promise<Metadata> {
@@ -16,6 +18,8 @@ export async function generateMetadata(): Promise<Metadata> {
     title: "CVotter",
     description: "Build ATS-friendly resumes with live editing, templates, job tracking, and AI improvements.",
     manifest: "/site.webmanifest",
+    // Bing Webmaster Tools site verification (public token, renders <meta name="msvalidate.01">).
+    verification: { other: { "msvalidate.01": "65952ACB03E2E725B967A2D5631FF5CE" } },
     icons: {
       icon: [
         { url: "/favicon.ico" },
@@ -65,6 +69,7 @@ const montserrat = localFont({
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Day/Night: a tiny external script (CSP nonce, no inline code) sets <html data-theme> before first paint.
   const nonce = (await headers()).get("x-nonce") || undefined;
+  const site = await publicSiteUrl();
   return (
     <html lang="en" className={`${raleway.variable} ${montserrat.variable}`} suppressHydrationWarning>
       <head>
@@ -73,6 +78,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <script src="/theme-init.js" nonce={nonce} />
       </head>
       <body className="min-h-screen antialiased">
+        {/* SEO: Organization + WebSite structured data on every page (data block, not executed). */}
+        {site && <JsonLd data={[organizationLd(site), websiteLd(site)]} />}
         <ChunkReloadGuard />
         <SiteBanner />
         {children}

@@ -4,7 +4,7 @@ import {
   type LandingTemplate,
 } from "@/lib/landingTemplates";
 import { apiFetch } from "@/lib/api";
-import { clearPendingRole, readPendingRole } from "@/lib/pendingRole";
+import { clearPendingRole, pendingRoleLabel, readPendingRole } from "@/lib/pendingRole";
 import {
   DEFAULT_DESIGN,
   DEFAULT_HEADER_SETTINGS,
@@ -117,7 +117,10 @@ export async function continueAfterAuth(
     const role = readPendingRole();
     if (role) {
       try {
-        const resume = await createResumeFromRoleTemplate(role.key);
+        const resume =
+          role.source === "library"
+            ? await (await import("@/lib/libraryResume")).createResumeFromLibrary(role.key)
+            : await createResumeFromRoleTemplate(role.key);
         clearPendingRole();
         push(`/user/editor/${resume.id}`);
       } catch (err) {
@@ -125,7 +128,7 @@ export async function continueAfterAuth(
         try {
           sessionStorage.setItem(
             AUTH_NOTICE_KEY,
-            JSON.stringify({ kind: errStatus(err) === 402 ? "plan-limit" : "template-failed", template: role.role ? `${role.role} template` : "" })
+            JSON.stringify({ kind: errStatus(err) === 402 ? "plan-limit" : "template-failed", template: pendingRoleLabel(role) ? `${pendingRoleLabel(role)} template` : "" })
           );
         } catch {
           /* the dashboard just opens */

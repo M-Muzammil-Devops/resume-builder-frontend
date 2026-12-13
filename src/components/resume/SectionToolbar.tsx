@@ -12,6 +12,7 @@ import type { SectionSettings, SectionType } from "@/shared";
 import { defaultSectionSettings } from "@/shared";
 import { sectionItemIds, selectAddedItem } from "@/lib/selectAddedItem";
 import { useEditorStore } from "@/store/editorStore";
+import { FocusGuard, EscClose } from "@/components/a11y/FocusGuard";
 
 /**
  * Section-head toolbar (click section title / empty section area).
@@ -32,6 +33,9 @@ export function SectionToolbar({
   selectedIcon?: string;
   variant?: "full" | "summary";
 }) {
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
+  const removeRef = useRef<HTMLDivElement>(null);
+  const removeBtnRef = useRef<HTMLButtonElement>(null);
   const removeSection = useEditorStore((s) => s.removeSection);
   const setModal = useEditorStore((s) => s.setModal);
   const addItem = useEditorStore((s) => s.addItem);
@@ -98,7 +102,7 @@ export function SectionToolbar({
               selectAddedItem(sectionId, before);
             }
           }}
-          className="rb-toolbar-btn-primary inline-flex cursor-pointer items-center gap-0.5 rounded-md bg-[#5aaa7a] px-1.5 py-1 text-[10px] font-semibold text-white"
+          className="rb-toolbar-btn-primary inline-flex cursor-pointer items-center gap-0.5 rounded-md bg-[#2f7a53] px-1.5 py-1 text-[10px] font-semibold text-white"
         >
           <Plus size={10} /> {isSkills ? "Skill" : "Entry"}
         </button>
@@ -107,7 +111,7 @@ export function SectionToolbar({
         <button
           type="button"
           onClick={addSkillGroup}
-          className="rb-toolbar-btn-primary inline-flex cursor-pointer items-center gap-0.5 rounded-md bg-[#6b5b95] px-1.5 py-1 text-[10px] font-semibold text-white"
+          className="rb-toolbar-btn-primary inline-flex cursor-pointer items-center gap-0.5 rounded-md bg-[#5b4b85] px-1.5 py-1 text-[10px] font-semibold text-white"
         >
           <Plus size={10} /> Group
         </button>
@@ -116,19 +120,54 @@ export function SectionToolbar({
         type="button"
         title="Delete section"
         aria-label="Delete section"
-        onClick={() => {
-          if (confirm("Remove this section?")) removeSection(sectionId);
-        }}
+        ref={removeBtnRef}
+        aria-haspopup="dialog"
+        aria-expanded={confirmingRemove}
+        onClick={() => setConfirmingRemove(true)}
         className="rb-toolbar-btn rounded p-1 text-[#5a6470] hover:text-rose-500"
       >
         <Trash2 size={12} />
       </button>
+      {confirmingRemove && (
+        <div
+          ref={removeRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="rb-remove-section-title"
+          data-testid="remove-section-confirm"
+          onMouseDown={(e) => e.preventDefault()}
+          className="absolute right-0 top-full z-[80] mt-2 w-56 whitespace-normal rounded-xl border border-[#e4e7ec] bg-white p-3 text-left shadow-xl"
+        >
+          <FocusGuard boxRef={removeRef} initial="[data-cancel]" opener={removeBtnRef} />
+          <EscClose onClose={() => setConfirmingRemove(false)} />
+          <p id="rb-remove-section-title" className="text-[13px] font-semibold text-[#3a414a]">
+            Remove this section?
+          </p>
+          <p className="mt-1 text-[11.5px] leading-snug text-[#626b76]">You can bring it back with Undo.</p>
+          <div className="mt-3 flex justify-end gap-2">
+            <button type="button" data-cancel className="rounded-md px-2 py-1 text-[12px]" onClick={() => setConfirmingRemove(false)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              data-primary
+              className="rounded-md bg-rose-600 px-2 py-1 text-[12px] font-semibold text-white"
+              onClick={() => {
+                setConfirmingRemove(false);
+                removeSection(sectionId);
+              }}
+            >
+              Remove
+            </button>
+          </div>
+        </div>
+      )}
       {!isSummary && (
         <button
           type="button"
           title="Move section"
           aria-label="Move section"
-          onClick={() => setModal("rearrange")}
+          onClick={() => useEditorStore.getState().setActivePanel("rearrange")}
           className="rb-toolbar-btn rounded p-1 text-[#5a6470] hover:text-[var(--rb-teal-dark)]"
         >
           <ArrowUpDown size={12} />
@@ -161,7 +200,7 @@ export function SectionToolbar({
               onClick={toggleUppercase}
               className={clsx(
                 "relative h-5 w-9 rounded-full transition",
-                uppercaseOn ? "bg-[#5aaa7a]" : "bg-[#cfd4db]"
+                uppercaseOn ? "bg-[#2f7a53]" : "bg-[#cfd4db]"
               )}
             >
               <span

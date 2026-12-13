@@ -99,6 +99,11 @@ export default function DashboardPage() {
   const showUpgrade = !loading && Boolean(data) && usage?.plan === "FREE";
 
   async function createResume() {
+    // First run: the guided start (field, role, template) instead of a generic starter.
+    if (data && data.resumes.length === 0) {
+      router.push("/user/new");
+      return;
+    }
     setBusy(true);
     setNotice(null);
     try {

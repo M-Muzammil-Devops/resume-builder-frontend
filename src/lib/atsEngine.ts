@@ -5,7 +5,8 @@
  * - parse plain text + labeled fields
  * - keyword & structure scoring
  */
-import type { ResumeDocument, ResumeSection } from "@/shared";
+import { isSingleColumnLayout, resolveColumns, type ResumeDocument, type ResumeSection } from "@/shared";
+import { exportOrderIds } from "@/lib/readingOrder";
 import { isPlaceholder, sectionIsEmpty } from "@/lib/placeholders";
 
 export type AtsPlatform = "indeed" | "linkedin" | "glassdoor";
@@ -176,12 +177,11 @@ function sectionTitle(s: ResumeSection) {
 /** Flatten resume the way ATS parsers usually do (ignore columns/colors). */
 export function flattenResumeText(doc: ResumeDocument): string {
   const lines: string[] = [];
+  const cols = resolveColumns(doc.content, doc.design?.columnLayout);
+  const twoCol = !isSingleColumnLayout(doc.layoutKey, doc.design?.columnLayout, cols.right.length);
   const order = [
     ...doc.content.sections.filter((s) => s.type === "header"),
-    ...doc.content.leftColumnIds
-      .map((id) => doc.content.sections.find((s) => s.id === id))
-      .filter(Boolean),
-    ...doc.content.rightColumnIds
+    ...exportOrderIds(doc.content.sections, cols, doc.design?.columnLayout, twoCol)
       .map((id) => doc.content.sections.find((s) => s.id === id))
       .filter(Boolean),
   ] as ResumeSection[];
@@ -238,17 +238,18 @@ export function flattenResumeText(doc: ResumeDocument): string {
         break;
       case "education":
         for (const i of section.items) {
-          lines.push(i.degree);
-          lines.push(i.school);
-          lines.push(`${i.startDate} - ${i.endDate}`);
-          lines.push(i.location);
+          for (const part of [i.degree, i.school, [i.startDate, i.endDate].filter((x) => clean(x)).join(" - "), i.location]) {
+            if (clean(part)) lines.push(clean(part));
+          }
           if (i.gpa) lines.push(`GPA: ${i.gpa}`);
           lines.push("");
         }
         break;
       case "skills":
         for (const c of section.categories) {
-          lines.push(`${c.name}: ${c.skills.join(", ")}`);
+          const list = c.skills.map((x) => clean(x)).filter(Boolean).join(", ");
+          if (!list) continue;
+          lines.push(clean(c.name) ? `${clean(c.name)}: ${list}` : list);
         }
         break;
       case "projects":
@@ -476,12 +477,11 @@ function scoreFor(
 /** Simulate Indeed-style HTML→text extraction (links/lists often leak as tags). */
 function indeedHtmlLeak(doc: ResumeDocument): string {
   const lines: string[] = [];
+  const cols = resolveColumns(doc.content, doc.design?.columnLayout);
+  const twoCol = !isSingleColumnLayout(doc.layoutKey, doc.design?.columnLayout, cols.right.length);
   const order = [
     ...doc.content.sections.filter((s) => s.type === "header"),
-    ...doc.content.leftColumnIds
-      .map((id) => doc.content.sections.find((s) => s.id === id))
-      .filter(Boolean),
-    ...doc.content.rightColumnIds
+    ...exportOrderIds(doc.content.sections, cols, doc.design?.columnLayout, twoCol)
       .map((id) => doc.content.sections.find((s) => s.id === id))
       .filter(Boolean),
   ] as ResumeSection[];

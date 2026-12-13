@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, X } from "lucide-react";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { useEscapeClose } from "@/hooks/useEscapeClose";
 import { cx } from "./format";
 import s from "./AdminV2.module.css";
@@ -27,9 +28,7 @@ export function ConfirmDialog({
   const [typed, setTyped] = useState("");
   const box = useRef<HTMLDivElement>(null);
   useEscapeClose(onClose, !busy);
-  useEffect(() => {
-    box.current?.querySelector<HTMLElement>("input, button:not([data-close])")?.focus();
-  }, []);
+  useDialogFocus(box, "input, button:not([data-close])");
   const gate = choices.find((c) => c.confirmText)?.confirmText;
   return (
     <div className={s.modalBack} role="presentation" onClick={() => !busy && onClose()}>

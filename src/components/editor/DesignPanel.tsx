@@ -13,21 +13,22 @@ import {
 } from "@/lib/phase4Logic";
 
 import { fontStack } from "@/lib/fontStack";
-const LAYOUTS: { id: ColumnLayout; label: string }[] = [
+import { AlignmentsPanel, PageSetupPanel } from "./LayoutPanels";
+export const LAYOUTS: { id: ColumnLayout; label: string }[] = [
   { id: "single", label: "Single" },
   { id: "wide-left", label: "Wide left" },
   { id: "equal", label: "Equal" },
   { id: "wide-right", label: "Wide right" },
 ];
 
-const BACKGROUNDS = [
+export const BACKGROUNDS = [
   { id: "white", label: "White" },
   { id: "soft-gray", label: "Soft gray" },
   { id: "mint", label: "Mint" },
   { id: "warm", label: "Warm" },
 ];
 
-function ColorUsageGuide({ ink, accent }: { ink: string; accent: string }) {
+export function ColorUsageGuide({ ink, accent }: { ink: string; accent: string }) {
   return (
     <div className="mt-3 space-y-2 rounded-lg border border-slate-200 bg-slate-50/80 p-2.5 text-[10px] leading-snug text-slate-600">
       <div className="text-[11px] font-semibold text-slate-700">Where colors apply</div>
@@ -55,7 +56,7 @@ function ColorUsageGuide({ ink, accent }: { ink: string; accent: string }) {
   );
 }
 
-function CustomColorPicker({
+export function CustomColorPicker({
   ink,
   accent,
   onInk,
@@ -179,6 +180,8 @@ export function DesignPanel() {
         </button>
       </div>
       <div className="rb-scroll flex-1 space-y-6 overflow-y-auto p-4 text-sm">
+        <PageSetupPanel />
+        <AlignmentsPanel />
         <section>
           <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">
             Colors
@@ -272,7 +275,6 @@ export function DesignPanel() {
                 updateDesign({
                   fontSize: DEFAULT_DESIGN.fontSize,
                   lineHeight: DEFAULT_DESIGN.lineHeight,
-                  pageMargins: DEFAULT_DESIGN.pageMargins,
                   sectionSpacing: DEFAULT_DESIGN.sectionSpacing,
                 })
               }
@@ -284,7 +286,6 @@ export function DesignPanel() {
             [
               ["fontSize", "Font size", d.fontSize, designSliderReadout("fontSize", d.fontSize)],
               ["lineHeight", "Line height", d.lineHeight, designSliderReadout("lineHeight", d.lineHeight)],
-              ["pageMargins", "Page margins", d.pageMargins, designSliderReadout("pageMargins", d.pageMargins)],
               ["sectionSpacing", "Section spacing", d.sectionSpacing, designSliderReadout("sectionSpacing", d.sectionSpacing)],
             ] as const
           ).map(([key, label, value, unit]) => (
@@ -348,26 +349,6 @@ export function DesignPanel() {
           </div>
         </section>
 
-        <section>
-          <h3 className="mb-2 font-semibold text-slate-800">Page size</h3>
-          <div className="flex gap-2">
-            {(["A4", "US Letter"] as const).map((size) => (
-              <button
-                key={size}
-                type="button"
-                onClick={() => updateDesign({ pageSize: size })}
-                className={clsx(
-                  "flex-1 rounded-lg border px-3 py-2 text-xs font-semibold",
-                  d.pageSize === size
-                    ? "border-teal-500 bg-teal-50 text-teal-800"
-                    : "border-slate-200 text-slate-600"
-                )}
-              >
-                {size}
-              </button>
-            ))}
-          </div>
-        </section>
 
         <label className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-3">
           <div>

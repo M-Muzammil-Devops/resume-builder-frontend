@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { useEscapeClose } from "@/hooks/useEscapeClose";
 import type { DashUsage } from "./types";
 import { cx } from "./format";
@@ -10,11 +11,7 @@ import s from "./Dashboard.module.css";
 function Modal({ title, onClose, busy, children, id }: { title: string; onClose: () => void; busy?: boolean; children: React.ReactNode; id: string }) {
   const box = useRef<HTMLDivElement>(null);
   useEscapeClose(onClose, !busy);
-  useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null;
-    box.current?.querySelector<HTMLElement>("input, button[data-primary], button")?.focus();
-    return () => prev?.focus?.();
-  }, []);
+  useDialogFocus(box, "input, button[data-primary], button");
   return (
     <div className={s.modalBack} role="presentation" onClick={() => !busy && onClose()}>
       <div ref={box} className={s.modal} role="dialog" aria-modal="true" aria-labelledby={id} onClick={(e) => e.stopPropagation()}>

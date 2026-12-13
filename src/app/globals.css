@@ -3,7 +3,7 @@
 :root {
   /* Muted palette — less glare */
   --rb-teal: #4a8f86;
-  --rb-teal-dark: #3a726b;
+  --rb-teal-dark: #2f5f59;
   --rb-teal-soft: #dce8e6;
   --rb-green: #4f9a6e;
   --rb-ink: #2a3038;
@@ -39,6 +39,10 @@ select {
 a {
   color: inherit;
   text-decoration: none;
+}
+/* Menus that sit inside a dark header (editor account menu): let the Tailwind text colour win over `a { color: inherit }`. */
+.rb-account-menu a.rb-account-item {
+  color: revert-layer;
 }
 
 .rb-scroll::-webkit-scrollbar {
@@ -86,12 +90,14 @@ a {
   font-weight: 400;
 }
 
-/* BUG-1290: sections may split between entries; only single entries (and the header) stay whole. */
+/* BUG-1290: sections may split between entries; only single entries (and the header) stay whole.
+   BUG-1828: an entry with 6+ bullets may split between bullets, so it never leaves a near-empty page. */
 .resume-page h2,
 .resume-page h3,
 .rb-section-hit.group\/header,
 .rb-section-hit:not(:has(.rb-entry)),
-.rb-entry,
+.rb-entry:not(:has(li:nth-child(6))),
+.resume-page li,
 .resume-page table,
 .resume-page tr {
   break-inside: avoid;
@@ -3039,3 +3045,237 @@ html {
 .resume-page.rb-listcols .rb-col-narrow :is([data-rb-type="skills"] ul.list-disc, [data-rb-type="languages"] .rb-entry-list, [data-rb-type="certifications"] .rb-entry-list, [data-rb-type="interests"] .rb-entry-list, [data-rb-type="achievements"] .rb-entry-list) {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* Alignments & Layouts (editor Design panel): header alignment. */
+.rb-hdr-text[data-align] { display: flex; flex-direction: column; width: 100%; }
+.rb-hdr-text[data-align="left"] { align-items: flex-start; text-align: left; }
+.rb-hdr-text[data-align="center"] { align-items: center; text-align: center; }
+.rb-hdr-text[data-align="right"] { align-items: flex-end; text-align: right; }
+.rb-hdr-text[data-align] .rb-editable { text-align: inherit; }
+.rb-hdr-text[data-align="left"] .rb-contact-row { justify-content: flex-start; justify-items: start; }
+.rb-hdr-text[data-align="center"] .rb-contact-row { justify-content: center; justify-items: center; }
+.rb-hdr-text[data-align="right"] .rb-contact-row { justify-content: flex-end; justify-items: end; }
+.rb-hdr-text[data-align="center"] > .flex { justify-content: center; }
+.rb-hdr-text[data-align="right"] > .flex { justify-content: flex-end; }
+
+/* Alignments & Layouts: skills arrangements (plain text rows / columns, ATS friendly). */
+.rb-entry-list[data-skills-arrangement] > .rb-entry { padding-top: 0.12rem; padding-bottom: 0.12rem; }
+.rb-entry-list[data-skills-arrangement] > .rb-entry::after { display: none; }
+.rb-entry-list.rb-skill-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  column-gap: 0.75rem;
+  row-gap: 0.25rem;
+}
+.rb-meta-aligned .rb-meta-right { margin-left: auto; }
+/* Dates/locations inline after the company: the company field is only as wide as its text. */
+.rb-company-line-aligned > :first-child { flex: 0 1 auto; }
+.rb-company-line-aligned input { field-sizing: content; min-width: 6ch; }
+
+/* Editor rebuild slice 1: guided form panel (step rail + form) beside the live page. */
+.editor-side-panel.editor-side-panel--guide {
+  width: 560px;
+  min-width: 560px;
+  max-width: 560px;
+}
+@media (max-width: 1180px) {
+  .editor-side-panel.editor-side-panel--guide { width: 470px; min-width: 470px; max-width: 470px; }
+}
+@media (max-width: 720px) {
+  .editor-side-panel.editor-side-panel--guide { width: 100vw; min-width: 100vw; max-width: 100vw; }
+}
+
+/* BUG-1830: long company names and locations wrap inside their column instead of running into the next column or off the page. */
+.rb-company-line { flex-wrap: wrap; row-gap: 1px; }
+.rb-company-line > .rb-company-field { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.rb-company-line > .rb-company-field input { field-sizing: content; width: auto; min-width: 6ch; max-width: 100%; }
+.rb-company-line-aligned { flex-wrap: wrap; }
+.rb-company-line-aligned > .rb-meta-wrap { flex: 1 1 auto; }
+.rb-meta-loc, .rb-meta-loc .rb-loc-text, span.rb-loc-text { overflow-wrap: break-word; white-space: normal; }
+/* Inputs default to overflow:clip, which ignores text-overflow: hidden makes the "…" show. */
+.rb-meta-loc input, .rb-company-field input { min-width: 0; overflow: hidden !important; text-overflow: ellipsis; }
+
+/* Editor rebuild slice 2: ATS score side panel. */
+.editor-side-panel.editor-side-panel--ats { width: 400px; min-width: 400px; max-width: 400px; }
+@media (max-width: 720px) {
+  .editor-side-panel.editor-side-panel--ats { width: 100vw; min-width: 100vw; max-width: 100vw; }
+}
+
+/* Batch 4 (mockup 05): phone Edit / Preview switch and bottom action bar. Hidden above 720px. */
+.editor-mobile-tabs,
+.editor-mobile-edit,
+.editor-mobile-bar,
+.editor-mobile-only {
+  display: none;
+}
+@media (max-width: 720px) {
+  .editor-mobile-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 6px 12px;
+    background: var(--rb-panel);
+    border-bottom: 1px solid #e3e6ea;
+    flex-shrink: 0;
+  }
+  .editor-mobile-tab {
+    flex: 1;
+    border-radius: 9px;
+    padding: 7px 0;
+    font-size: 13px;
+    font-weight: 650;
+    color: #4b5563;
+    background: #eef0f3;
+  }
+  .editor-mobile-tab.is-active {
+    background: #0f172a;
+    color: #fff;
+  }
+  .editor-mobile-edit {
+    display: flex;
+    position: absolute;
+    inset: 0;
+    z-index: 35;
+    background: #fff;
+    flex-direction: column;
+  }
+  .editor-mobile-edit > * {
+    width: 100%;
+  }
+  .editor-mobile-only {
+    display: inline-flex;
+  }
+  .editor-mobile-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    border-top: 1px solid #e3e6ea;
+    background: #fff;
+    flex-shrink: 0;
+  }
+  .editor-mobile-bar > button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    border-radius: 10px;
+    padding: 6px 0;
+    font-size: 11px;
+    font-weight: 650;
+    color: #374151;
+  }
+  .editor-mobile-bar > button.is-primary {
+    background: #2f7f74;
+    color: #fff;
+  }
+  .editor-zoom-bar {
+    display: none;
+  }
+  /* ATS opens as a bottom sheet on phones. */
+  .editor-side-panel.editor-side-panel--ats {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    height: 78vh;
+    z-index: 45;
+    border-radius: 18px 18px 0 0;
+    border-right: 0;
+    box-shadow: 0 -12px 40px rgba(15, 23, 42, 0.25);
+  }
+}
+
+/* Plan A · Presets Studio: the global "button { font: inherit }" rule is unlayered and would beat Tailwind's text-[..]
+   utilities on buttons; revert-layer lets the utility size apply inside the studio. 340 px panel, full width on phones. */
+.rb-studio :is(button, input, select) { font-size: revert-layer; }
+.editor-side-panel.editor-side-panel--studio { width: 340px; min-width: 340px; max-width: 340px; }
+@media (max-width: 720px) {
+  .editor-side-panel.editor-side-panel--studio { width: 100vw; min-width: 100vw; max-width: 100vw; }
+}
+
+/* Plan A2: "Show me" on the sample-text banner briefly outlines every untouched sample text on the page. */
+.resume-page .rb-editable.rb-sample-flash { outline: 2px dashed #e0a43a; outline-offset: 2px; background: rgba(246, 198, 107, 0.22); transition: background 0.3s; }
+@media (prefers-reduced-motion: reduce) { .resume-page .rb-editable.rb-sample-flash { transition: none; } }
+
+/* Plan A2: "✎ click to edit" tag on hover over editable text on the page (editor only, mouse only, never printed). */
+@media (hover: hover) and (pointer: fine) {
+  .resume-page .rb-editable-wrap:has(> .rb-editable[contenteditable="true"]):hover:not(:focus-within) > .rb-editable { outline: 1px dashed #a5b4fc; outline-offset: 1px; }
+  .resume-page .rb-editable-wrap:has(> .rb-editable[contenteditable="true"]):hover:not(:focus-within)::after {
+    content: "✎ click to edit";
+    position: absolute;
+    right: 0;
+    top: -15px;
+    z-index: 6;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: #4338ca;
+    color: #fff;
+    font: 600 9px/14px system-ui, sans-serif;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .resume-page .rb-editable-wrap:has(.rb-editable-wrap:hover)::after { display: none; }
+}
+@media print { .resume-page .rb-editable-wrap::after { display: none !important; } }
+
+/* BUG-1852: the writing-tip / rewrite popover sits above the next entry and the next section. */
+/* BUG-1853: the "Remove this entry?" confirm also sits above the "+ Entry" bar and the next section. */
+.resume-page .rb-entry:has(.rb-assist-pop),
+.resume-page .rb-section-hit:has(.rb-assist-pop),
+.resume-page .rb-entry:has([aria-labelledby="rb-delete-entry-title"]),
+.resume-page .rb-section-hit:has([aria-labelledby="rb-delete-entry-title"]),
+.resume-page [data-rb-type]:has([aria-labelledby="rb-delete-entry-title"]) {
+  position: relative;
+  z-index: 60 !important;
+}
+
+/* A3: the editor frame never scrolls sideways (focus / scrollIntoView used to shift it by the header's overflow at 390 px). */
+.editor-shell {
+  overflow: clip !important;
+}
+
+/* ===== Plan A chrome (CEO 2026-12-10): navy top bar, full-width tool tabs, bottom bar with zoom + Share + Download ===== */
+.editor-top.editor-top--navy { flex-wrap: nowrap; height: 52px; min-height: 52px; padding-top: 0; padding-bottom: 0; }
+.editor-title-box { flex: 0 1 340px; min-width: 120px; }
+.editor-title-input { text-overflow: ellipsis; }
+.editor-title-input:focus { text-overflow: clip; }
+.editor-tools-row { animation: none; }
+.editor-tools-row::-webkit-scrollbar { display: none; }
+.editor-tools-row .editor-tool-btn { animation: none; }
+.editor-tools-row .editor-tool-btn:hover { transform: none; }
+@media (max-width: 1100px) {
+  .editor-title-box { flex-basis: 240px; }
+}
+@media (max-width: 720px) {
+  .editor-top.editor-top--navy { gap: 6px; padding: 0 10px; height: 48px; min-height: 48px; }
+  .editor-top--navy .editor-title-box { flex: 1 1 auto; min-width: 0; }
+  .editor-top--navy .editor-top-desktop,
+  .editor-top--navy .editor-save-pill,
+  .editor-top--navy .editor-upgrade-btn,
+  .editor-top--navy .editor-menu-avatar { display: none !important; }
+  .editor-top--navy .editor-menu-dots { display: inline-block !important; }
+  .editor-top--navy button[aria-label="Account menu"] { background: rgba(255, 255, 255, 0.1); border-radius: 8px; width: 32px; height: 32px; }
+  .editor-top--navy .editor-top-edit button { width: 30px; height: 30px; }
+  .editor-tools-row { display: none !important; }
+  .editor-mobile-tabs { align-items: center; gap: 8px !important; padding: 6px 10px !important; background: #fff !important; }
+  .editor-mobile-switch { display: flex; flex: 1; gap: 2px; padding: 3px; border-radius: 11px; background: #eef0f6; }
+  .editor-mobile-tab { background: transparent !important; color: #1e1b4b !important; font-weight: 700 !important; }
+  .editor-mobile-tab.is-active { background: #1e1b4b !important; color: #fff !important; }
+  .editor-mobile-saved { flex: none; border-radius: 99px; background: #dcfce7; color: #166534; font-size: 11.5px; font-weight: 700; padding: 4px 9px; }
+  .editor-mobile-saved.is-error { background: #fee2e2; color: #991b1b; }
+  .editor-mobile-bar { grid-template-columns: repeat(5, 1fr) !important; gap: 2px !important; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)) !important; }
+  .editor-mobile-bar > button { color: #1e1b4b !important; font-weight: 700 !important; }
+  .editor-mobile-bar > button.is-active { background: #eef2ff; }
+  .editor-zoom-bar { display: none !important; }
+  .editor-zoom-bar.is-mobile-preview { display: flex !important; padding: 0 10px; gap: 8px; }
+  .editor-zoom-bar.is-mobile-preview .editor-zoom-reset { display: none; }
+  .editor-zoom-bar.is-mobile-preview > div:last-child { flex: 1; }
+  .editor-zoom-bar.is-mobile-preview > div:last-child > button { flex: 1; justify-content: center; }
+  .editor-zoom-bar.is-mobile-preview > div:last-child > button:last-child { flex: 1.3; }
+}
+/* The unlayered "button, input { font: inherit }" reset would beat the Tailwind sizes/weights in the Plan A chrome. */
+.editor-top--navy :is(button, input, a),
+.editor-tools-row button,
+.editor-zoom-bar button,
+.editor-mobile-tabs > button { font: revert-layer; }

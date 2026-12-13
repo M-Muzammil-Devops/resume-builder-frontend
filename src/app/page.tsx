@@ -3,6 +3,8 @@ import { LandingAurora } from "@/components/landing/aurora/LandingAurora";
 import { publicSiteUrl } from "@/lib/siteUrl";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { RoleEditorLazy } from "@/components/landing/RoleEditorLazy";
+import { FAQS } from "@/components/landing/aurora/data";
+import { faqLd } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
   const site = await publicSiteUrl();
@@ -43,6 +45,8 @@ export default function HomePage() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />
+      {/* SEO: FAQPage built from the exact visible FAQ list (landing data FAQS), so it can never drift from the page. */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd(FAQS)) }} />
       <LandingAurora
         rows={{ templates: <RoleEditorLazy /> }}
         footer={<SiteFooter />}

@@ -7,12 +7,23 @@ import { ToolIcon } from "@/components/pdf/ToolIcon";
 import { OpenToolLink, ToolCardLink, ToolStateBadge } from "@/components/pdf/OpenToolLink";
 import { PDF_TOOLS, findPdfTool, runsOnServer } from "@/components/nav/tools";
 import { NotifyButton } from "@/components/site/NotifyButton";
+import { GuestToolRunner } from "@/components/pdf/GuestToolRunner";
+import { JsonLd } from "@/components/seo/JsonLd";
+import { breadcrumbLd } from "@/lib/seo";
+import { publicSiteUrl } from "@/lib/siteUrl";
 import p from "@/components/site/pages.module.css";
 import t from "../../tools.module.css";
 
 type Props = { params: Promise<{ slug: string }> };
 
 export const dynamicParams = false;
+
+/**
+ * "Free, no sign-up needed" is only said when this build has the Turnstile site key AND NEXT_PUBLIC_PDF_GUEST_COPY=1 (set at
+ * go-live together with PDF_GUEST_ENABLED on the server). Until then the old copy stays, so the site never says something untrue.
+ */
+const GUEST = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY) && Boolean(process.env.NEXT_PUBLIC_PDF_GUEST_COPY);
+const FREE_COPY = GUEST ? "Free, no sign-up needed" : "Free with your CVotter account";
 
 export function generateStaticParams() {
   return PDF_TOOLS.map((x) => ({ slug: x.slug }));
@@ -31,7 +42,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     ...social,
     title: tool.live ? `${tool.title} — Free online PDF tool | CVotter` : `${tool.title} — Coming soon | CVotter`,
     description: tool.live
-      ? `${tool.blurb} Free with your CVotter account. ${runsOnServer(tool.slug) ? "Processed securely on our server and deleted right away." : "Runs in your browser — your file never leaves your device."}`
+      ? `${tool.blurb} ${FREE_COPY}. ${runsOnServer(tool.slug) ? "Processed securely on our server and deleted right away." : "Runs in your browser — your file never leaves your device."}`
       : `${tool.blurb} ${tool.title} is coming soon to CVotter's PDF tools.`,
     alternates: { canonical: `/tools/pdf/${tool.slug}` },
   };
@@ -43,8 +54,10 @@ export default async function PdfToolPage({ params }: Props) {
   const related = PDF_TOOLS.filter((x) => x.groupId === tool.groupId && x.slug !== tool.slug);
   const more = (related.length >= 2 ? related : PDF_TOOLS.filter((x) => x.live && x.slug !== tool.slug)).slice(0, 4);
 
+  const site = await publicSiteUrl();
   return (
     <SiteShell>
+      {site && <JsonLd data={breadcrumbLd(site, [{ name: "Home", path: "/" }, { name: tool.title, path: `/tools/pdf/${tool.slug}` }])} />}
       <section className={p.hero} aria-labelledby="pdf-title">
         <div className={p.wrap}>
           <div className={t.navWrap}>
@@ -53,7 +66,7 @@ export default async function PdfToolPage({ params }: Props) {
           <div className={`${p.panel} ${p.soon}`}>
             <div className={t.bigIco}><ToolIcon tool={tool} size={72} /></div>
             <ToolStateBadge slug={tool.slug} className={tool.live ? `${p.badge} ${p.badgeLive}` : p.badge} offClassName={p.badge}>
-              {tool.live ? "Live · Free with your account" : "Coming soon"}
+              {tool.live ? `Live · ${GUEST ? "Free, no sign-up needed" : "Free with your account"}` : "Coming soon"}
             </ToolStateBadge>
             <h1 id="pdf-title">{tool.title}</h1>
             {tool.live ? (
@@ -64,7 +77,7 @@ export default async function PdfToolPage({ params }: Props) {
                   : "It runs right in your browser, so your file never leaves your device."}
               </p>
             ) : (
-              <p className={p.lead}>{tool.blurb} We&apos;re building it now — it will live right here, free to try with your CVotter account.</p>
+              <p className={p.lead}>{tool.blurb} We&apos;re building it now — it will live right here, free to try{GUEST ? ", no sign-up needed" : " with your CVotter account"}.</p>
             )}
             <div className={p.soonActions}>
               {tool.live ? <OpenToolLink slug={tool.slug} title={tool.title} className={p.cta} /> : <NotifyButton tool={tool.title} />}
@@ -77,6 +90,8 @@ export default async function PdfToolPage({ params }: Props) {
               <li aria-current="page">{tool.title}</li>
             </ol>
           </div>
+
+          {tool.live && <GuestToolRunner slug={tool.slug} title={tool.title} />}
 
           <div className={p.related}>
             <h2>{related.length >= 2 ? `More in ${tool.group}` : "More PDF tools"}</h2>

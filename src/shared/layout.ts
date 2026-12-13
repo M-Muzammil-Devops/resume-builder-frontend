@@ -8,6 +8,50 @@ export function isLetterPage(size: unknown): boolean {
   return typeof size === "string" && /^(us[\s-]*)?letter$/i.test(size.trim());
 }
 
+/** Page Setup margin limits, in inches. */
+export const MARGIN_IN_MIN = 0.25;
+export const MARGIN_IN_MAX = 1.5;
+export const MARGIN_IN_STEP = 0.05;
+
+/** Snap an inch value to the 0.05 grid inside the allowed range. */
+export function clampMarginIn(value: unknown): number {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return MARGIN_IN_MIN;
+  const snapped = Math.round(n / MARGIN_IN_STEP) * MARGIN_IN_STEP;
+  return Math.round(Math.min(MARGIN_IN_MAX, Math.max(MARGIN_IN_MIN, snapped)) * 100) / 100;
+}
+
+/** Old 0–8 "Page margins" slider in CSS px (48–96px). */
+function legacyMarginPx(pageMargins: unknown): number {
+  const n = typeof pageMargins === "number" && Number.isFinite(pageMargins) ? pageMargins : 4;
+  return Math.round(48 + (Math.min(8, Math.max(0, n)) / 8) * 48);
+}
+
+/**
+ * Page margins in inches: Page Setup values when set, else the legacy slider value.
+ * One rule for the editor canvas, the print/PDF view and DOCX export.
+ */
+export function pageMarginsIn(design?: {
+  pageMargins?: number;
+  marginXIn?: number;
+  marginYIn?: number;
+} | null): { x: number; y: number } {
+  const legacy = Math.round((legacyMarginPx(design?.pageMargins) / 96) * 100) / 100;
+  const x = typeof design?.marginXIn === "number" ? clampMarginIn(design.marginXIn) : legacy;
+  const y = typeof design?.marginYIn === "number" ? clampMarginIn(design.marginYIn) : legacy;
+  return { x, y };
+}
+
+/** Same as pageMarginsIn, in CSS px (96 per inch). */
+export function pageMarginsPx(design?: Parameters<typeof pageMarginsIn>[0]): { x: number; y: number } {
+  if (design && typeof design.marginXIn !== "number" && typeof design.marginYIn !== "number") {
+    const px = legacyMarginPx(design.pageMargins);
+    return { x: px, y: px };
+  }
+  const { x, y } = pageMarginsIn(design);
+  return { x: Math.round(x * 96), y: Math.round(y * 96) };
+}
+
 export function normalizePageSize(size: unknown): "A4" | "US Letter" {
   return isLetterPage(size) ? "US Letter" : "A4";
 }
@@ -18,12 +62,13 @@ export function normalizePageSize(size: unknown): "A4" | "US Letter" {
  * "wide-right" layouts, otherwise the left (single column layouts read left then right).
  */
 export function resolveColumns(
-  content: Pick<ResumeContent, "sections" | "leftColumnIds" | "rightColumnIds">,
+  content: Pick<ResumeContent, "sections" | "leftColumnIds" | "rightColumnIds"> & { hiddenSectionIds?: unknown },
   columnLayout?: ColumnLayout | string
 ): { left: string[]; right: string[] } {
   const sections = Array.isArray(content.sections) ? content.sections : [];
   const known = new Set(sections.filter((s) => s && s.type !== "header").map((s) => String(s.id)));
-  const seen = new Set<string>();
+  // Hidden sections (Rearrange 👁) are never placed: not on the page, not in PDF / DOCX / TXT / ATS text.
+  const seen = new Set<string>(Array.isArray(content.hiddenSectionIds) ? content.hiddenSectionIds.map(String) : []);
   const keep = (ids: unknown) =>
     (Array.isArray(ids) ? ids : []).map(String).filter((id) => {
       if (!known.has(id) || seen.has(id)) return false;

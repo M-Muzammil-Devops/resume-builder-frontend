@@ -72,3 +72,18 @@ test("GA4 hosts are allowed only when a GA4 id is configured", () => {
   assert.match(dir("connect-src"), /google-analytics\.com/);
   assert.match(dir("img-src"), /google-analytics\.com/);
 });
+
+test("Turnstile host is allowed only when a site key is configured, and nonce + strict-dynamic stay", () => {
+  const dir = (csp: string, name: string) => csp.split(";").map((d) => d.trim()).find((d) => d.startsWith(`${name} `)) || "";
+  const without = buildCsp("n");
+  assert.equal(without.includes("challenges.cloudflare.com"), false);
+  assert.equal(buildCsp("n", { turnstileSiteKey: "bad key!" }).includes("challenges.cloudflare.com"), false);
+  const withTs = buildCsp("n", { turnstileSiteKey: "0x4AAAAAAAabcdefGH" });
+  assert.match(dir(withTs, "script-src"), /'nonce-n' 'strict-dynamic' https:\/\/challenges\.cloudflare\.com/);
+  assert.equal(dir(withTs, "script-src").includes("unsafe-inline"), false);
+  assert.equal(dir(withTs, "frame-src"), "frame-src 'self' https://challenges.cloudflare.com", "keeps the default-src 'self' fallback it replaces");
+  // nothing else changes
+  assert.equal(dir(withTs, "connect-src"), dir(without, "connect-src"));
+  assert.equal(dir(withTs, "default-src"), "default-src 'self'");
+  assert.equal(dir(withTs, "frame-ancestors"), "frame-ancestors 'none'");
+});
