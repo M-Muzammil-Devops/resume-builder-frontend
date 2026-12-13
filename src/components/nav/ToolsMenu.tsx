@@ -25,12 +25,14 @@ const GROUP_ORDER = ["edit", "organize", "security", "convert-from", "convert-to
 const GROUPS = [...remainingPdfGroups()].sort((a, b) => GROUP_ORDER.indexOf(a.id) - GROUP_ORDER.indexOf(b.id));
 
 /** Accessible "Tools" dropdown: button + centered mega-menu, Escape / outside click close, arrow keys move. */
-export function ToolsMenu({ className }: { className?: string }) {
+export function ToolsMenu({ className, label = "Tools", href }: { className?: string; label?: string; href?: string }) {
   const pathname = usePathname();
   const menuId = useId();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const linkRef = useRef<HTMLAnchorElement>(null);
+  const hoverTimer = useRef<number | undefined>(undefined);
   const ddRef = useRef<HTMLDivElement>(null);
   const itemsRef = useRef<Array<HTMLAnchorElement | null>>([]);
   const onTool = Boolean(pathname?.startsWith("/tools/"));
@@ -43,7 +45,7 @@ export function ToolsMenu({ className }: { className?: string }) {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setOpen(false);
-        buttonRef.current?.focus();
+        (buttonRef.current ?? linkRef.current)?.focus();
       }
     };
     document.addEventListener("pointerdown", onPointer);
@@ -121,7 +123,7 @@ export function ToolsMenu({ className }: { className?: string }) {
     items[(index + items.length) % items.length].focus();
   }
 
-  function onButtonKey(event: ReactKeyboardEvent<HTMLButtonElement>) {
+  function onButtonKey(event: ReactKeyboardEvent<HTMLElement>) {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       setOpen(true);
@@ -150,25 +152,50 @@ export function ToolsMenu({ className }: { className?: string }) {
     }
   }
 
+  const hover = (next: boolean) => {
+    window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = window.setTimeout(() => setOpen(next), next ? 90 : 160);
+  };
+
   let itemIndex = 0;
   const setItem = (index: number) => (el: HTMLAnchorElement | null) => {
     itemsRef.current[index] = el;
   };
 
   return (
-    <div ref={rootRef} className={cx(s.tools, className)}>
-      <button
-        ref={buttonRef}
-        type="button"
-        className={cx(s.btn, (open || onTool) && s.on)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={menuId}
-        onClick={() => setOpen((v) => !v)}
-        onKeyDown={onButtonKey}
-      >
-        Tools <ChevronDown size={14} aria-hidden="true" className={cx(s.chev, open && s.chevOpen)} />
-      </button>
+    <div
+      ref={rootRef}
+      className={cx(s.tools, className)}
+      onPointerEnter={href ? (e) => e.pointerType === "mouse" && hover(true) : undefined}
+      onPointerLeave={href ? (e) => e.pointerType === "mouse" && hover(false) : undefined}
+    >
+      {href ? (
+        // Homepage (BUG-1875): the label is a real link to the all-tools grid; mouse hover opens the menu.
+        <Link
+          ref={linkRef}
+          href={href}
+          className={cx(s.btn, (open || onTool) && s.on)}
+          aria-haspopup="menu"
+          aria-controls={menuId}
+          onClick={() => setOpen(false)}
+          onKeyDown={onButtonKey}
+        >
+          {label} <ChevronDown size={14} aria-hidden="true" className={cx(s.chev, open && s.chevOpen)} />
+        </Link>
+      ) : (
+        <button
+          ref={buttonRef}
+          type="button"
+          className={cx(s.btn, (open || onTool) && s.on)}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-controls={menuId}
+          onClick={() => setOpen((v) => !v)}
+          onKeyDown={onButtonKey}
+        >
+          {label} <ChevronDown size={14} aria-hidden="true" className={cx(s.chev, open && s.chevOpen)} />
+        </button>
+      )}
       <div
         ref={ddRef}
         id={menuId}
