@@ -177,6 +177,9 @@
 :global(html[data-theme="light"]) .login { color: #0b1230; }
 :global(html[data-theme="light"]) .burger { background: rgba(15, 23, 42, 0.05); border-color: rgba(15, 23, 42, 0.14); color: #0b1230; }
 :global(html[data-theme="light"]) .menuLabel { color: #2563eb; }
+/* Header rename (owner approved): the mobile "All PDF Tools" label is a link; keep the label look (beats .menu a). */
+.menu a.menuLabel { padding: 10px 14px 2px; text-decoration: none; color: #7dd3fc; }
+:global(html[data-theme="light"]) .menu a.menuLabel { color: #2563eb; }
 :global(html[data-theme="light"]) .menu.menuOpen {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(246, 248, 255, 0.98));
   border-color: rgba(99, 102, 241, 0.16);

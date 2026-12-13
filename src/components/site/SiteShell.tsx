@@ -81,7 +81,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
           </Link>
           <nav className={s.links} aria-label="Primary">
             <Link href="/#templates">Templates</Link>
-            <ToolsMenu />
+            <ToolsMenu label="All PDF Tools" href="/user/pdf-tools" />
             <Link href="/#pricing">Pricing</Link>
           </nav>
           {/* QA run3 (7b): same Day/Night toggle + user menu as the landing page and the tool pages. */}
@@ -99,7 +99,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
         </div>
         <div id="site-menu" className={cx(s.menu, menuOpen && s.menuOpen)} hidden={!menuOpen}>
           <Link href="/#templates" onClick={close}>Templates</Link>
-          <span className={s.menuLabel}>Tools</span>
+          <Link href="/user/pdf-tools" className={s.menuLabel} onClick={close}>All PDF Tools</Link>
           <MobilePdfLinks onNavigate={close} pathname={pathname} />
           <Link href="/#pricing" onClick={close}>Pricing</Link>
           {signedIn ? (
