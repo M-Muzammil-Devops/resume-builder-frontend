@@ -105,7 +105,8 @@ cup() {
 
 # Only one deploy at a time.
 if (( DRY == 0 )); then
-  exec 9>/tmp/fe-deploy.lock
+  LOCK=/tmp/fe-deploy.lock; if [[ $FE_LAYOUT == stack ]]; then mkdir -p "$STACK_DIR/run"; LOCK=$STACK_DIR/run/fe-deploy.lock; fi
+  exec 9>"$LOCK"
   flock -n 9 || die "another fe-deploy.sh is already running"
 fi
 
