@@ -25,7 +25,10 @@ const ICON = "shrink-0 text-[#6b7480]";
 export function ProfileMenu({ beforeAccount }: { beforeAccount?: ReactNode } = {}) {
   const [open, setOpen] = useState(false);
   const [upgrade, setUpgrade] = useState(false);
-  const aiLabel = aiInfoLabel(useAiInfo());
+  const aiInfo = useAiInfo();
+  const aiLabel = aiInfoLabel(aiInfo);
+  // BUG-1948: Pro (and admin) accounts already have everything the Upgrade dialog offers.
+  const paidPlan = aiInfo.tier === "pro" || aiInfo.tier === "admin";
   const assistOff = useSyncExternalStore(subscribeAssist, assistDisabled, () => false);
   const [name, setName] = useState("Account");
   const initials = name && name !== "Account" ? name.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") : "";
@@ -125,7 +128,15 @@ export function ProfileMenu({ beforeAccount }: { beforeAccount?: ReactNode } = {
           setOpen(false);
           setUpgrade(true);
         }}
-        className="editor-upgrade-btn rounded-[9px] border-[1.5px] border-[#fbbf24] px-3 py-1.5 text-[12.5px] font-extrabold text-[#fde68a] transition hover:bg-[#fbbf24]/15"
+        // Hidden with visibility (not removed) for paid plans, so the header keeps its width and nothing shifts
+        // when the plan arrives after the first paint.
+        aria-hidden={paidPlan || undefined}
+        tabIndex={paidPlan ? -1 : undefined}
+        disabled={paidPlan}
+        className={clsx(
+          "editor-upgrade-btn rounded-[9px] border-[1.5px] border-[#fbbf24] px-3 py-1.5 text-[12.5px] font-extrabold text-[#fde68a] transition hover:bg-[#fbbf24]/15",
+          paidPlan && "invisible",
+        )}
       >
         <span aria-hidden="true">★ </span>Upgrade
       </button>
@@ -177,6 +188,7 @@ export function ProfileMenu({ beforeAccount }: { beforeAccount?: ReactNode } = {
             <Compass size={16} aria-hidden="true" className={ICON} />
             Take the tour
           </button>
+          {!paidPlan && (
           <button
             type="button"
             role="menuitem"
@@ -190,6 +202,7 @@ export function ProfileMenu({ beforeAccount }: { beforeAccount?: ReactNode } = {
             <span aria-hidden="true" className="w-4 text-center">★</span>
             Upgrade
           </button>
+          )}
           <button
             type="button"
             role="menuitemcheckbox"
@@ -227,11 +240,11 @@ export function ProfileMenu({ beforeAccount }: { beforeAccount?: ReactNode } = {
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" role="presentation" onClick={() => setUpgrade(false)} onKeyDown={(event) => { if (event.key === "Escape") setUpgrade(false); }}>
           <div ref={upgradeBox} role="dialog" aria-modal="true" aria-labelledby="upgrade-title" aria-describedby="upgrade-desc" data-testid="upgrade-dialog" className="w-full max-w-md whitespace-normal rounded-2xl bg-white p-6 text-slate-800 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <h2 id="upgrade-title" className="text-lg font-bold">Upgrade CVotter</h2>
-            <p id="upgrade-desc" className="mt-2 text-sm text-slate-600">Pro adds AI tools (job tailoring, rewrites and suggestions), DOCX export, custom domains, and unlimited resumes. Online checkout is not open yet. To ask about Pro, contact us. Your Free plan keeps working as it is.</p>
+            <p id="upgrade-desc" className="mt-2 text-sm text-slate-600">Pro adds AI tools (job tailoring, rewrites and suggestions), custom domains, and unlimited resumes. Online checkout is not open yet. To ask about Pro, contact us. Your Free plan keeps working as it is.</p>
             {aiLabel && <p data-testid="upgrade-ai-allowance" className="mt-3 rounded-lg bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700">{aiLabel}</p>}
             <ul className="mt-4 space-y-2 text-sm">
-              <li>Free — PDF export with monthly plan limits, ATS checker, rule-based tips (no AI)</li>
-              <li>Pro — AI tools (30 runs a day), unlimited resumes, DOCX, share expiry</li>
+              <li>Free — PDF export with monthly plan limits, DOCX export, ATS checker, rule-based tips (no AI)</li>
+              <li>Pro — AI tools (30 runs a day), unlimited resumes, share expiry</li>
             </ul>
             <Link href="/contact" data-primary className="auth-submit mt-5 block text-center" onClick={() => setUpgrade(false)}>
               Contact us about Pro

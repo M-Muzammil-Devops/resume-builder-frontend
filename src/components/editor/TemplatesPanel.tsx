@@ -366,7 +366,8 @@ export function TemplatesPanel() {
               <div className="mt-1 text-[11px] text-slate-400">{pending.fontFamily}</div>
             </div>
           </div>
-          <div className="flex gap-2 border-t border-[#eceef1] p-3">
+          {/* BUG-1950: keep Cancel / Apply above the cookie banner while it is shown (--rb-consent-bottom is 0 otherwise). */}
+          <div className="flex gap-2 border-t border-[#eceef1] p-3" style={{ paddingBottom: "calc(0.75rem + var(--rb-consent-bottom, 0px))" }}>
             <button
               type="button"
               onClick={() => setPending(null)}
