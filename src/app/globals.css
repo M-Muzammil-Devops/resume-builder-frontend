@@ -3065,6 +3065,10 @@ html {
 /* Dates/locations inline after the company: the company field is only as wide as its text. */
 .rb-company-line-aligned > :first-child { flex: 0 1 auto; }
 .rb-company-line-aligned input { field-sizing: content; min-width: 6ch; }
+/* Default company line: the company keeps its full width; date/location wrap under it when the column is too narrow. */
+.rb-company-line { flex-wrap: wrap; row-gap: 1px; }
+.rb-company-line > .rb-company-field { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.rb-company-line > .rb-company-field input { field-sizing: content; width: auto; min-width: 6ch; max-width: 100%; }
 
 /* Editor rebuild slice 1: guided form panel (step rail + form) beside the live page. */
 .editor-side-panel.editor-side-panel--guide {
@@ -3077,4 +3081,9 @@ html {
 }
 @media (max-width: 720px) {
   .editor-side-panel.editor-side-panel--guide { width: 100vw; min-width: 100vw; max-width: 100vw; }
+}
+/* Editor rebuild slice 2: ATS score side panel. */
+.editor-side-panel.editor-side-panel--ats { width: 400px; min-width: 400px; max-width: 400px; }
+@media (max-width: 720px) {
+  .editor-side-panel.editor-side-panel--ats { width: 100vw; min-width: 100vw; max-width: 100vw; }
 }

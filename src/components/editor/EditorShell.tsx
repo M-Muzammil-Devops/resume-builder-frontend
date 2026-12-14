@@ -30,6 +30,8 @@ import { RearrangeModal } from "@/components/editor/RearrangeModal";
 import { TemplatesPanel } from "@/components/editor/TemplatesPanel";
 import { DesignPanel } from "@/components/editor/DesignPanel";
 import { GuidePanel } from "@/components/editor/GuidePanel";
+import { AtsPanel, useAtsScore } from "@/components/editor/AtsPanel";
+import { ColourDock } from "@/components/editor/ColourDock";
 import { AddSectionModal } from "@/components/editor/AddSectionModal";
 import { PreviewModal } from "@/components/editor/PreviewModal";
 import { SharePanel } from "@/components/editor/SharePanel";
@@ -55,6 +57,7 @@ export function EditorShell({ documentId }: Props) {
   // Named resumeDoc (not `document`) so the DOM global is never shadowed (BUG-917).
   const resumeDoc = useEditorStore((s) => s.document);
   const activePanel = useEditorStore((s) => s.activePanel);
+  const atsScore = useAtsScore((s) => s.byDoc[documentId]);
   const modal = useEditorStore((s) => s.modal);
   const setActivePanel = useEditorStore((s) => s.setActivePanel);
   const setModal = useEditorStore((s) => s.setModal);
@@ -396,6 +399,8 @@ export function EditorShell({ documentId }: Props) {
       <SharePanel documentId={documentId} />
     ) : activePanel === "guide" ? (
       <GuidePanel />
+    ) : activePanel === "ats" ? (
+      <AtsPanel />
     ) : null;
 
   const frameW = canvasSize.w * canvasZoom;
@@ -514,7 +519,7 @@ export function EditorShell({ documentId }: Props) {
           <aside
             className={clsx(
               "editor-side-panel relative z-30 flex h-full shrink-0 flex-col overflow-hidden border-r border-[#e4e7ec] bg-white shadow-[4px_0_24px_rgba(30,35,42,0.06)]",
-              activePanel === "guide" ? "editor-side-panel--guide" : "w-[300px]"
+              activePanel === "guide" ? "editor-side-panel--guide" : activePanel === "ats" ? "editor-side-panel--ats" : "w-[300px]"
             )}
           >
             {sidePanel}
@@ -574,11 +579,24 @@ export function EditorShell({ documentId }: Props) {
               </button>
               <button
                 type="button"
-                onClick={() => setModal("ats")}
-                className="editor-tool-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-white"
+                data-testid="tool-ats"
+                onClick={() => setActivePanel(activePanel === "ats" ? null : "ats")}
+                aria-pressed={activePanel === "ats"}
+                className={clsx(
+                  "editor-tool-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
+                  activePanel === "ats"
+                    ? "bg-[#dce8e6] text-[var(--rb-teal-dark)] ring-1 ring-[#a8c9c4]"
+                    : "text-slate-600 hover:bg-white"
+                )}
               >
                 <ShieldCheck size={14} />
-                ATS Checker
+                {typeof atsScore === "number" ? (
+                  <>
+                    ATS <span data-testid="tool-ats-score">{atsScore}</span>
+                  </>
+                ) : (
+                  "ATS Checker"
+                )}
               </button>
               <button
                 type="button"
@@ -685,6 +703,12 @@ export function EditorShell({ documentId }: Props) {
               </div>
             </div>
           </div>
+
+          {activePanel === "templates" && (
+            <div className="pointer-events-none absolute bottom-14 left-1/2 z-30 -translate-x-1/2 max-[720px]:hidden">
+              <ColourDock />
+            </div>
+          )}
 
           {/* BUG-411: the zoom pill sits in its own bar under the canvas, never on the sheet. */}
           <div className="flex shrink-0 justify-center border-t border-[#e3e6ea] py-1.5">

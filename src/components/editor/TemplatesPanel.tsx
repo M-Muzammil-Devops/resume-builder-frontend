@@ -9,6 +9,7 @@ import { apiFetch } from "@/lib/api";
 import { useEditorStore } from "@/store/editorStore";
 
 import { fontStack } from "@/lib/fontStack";
+import { ColourSwatches, FontList, SpacingSelect } from "@/components/editor/ColourDock";
 /** Real rendered preview for a catalog template: the landing design that shares its layout. */
 function thumbnailFor(template: TemplateMeta): string | null {
   const preset = resolveLandingPreset(template.id) || resolveLandingPreset(template.layoutKey);
@@ -27,6 +28,7 @@ export function TemplatesPanel() {
   const [pending, setPending] = useState<TemplateMeta | null>(null);
   const [role, setRole] = useState("user");
   const [upgrade, setUpgrade] = useState<string | null>(null);
+  const [tab, setTab] = useState<"templates" | "colour" | "font">("templates");
 
   useEffect(() => {
     apiFetch<{ user: { role?: string } | null }>("/auth/me")
@@ -76,8 +78,8 @@ export function TemplatesPanel() {
     <aside className="relative flex h-full w-full shrink-0 flex-col bg-white">
       <div className="relative flex items-center justify-center border-b border-[#eceef1] px-4 py-3.5">
         <div className="text-center">
-          <div className="text-[15px] font-semibold text-[#3a414a]">Templates</div>
-          <div className="text-[11px] text-[#8b939e]">Apply design & layout from template</div>
+          <div className="text-[15px] font-semibold text-[#3a414a]">Design</div>
+          <div className="text-[11px] text-[#8b939e]">Template, colour, font and spacing</div>
         </div>
         <button
           type="button"
@@ -88,6 +90,44 @@ export function TemplatesPanel() {
           <X size={18} />
         </button>
       </div>
+      <div className="px-3 pt-3">
+        <div className="grid grid-cols-3 rounded-lg bg-slate-100 p-1 text-[12.5px] font-semibold" role="tablist" aria-label="Design">
+          {(
+            [
+              ["templates", "Templates"],
+              ["colour", "Colour"],
+              ["font", "Font & spacing"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              data-testid={`design-tab-${id}`}
+              onClick={() => setTab(id)}
+              className={clsx("rounded-md px-2 py-1.5", tab === id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500")}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {tab === "colour" && (
+        <div className="rb-scroll flex-1 space-y-3 overflow-y-auto p-4" data-testid="design-colour">
+          <p className="text-[12px] text-slate-500">Pick a colour. It changes live on the page and in your downloads.</p>
+          <ColourSwatches size={34} />
+        </div>
+      )}
+      {tab === "font" && (
+        <div className="rb-scroll flex-1 space-y-4 overflow-y-auto p-4" data-testid="design-font">
+          <FontList />
+          <SpacingSelect testId="design-spacing" />
+          <p className="text-[11.5px] text-slate-400">Fine-tune size, line height and margins in the Design panel.</p>
+        </div>
+      )}
+      {tab === "templates" && (
+      <>
       <div className="space-y-2 border-b border-slate-100 p-3">
         <input
           value={query}
@@ -133,6 +173,7 @@ export function TemplatesPanel() {
                   }
                   setPending(template);
                 }}
+                aria-current={active ? "true" : undefined}
                 className={clsx(
                   "rounded-xl border p-3 text-left transition hover:border-teal-300 hover:shadow-sm",
                   active ? "border-teal-500 ring-2 ring-teal-200" : "border-slate-200"
@@ -153,6 +194,11 @@ export function TemplatesPanel() {
                       style={{ background: template.accentColor }}
                       aria-hidden
                     />
+                    {active && (
+                      <span className="absolute right-1.5 top-1.5 rounded-full bg-[#0f5f59] px-2 py-0.5 text-[10px] font-bold text-white" data-testid="template-current">
+                        Current
+                      </span>
+                    )}
                   </div>
                 ) : (
                   <div
@@ -177,6 +223,11 @@ export function TemplatesPanel() {
           })
         )}
       </div>
+      <p className="border-t border-slate-100 px-4 py-2.5 text-[11.5px] text-slate-500">
+        Switching keeps your content. Only the design changes and the page re-flows.
+      </p>
+      </>
+      )}
       {upgrade && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-white/95 p-6 text-center">
           <div>

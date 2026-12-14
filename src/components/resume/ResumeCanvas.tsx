@@ -698,7 +698,7 @@ function ExperienceEntry({
               />
             )}
             {/* Company + date + location on ONE row (Enhancv-style) */}
-            <div className={clsx("mt-0.5 flex min-w-0 items-center", metaAligned ? "rb-company-line-aligned gap-0" : "gap-2")}>
+            <div className={clsx("mt-0.5 flex min-w-0 items-center", metaAligned ? "rb-company-line-aligned gap-0" : "rb-company-line gap-x-2")}>
               {st.subtitle !== false && (
                 <CompanyAutocomplete
                   value={item.company}
