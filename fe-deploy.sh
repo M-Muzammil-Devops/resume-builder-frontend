@@ -15,6 +15,8 @@
 # Usage:
 #   ~/resume-builder-frontend/fe-deploy.sh               build current frontend checkout (working tree of the checked-out branch;
 #                                                        run git -C ~/resume-builder-frontend pull first) + rolling restart
+#   --branch BR / FE_BRANCH=BR   the branch you mean to build; without it any branch other than staging gets a loud warning and a
+#                                real run asks you to type yes (or needs --yes)
 #   ~/resume-builder-frontend/fe-deploy.sh --no-build    rolling restart on the existing :latest image
 #   ~/resume-builder-frontend/fe-deploy.sh --rollback [--to TAG]   retag :prev (or TAG, or else the newest keep-rollback-* tag) as
 #                                                        :latest, then rolling restart (no build)
@@ -55,7 +57,9 @@ die() { log "ERROR: $*"; exit 1; }
 
 MODE=build
 DRY=0
+YES=0
 ROLLBACK_TAG=""
+FE_BRANCH=${FE_BRANCH:-}; SRC_BRANCH=${FE_BRANCH:+env FE_BRANCH}   # the branch you mean to deploy (default: staging is expected)
 while (( $# )); do
   a=$1; shift
   case "$a" in
@@ -63,8 +67,10 @@ while (( $# )); do
     --rollback) MODE=rollback ;;
     --cleanup-only) MODE=cleanup ;;
     --dry-run) DRY=1 ;;
+    --yes) YES=1 ;;
+    --branch) (( $# )) || die "--branch needs a branch name"; FE_BRANCH=$1; SRC_BRANCH="flag --branch"; shift ;;
     --to) (( $# )) || die "--to needs a tag (e.g. keep-rollback-20261214)"; ROLLBACK_TAG=$1; shift ;;
-    *) die "unknown option $a (use --no-build, --rollback [--to TAG], --cleanup-only, --dry-run)" ;;
+    *) die "unknown option $a (use --no-build, --rollback [--to TAG], --cleanup-only, --dry-run, --branch BR, --yes)" ;;
   esac
 done
 [[ -z $ROLLBACK_TAG || $MODE == rollback ]] || die "--to only goes with --rollback"
@@ -196,6 +202,24 @@ elif [[ $MODE == build ]]; then
   [[ -n $CUR ]] || { log "PRE-FLIGHT FAILED: no running fe-a and no $IMG:latest: no rollback point to save"; FAIL=1; }
   [[ -f $FRONTEND_REPO/Dockerfile ]] || { log "PRE-FLIGHT FAILED: $FRONTEND_REPO/Dockerfile not found"; FAIL=1; }
   if (( FAIL )); then log "STOP: a pre-flight check failed (see PRE-FLIGHT FAILED above); nothing was changed$([[ $DRY == 1 ]] && echo ' (this is what a real run would do too)')"; exit 1; fi
+  # Source = the working tree of the checked-out branch: show it, and guard against deploying the wrong checkout.
+  BR=$(git -C "$FRONTEND_REPO" symbolic-ref --short -q HEAD 2>/dev/null || echo "detached HEAD")
+  HEADSHA=$(git -C "$FRONTEND_REPO" rev-parse --short HEAD)
+  NDIRTY=$(git -C "$FRONTEND_REPO" status --porcelain --untracked-files=no 2>/dev/null | wc -l)
+  log "plan frontend: working tree of $FRONTEND_REPO, branch $BR = $HEADSHA [${SRC_BRANCH:-checked-out branch; staging expected}]$([[ $NDIRTY != 0 ]] && echo ", $NDIRTY uncommitted change(s) WILL be built")"
+  if [[ -n $FE_BRANCH ]]; then
+    [[ $BR == "$FE_BRANCH" ]] || die "checked-out branch is '$BR', but $SRC_BRANCH says '$FE_BRANCH'; nothing was changed"
+  elif [[ $BR != staging ]]; then
+    log "WARNING: !!! the frontend would be built from '$BR' ($HEADSHA), NOT staging (only because it is checked out in $FRONTEND_REPO)."
+    log "WARNING: !!! Wrong checkout? To mean it: FE_BRANCH=$BR (or --branch $BR)."
+    if (( DRY )); then log "WARNING: DRY-RUN: a real run would ask you to type yes here (or need --yes)"
+    elif (( YES )); then log "--yes given: continuing"
+    else
+      [[ -t 0 ]] || die "not confirmed: no terminal to ask; pass --yes or --branch $BR. Nothing was changed."
+      read -r -p "Type yes to build the frontend from $BR: " ANS
+      [[ $ANS == yes ]] || die "not confirmed; nothing was changed"
+    fi
+  fi
   OLDPREV=$(id_of "$IMG:prev")
   if [[ -n $OLDPREV && $OLDPREV != "$CUR" ]]; then   # rotate: rollback-1 -> rollback-2, prev -> rollback-1
     R1=$(id_of "$IMG:rollback-1")
