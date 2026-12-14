@@ -114,7 +114,7 @@ if (( DRY == 0 )); then
 fi
 # stack layout: no deploy while an adoption is half done; the new frontends call the API through the nginx loopback listener
 if [[ $FE_LAYOUT == stack ]] && [[ $MODE != cleanup ]]; then
-  pending=$(rb_adopt_pending); [[ -z $pending ]] || die "an adoption was interrupted ($pending): run $BACKEND_DIR/deploy/stack/adopt.sh --layout $RB_LAYOUT --recover first"
+  pending=$(rb_adopt_pending); [[ -z $pending ]] || die "an adoption or restore is unresolved ($pending): run $BACKEND_DIR/deploy/stack/adopt.sh --layout $RB_LAYOUT --recover first"
   if [[ $MODE != rollback ]] && ! rb_ssr_ready; then
     if (( DRY )); then log "WARNING: SSR API listener $BACKEND_INTERNAL_URL/health does not answer (a real run would refuse)"
     else die "SSR API listener $BACKEND_INTERNAL_URL/health does not answer: the new frontends would have no API for server-side calls. Install it: $BACKEND_DIR/deploy/stack/setup-server.sh --steps nginx-ssr"; fi
