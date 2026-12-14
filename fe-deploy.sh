@@ -174,7 +174,10 @@ fi
 log "mode=$MODE layout=$FE_LAYOUT$([[ $DRY == 1 ]] && echo ' (DRY RUN: nothing is changed)')"
 log "before: A=$(code 3000) B=$(code 3001)"
 FAIL=0
-if [[ $MODE != rollback ]] && ! "${C[@]}" config --services 2>/dev/null | grep -qx frontend-b; then
+# captured first: "config --services | grep -q" fails at random under pipefail (grep exits early -> SIGPIPE in compose)
+SERVICES_DEFINED=""
+[[ $MODE == rollback ]] || SERVICES_DEFINED=$("${C[@]}" config --services 2>/dev/null || true)
+if [[ $MODE != rollback ]] && ! grep -qx frontend-b <<<"$SERVICES_DEFINED"; then
   log "PRE-FLIGHT FAILED: compose ($FE_LAYOUT layout) does not define service frontend-b"; FAIL=1
 fi
 
@@ -183,7 +186,7 @@ rollback_src() {
   local t
   if [[ -n $ROLLBACK_TAG ]]; then [[ -n $(id_of "$IMG:$ROLLBACK_TAG") ]] && echo "$ROLLBACK_TAG"; return 0; fi
   [[ -n $(id_of "$IMG:prev") ]] && { echo prev; return 0; }
-  t=$(docker images --format '{{.CreatedAt}}|{{.Tag}}' "$IMG" 2>/dev/null | grep -E '[|]keep-rollback-' | sort -r | head -1 | cut -d'|' -f2 || true)
+  t=$(docker images --format '{{.CreatedAt}}|{{.Tag}}' "$IMG" 2>/dev/null | { grep -E '[|]keep-rollback-' || true; } | sort -r | awk -F'|' 'NR==1{print $2}')
   [[ -n $t ]] && echo "$t"
   return 0
 }
@@ -205,8 +208,10 @@ elif [[ $MODE == build ]]; then
   # Source = the working tree of the checked-out branch: show it, and guard against deploying the wrong checkout.
   BR=$(git -C "$FRONTEND_REPO" symbolic-ref --short -q HEAD 2>/dev/null || echo "detached HEAD")
   HEADSHA=$(git -C "$FRONTEND_REPO" rev-parse --short HEAD)
-  NDIRTY=$(git -C "$FRONTEND_REPO" status --porcelain --untracked-files=no 2>/dev/null | wc -l)
-  log "plan frontend: working tree of $FRONTEND_REPO, branch $BR = $HEADSHA [${SRC_BRANCH:-checked-out branch; staging expected}]$([[ $NDIRTY != 0 ]] && echo ", $NDIRTY uncommitted change(s) WILL be built")"
+  GST=$(git -C "$FRONTEND_REPO" status --porcelain --untracked-files=all 2>/dev/null || true)   # untracked non-ignored files are built too (COPY . .)
+  NDIRTY=0; NUNTR=0
+  if [[ -n $GST ]]; then NDIRTY=$(grep -c -v '^??' <<<"$GST" || true); NUNTR=$(grep -c '^??' <<<"$GST" || true); fi
+  log "plan frontend: working tree of $FRONTEND_REPO, branch $BR = $HEADSHA [${SRC_BRANCH:-checked-out branch; staging expected}]$([[ $NDIRTY != 0 || $NUNTR != 0 ]] && echo ", $NDIRTY uncommitted change(s) + $NUNTR untracked file(s) WILL be built")"
   if [[ -n $FE_BRANCH ]]; then
     [[ $BR == "$FE_BRANCH" ]] || die "checked-out branch is '$BR', but $SRC_BRANCH says '$FE_BRANCH'; nothing was changed"
   elif [[ $BR != staging ]]; then
