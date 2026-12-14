@@ -47,7 +47,6 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 FRONTEND_REPO=${FRONTEND_REPO:-$SCRIPT_DIR}          # the repo this script lives in
 BASE_DIR=${BASE_DIR:-$(dirname "$FRONTEND_REPO")}
 RB_LAYOUT=${RB_LAYOUT:-$BASE_DIR/stack/layout.env}
-IMG=resume-builder-frontend
 HEALTH_WAIT=${HEALTH_WAIT:-90}
 CTR_PREFIX=""; FE_A_PORT=3000; FE_B_PORT=3001; P=resume-builder
 if [[ -z ${FE_LAYOUT:-} ]]; then
@@ -75,6 +74,12 @@ case $FE_LAYOUT in
   *) echo "FE_LAYOUT must be stack or live" >&2; exit 1 ;;
 esac
 FE_A=${CTR_PREFIX}fe-a; FE_B=${CTR_PREFIX}fe-b
+# RB_IMAGE_PREFIX (env or layout.env, default resume-builder): image repo = <prefix>-frontend, also used by the compose files.
+# Only for isolated test stacks (a real promote/rollback there retags the test images, never the live ones); unset on the live server.
+RB_IMAGE_PREFIX=${RB_IMAGE_PREFIX:-resume-builder}
+[[ $RB_IMAGE_PREFIX =~ ^[a-z0-9][a-z0-9._/-]{0,100}$ ]] || { echo "ERROR: RB_IMAGE_PREFIX '$RB_IMAGE_PREFIX' is not a valid image name prefix" >&2; exit 1; }
+export RB_IMAGE_PREFIX
+IMG=$RB_IMAGE_PREFIX-frontend
 
 log() { echo "[$(TZ=Asia/Karachi date '+%F %T PKT')] $*"; }
 die() { log "ERROR: $*"; exit 1; }
@@ -285,7 +290,7 @@ if [[ $MODE == rollback ]]; then
   SRC=$(rollback_src)
   if [[ -z $SRC ]]; then
     log "no rollback point for $IMG (no :prev, no keep-rollback-* tag${ROLLBACK_TAG:+, no :$ROLLBACK_TAG}): nothing to roll back"
-    (( DRY )) && exit 0; exit 1
+    exit 1   # also in --dry-run: the same exit a real run has (BUG-1957)
   fi
   TGT=$(id_of "$IMG:$SRC"); CUR=$(id_of "$IMG:latest"); EXPECT_ID=$TGT
   if [[ -z $CUR ]]; then log "PRE-FLIGHT FAILED: no $IMG:latest: cannot save the image the rollback replaces; nothing was changed"; exit 1; fi
@@ -293,8 +298,8 @@ if [[ $MODE == rollback ]]; then
   if [[ $TGT == "$CUR" ]]; then log "$IMG:$SRC is already :latest, nothing to save"
   elif [[ $SRC == prev ]]; then save_point "keep-pre-rollback-$(TZ=Asia/Karachi date +%Y%m%d-%H%M%S)" "$CUR"; log "replaced :latest ${CUR:7:12} saved as keep-pre-rollback-* (:prev stays)"
   else save_point prev "$CUR"; log "replaced :latest ${CUR:7:12} saved as :prev"; fi
-  log "retag $IMG:$SRC (${TGT:7:12}) -> $IMG:latest"
-  run docker tag "$IMG:$SRC" "$IMG:latest"
+  log "retag $IMG:$SRC as resolved before the save = ${TGT:7:12} -> $IMG:latest"
+  run docker tag "$TGT" "$IMG:latest"   # by the id resolved BEFORE the :prev rotation (BUG-1956: :rollback-N moves during the save)
   verify_tag latest "$TGT"
 elif [[ $MODE == promote ]]; then
   TGT=$(id_of "$IMG:$PROMOTE_TAG"); CUR=$(id_of "$IMG:latest"); EXPECT_ID=$TGT
@@ -313,7 +318,7 @@ elif [[ $MODE == promote ]]; then
     [[ $ANS == yes ]] || die "not confirmed; nothing was changed"
   fi
   save_point prev "$CUR"; log "old :latest ${CUR:7:12} saved as :prev"          # rollback point first, verified; any failure aborts here
-  run docker tag "$IMG:$PROMOTE_TAG" "$IMG:latest"
+  run docker tag "$TGT" "$IMG:latest"   # by the id resolved before the :prev rotation
   verify_tag latest "$TGT"
 elif [[ $MODE == build ]]; then
   # Rollback point: the image A (container fe-a) is running right now.
