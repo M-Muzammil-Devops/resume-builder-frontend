@@ -875,6 +875,7 @@ export function LandingAurora({ rows, footer }: { rows?: LandingRows; footer?: R
                 <ul>
                   <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>Resume editor and templates</li>
                   <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>PDF download</li>
+                  <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>5 PDF exports/month</li>
                   <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>DOCX export</li>
                   <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>Share links that expire</li>
                   <li><span className={s.tick} aria-hidden="true"><Check size={12} /></span>ATS check</li>
