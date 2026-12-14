@@ -23,6 +23,7 @@
 #   ~/resume-builder-frontend/fe-deploy.sh --no-build    rolling restart on the existing :latest image
 #   ~/resume-builder-frontend/fe-deploy.sh --rollback [--to TAG]   retag :prev (or TAG, or else the newest keep-rollback-* tag) as
 #                                                        :latest, then rolling restart (no build)
+#   --no-cleanup  with any deploy: skip the post-deploy image cleanup and buildx prune (tests on a shared host)
 #   ~/resume-builder-frontend/fe-deploy.sh --cleanup-only [--dry-run]   only run the image/cache cleanup (or just print it)
 #   --dry-run with ANY mode prints every command the whole flow would run (tag, build, recreate A/B, cleanup) and changes nothing.
 # Rollback tags: each build shifts :rollback-1 -> :rollback-2, :prev -> :rollback-1, running -> :prev.
@@ -73,6 +74,7 @@ die() { log "ERROR: $*"; exit 1; }
 MODE=build
 DRY=0
 YES=0
+NO_CLEANUP=${NO_CLEANUP:-0}   # --no-cleanup: skip the post-deploy image cleanup + buildx prune (sandbox/test runs on a shared host)
 ROLLBACK_TAG=""
 FE_BRANCH=${FE_BRANCH:-}; SRC_BRANCH=${FE_BRANCH:+env FE_BRANCH}   # the branch you mean to deploy (default: staging is expected)
 while (( $# )); do
@@ -81,6 +83,7 @@ while (( $# )); do
     --no-build) MODE=nobuild ;;
     --rollback) MODE=rollback ;;
     --cleanup-only) MODE=cleanup ;;
+    --no-cleanup) NO_CLEANUP=1 ;;
     --dry-run) DRY=1 ;;
     --yes) YES=1 ;;
     --branch) (( $# )) || die "--branch needs a branch name"; FE_BRANCH=$1; SRC_BRANCH="flag --branch"; shift ;;
@@ -108,6 +111,14 @@ if (( DRY == 0 )); then
   LOCK=/tmp/fe-deploy.lock; if [[ $FE_LAYOUT == stack ]]; then mkdir -p "$STACK_DIR/run"; LOCK=$STACK_DIR/run/fe-deploy.lock; fi
   exec 9>"$LOCK"
   flock -n 9 || die "another fe-deploy.sh is already running"
+fi
+# stack layout: no deploy while an adoption is half done; the new frontends call the API through the nginx loopback listener
+if [[ $FE_LAYOUT == stack ]] && [[ $MODE != cleanup ]]; then
+  pending=$(rb_adopt_pending); [[ -z $pending ]] || die "an adoption was interrupted ($pending): run $BACKEND_DIR/deploy/stack/adopt.sh --layout $RB_LAYOUT --recover first"
+  if [[ $MODE != rollback ]] && ! rb_ssr_ready; then
+    if (( DRY )); then log "WARNING: SSR API listener $BACKEND_INTERNAL_URL/health does not answer (a real run would refuse)"
+    else die "SSR API listener $BACKEND_INTERNAL_URL/health does not answer: the new frontends would have no API for server-side calls. Install it: $BACKEND_DIR/deploy/stack/setup-server.sh --steps nginx-ssr"; fi
+  fi
 fi
 
 code() { curl -s -o /dev/null --max-time 5 -w '%{http_code}' "http://127.0.0.1:$1/" || true; }
@@ -283,6 +294,6 @@ docker ps --filter "name=^${CTR_PREFIX}fe-" --format '  {{.Names}}  {{.Image}}  
 
 # Both A and B passed their health checks (any failure exited above). No cleanup after --rollback.
 if [[ $MODE != rollback ]]; then
-  cleanup "$DRY" || warn "cleanup failed (deploy itself succeeded)"
+  if [[ $NO_CLEANUP == 1 ]]; then log "cleanup skipped (--no-cleanup)"; else cleanup "$DRY" || warn "cleanup failed (deploy itself succeeded)"; fi
 fi
 if (( DRY )); then log "DRY-RUN finished: nothing was changed, all pre-flight checks passed"; else log "deploy finished OK"; fi
