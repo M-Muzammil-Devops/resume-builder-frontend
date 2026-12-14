@@ -212,7 +212,8 @@ export function AuthSlider({ initialMode }: { initialMode: AuthMode }) {
             inert={isReg}
           >
             <div className={s.mav} aria-hidden>
-              <Image src="/auth/man.webp" alt="" width={540} height={1069} sizes="112px" className={s.mavImg} />
+              {/* BUG-1958: the visible avatar is the mobile LCP element, so load it eagerly with high priority. */}
+              <Image src="/auth/man.webp" alt="" width={540} height={1069} sizes="112px" className={s.mavImg} priority={initialMode === "login"} />
             </div>
             <LoginPanel onSwitch={() => go("register")} active={!isReg} />
           </section>
@@ -226,7 +227,7 @@ export function AuthSlider({ initialMode }: { initialMode: AuthMode }) {
             inert={!isReg}
           >
             <div className={s.mav} aria-hidden>
-              <Image src="/auth/boy.webp" alt="" width={689} height={886} sizes="112px" className={s.mavImg} />
+              <Image src="/auth/boy.webp" alt="" width={689} height={886} sizes="112px" className={s.mavImg} priority={initialMode === "register"} />
             </div>
             <RegisterPanel onSwitch={() => go("login")} active={isReg} />
           </section>
