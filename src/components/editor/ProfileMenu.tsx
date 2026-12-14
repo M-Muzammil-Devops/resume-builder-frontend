@@ -144,7 +144,7 @@ export function ProfileMenu({ beforeAccount }: { beforeAccount?: ReactNode } = {
       <button
         type="button"
         ref={menuBtn}
-        aria-label="Account menu"
+        aria-label={initials ? `${initials} – Account menu` : "Account menu"}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
@@ -158,7 +158,7 @@ export function ProfileMenu({ beforeAccount }: { beforeAccount?: ReactNode } = {
           }
         }}
         className={clsx(
-          "inline-flex h-[34px] w-[34px] items-center justify-center rounded-full bg-[#6366f1] text-[13px] font-extrabold text-white transition hover:bg-[#4f46e5]",
+          "inline-flex h-[34px] w-[34px] items-center justify-center rounded-full bg-[#4f46e5] text-[13px] font-extrabold text-white transition hover:bg-[#4338ca]",
           open && "ring-2 ring-white/60"
         )}
       >
@@ -243,8 +243,8 @@ export function ProfileMenu({ beforeAccount }: { beforeAccount?: ReactNode } = {
             <p id="upgrade-desc" className="mt-2 text-sm text-slate-600">Pro adds AI tools (job tailoring, rewrites and suggestions), custom domains, and unlimited resumes. Online checkout is not open yet. To ask about Pro, contact us. Your Free plan keeps working as it is.</p>
             {aiLabel && <p data-testid="upgrade-ai-allowance" className="mt-3 rounded-lg bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700">{aiLabel}</p>}
             <ul className="mt-4 space-y-2 text-sm">
-              <li>Free — PDF export with monthly plan limits, DOCX export, ATS checker, rule-based tips (no AI)</li>
-              <li>Pro — AI tools (30 runs a day), unlimited resumes, share expiry</li>
+              <li>Free — PDF export with monthly plan limits, DOCX export, share expiry, ATS checker, rule-based tips (no AI)</li>
+              <li>Pro — AI tools (30 runs a day), unlimited resumes</li>
             </ul>
             <Link href="/contact" data-primary className="auth-submit mt-5 block text-center" onClick={() => setUpgrade(false)}>
               Contact us about Pro

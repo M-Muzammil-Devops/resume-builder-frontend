@@ -3148,7 +3148,8 @@ html {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 6px;
-    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    /* BUG-1951: stay above the cookie banner while it is shown (--rb-consent-bottom is unset otherwise). */
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom) + var(--rb-consent-bottom, 0px));
     border-top: 1px solid #e3e6ea;
     background: #fff;
     flex-shrink: 0;
@@ -3264,7 +3265,7 @@ html {
   .editor-mobile-tab.is-active { background: #1e1b4b !important; color: #fff !important; }
   .editor-mobile-saved { flex: none; border-radius: 99px; background: #dcfce7; color: #166534; font-size: 11.5px; font-weight: 700; padding: 4px 9px; }
   .editor-mobile-saved.is-error { background: #fee2e2; color: #991b1b; }
-  .editor-mobile-bar { grid-template-columns: repeat(5, 1fr) !important; gap: 2px !important; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)) !important; }
+  .editor-mobile-bar { grid-template-columns: repeat(5, 1fr) !important; gap: 2px !important; padding: 4px 6px calc(4px + env(safe-area-inset-bottom) + var(--rb-consent-bottom, 0px)) !important; }
   .editor-mobile-bar > button { color: #1e1b4b !important; font-weight: 700 !important; }
   .editor-mobile-bar > button.is-active { background: #eef2ff; }
   .editor-zoom-bar { display: none !important; }

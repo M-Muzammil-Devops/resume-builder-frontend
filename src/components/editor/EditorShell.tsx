@@ -849,7 +849,7 @@ function FinalizeButton({ isComplete, completing, onClick, compact }: { isComple
       className={clsx(
         "inline-flex shrink-0 items-center gap-1 rounded-[9px] font-bold disabled:opacity-60",
         compact ? "px-3 py-1.5 text-[12.5px]" : "px-4 py-2 text-[13px]",
-        isComplete ? "bg-[#dcfce7] text-[#14532d]" : "bg-[#16a34a] text-white hover:bg-[#15803d]"
+        isComplete ? "bg-[#dcfce7] text-[#14532d]" : "bg-[#15803d] text-white hover:bg-[#166534]"
       )}
     >
       {isComplete && <CheckCircle2 size={14} aria-hidden="true" />}
