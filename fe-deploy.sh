@@ -13,7 +13,8 @@
 # If a step fails, the other container keeps serving and the script stops.
 #
 # Usage:
-#   ~/resume-builder-frontend/fe-deploy.sh               build current frontend checkout + rolling restart
+#   ~/resume-builder-frontend/fe-deploy.sh               build current frontend checkout (working tree of the checked-out branch;
+#                                                        run git -C ~/resume-builder-frontend pull first) + rolling restart
 #   ~/resume-builder-frontend/fe-deploy.sh --no-build    rolling restart on the existing :latest image
 #   ~/resume-builder-frontend/fe-deploy.sh --rollback [--to TAG]   retag :prev (or TAG, or else the newest keep-rollback-* tag) as
 #                                                        :latest, then rolling restart (no build)
@@ -22,7 +23,7 @@
 # Rollback tags: each build shifts :rollback-1 -> :rollback-2, :prev -> :rollback-1, running -> :prev.
 # AUTO CLEANUP (approved by Muhammad 2026-12-10): after BOTH A and B are healthy (build / --no-build
 # only, never after a failure or --rollback) old resume-builder-frontend images are removed by ID,
-# keeping :latest :prev :rollback-1 :rollback-2, every keep-* tag and every image used by any container; then the
+# keeping :latest :prev :rollback-1 :rollback-2, every keep-* and slim-* tag and every image used by any container; then the
 # buildx "devops" cache is trimmed to 2 GB. Cleanup errors are only warnings.
 # Old single-container script (fe-deploy.sh.bak-zdt-20261210045138): no longer in ~
 # =============================================================================
@@ -120,7 +121,7 @@ cleanup() {
   for t in latest prev rollback-1 rollback-2; do
     i=$(id_of "$IMG:$t"); [[ -n $i ]] && KEEP[$i]="${KEEP[$i]:+${KEEP[$i]} }$IMG:$t"
   done
-  for t in $(docker images --format '{{.Tag}}' "$IMG" 2>/dev/null | grep '^keep-' || true); do   # keep-* tags are never removed
+  for t in $(docker images --format '{{.Tag}}' "$IMG" 2>/dev/null | grep -E '^(keep|slim)-' || true); do   # keep-* and slim-* tags are never removed
     i=$(id_of "$IMG:$t"); [[ -n $i ]] && KEEP[$i]="${KEEP[$i]:+${KEEP[$i]} }$IMG:$t"
   done
   for c in $(docker ps -aq 2>/dev/null); do
