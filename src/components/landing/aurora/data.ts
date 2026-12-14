@@ -10,7 +10,7 @@ export const PHOTO_OPTIONS: Array<[PhotoFilter, string]> = [["all", "All"], ["ph
 export const COLUMN_OPTIONS: Array<[ColumnFilter, string]> = [["all", "All"], ["single", "Single"], ["double", "Double"]];
 
 export const FAQS = [
-  ["Is the free account enough to download a resume?", "Yes. You can make a resume, edit it, and download a PDF for free."],
+  ["Is the free account enough to download a resume?", "Yes. You can make a resume, edit it, and download up to 5 resume PDFs a month for free. Cover letters are not counted."],
   ["Will the preview match the PDF?", "Yes. The PDF is made from the same page you edit, in A4 or US Letter."],
   ["Does the AI rewrite my text by itself?", "No. AI only gives ideas. You choose Accept, Reject, or Retry."],
   ["Can I use it on a phone?", "Yes. The editor works on a small screen."],
