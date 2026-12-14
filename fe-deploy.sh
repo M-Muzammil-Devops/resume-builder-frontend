@@ -1,13 +1,16 @@
 #!/bin/bash
 # =============================================================================
 # fe-deploy.sh - ZERO-DOWNTIME rolling frontend deploy (2026-12-10)
-# Location: ~/resume-builder-frontend/fe-deploy.sh (committed in the frontend repo)
+# Location: <frontend checkout>/fe-deploy.sh (committed in the frontend repo; stack layout: <base>/frontend/fe-deploy.sh)
 #   Frontend A = compose service "frontend"   -> 127.0.0.1:3000, container fe-a
 #   Frontend B = compose service "frontend-b" -> 127.0.0.1:3001, container fe-b
 # Layout (detected, nothing to configure):
-#   setup   a server built by setup-server.sh: project "resume-builder", ~/cvotter-stack/{docker-compose.yml,.env,services.env}
-#   live    the original production server: when ~/zdt/docker-compose.zdt.yml and <backend>/deploy/docker-compose.prod.yml exist
-#           (override with FE_LAYOUT=setup|live)
+#   stack   the backend repo's layout (deploy/stack/setup-server.sh): <base>/stack/layout.env exists (<base> = the folder above
+#           this repo, or RB_LAYOUT=/path/layout.env). Project, paths, container names (fe-a/fe-b + CTR_PREFIX) and ports
+#           (FE_A_PORT/FE_B_PORT) come from layout.env; compose = <BACKEND_DIR>/deploy/stack/docker-compose.yml; every "up"
+#           goes through the backend's stack-lib.sh rb_up (never touches db/redis; checks their id+StartedAt before/after).
+#   live    the legacy production layout: when ~/zdt/docker-compose.zdt.yml and <backend>/deploy/docker-compose.prod.yml exist
+#           (override with FE_LAYOUT=stack|live). Kept only as the rollback path until adoption.
 #   nginx upstream rb_frontend balances both and retries the other one on error/502/503.
 # Steps: tag running image as :prev -> build :latest -> recreate A, wait 200 -> recreate B, wait 200.
 # If a step fails, the other container keeps serving and the script stops.
@@ -20,6 +23,7 @@
 #   ~/resume-builder-frontend/fe-deploy.sh --no-build    rolling restart on the existing :latest image
 #   ~/resume-builder-frontend/fe-deploy.sh --rollback [--to TAG]   retag :prev (or TAG, or else the newest keep-rollback-* tag) as
 #                                                        :latest, then rolling restart (no build)
+#   --no-cleanup  with any deploy: skip the post-deploy image cleanup and buildx prune (tests on a shared host)
 #   ~/resume-builder-frontend/fe-deploy.sh --cleanup-only [--dry-run]   only run the image/cache cleanup (or just print it)
 #   --dry-run with ANY mode prints every command the whole flow would run (tag, build, recreate A/B, cleanup) and changes nothing.
 # Rollback tags: each build shifts :rollback-1 -> :rollback-2, :prev -> :rollback-1, running -> :prev.
@@ -34,23 +38,35 @@ set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 FRONTEND_REPO=${FRONTEND_REPO:-$SCRIPT_DIR}          # the repo this script lives in
 BASE_DIR=${BASE_DIR:-$(dirname "$FRONTEND_REPO")}
-BACKEND_REPO=${BACKEND_REPO:-$BASE_DIR/resume-builder-backend}
-STACK_DIR=${STACK_DIR:-$BASE_DIR/cvotter-stack}
-P=resume-builder
+RB_LAYOUT=${RB_LAYOUT:-$BASE_DIR/stack/layout.env}
 IMG=resume-builder-frontend
 HEALTH_WAIT=${HEALTH_WAIT:-90}
-D=$BACKEND_REPO/deploy
-ZDT=${ZDT:-$BASE_DIR/zdt/docker-compose.zdt.yml}
+CTR_PREFIX=""; FE_A_PORT=3000; FE_B_PORT=3001; P=resume-builder
 if [[ -z ${FE_LAYOUT:-} ]]; then
-  if [[ -f $ZDT && -f $D/docker-compose.prod.yml ]]; then FE_LAYOUT=live; else FE_LAYOUT=setup; fi
+  if [[ -f $RB_LAYOUT ]]; then FE_LAYOUT=stack
+  elif [[ -f ${ZDT:-$BASE_DIR/zdt/docker-compose.zdt.yml} && -f ${BACKEND_REPO:-$BASE_DIR/resume-builder-backend}/deploy/docker-compose.prod.yml ]]; then FE_LAYOUT=live
+  else echo "ERROR: no layout: neither $RB_LAYOUT (run the backend's deploy/stack/setup-server.sh) nor the legacy ~/zdt layout" >&2; exit 1; fi
 fi
 case $FE_LAYOUT in
-  live)  C=(docker compose --project-name "$P" --project-directory "$D" --env-file "$BACKEND_REPO/.env" -f "$D/docker-compose.prod.yml" -f "$ZDT") ;;
-  setup) export STACK_DIR FRONTEND_DIR=$FRONTEND_REPO BACKEND_DIR=$BACKEND_REPO
-         ENV_FILE=${ENV_FILE:-$STACK_DIR/.env}; SERVICES_ENV=${SERVICES_ENV:-$STACK_DIR/services.env}
-         C=(docker compose --project-name "$P" --project-directory "$STACK_DIR" --env-file "$ENV_FILE" --env-file "$SERVICES_ENV" -f "$STACK_DIR/docker-compose.yml") ;;
-  *) echo "FE_LAYOUT must be setup or live" >&2; exit 1 ;;
+  stack)
+    # BACKEND_DIR comes from layout.env; the compose file and the db/redis guard live in the backend repo
+    BACKEND_DIR=$(awk -F= '$1=="BACKEND_DIR"{print $2}' "$RB_LAYOUT")
+    [[ -f $BACKEND_DIR/deploy/stack/stack-lib.sh ]] || { echo "ERROR: $BACKEND_DIR/deploy/stack/stack-lib.sh not found" >&2; exit 1; }
+    # shellcheck source=/dev/null
+    . "$BACKEND_DIR/deploy/stack/stack-lib.sh"
+    rb_load_layout "$RB_LAYOUT" || exit 1
+    [[ "$FRONTEND_DIR" -ef "$FRONTEND_REPO" ]] || echo "WARNING: layout FRONTEND_DIR=$FRONTEND_DIR is not this repo ($FRONTEND_REPO)" >&2
+    export FRONTEND_DIR=$FRONTEND_REPO
+    P=$RB_PROJECT
+    C=("${RB_C[@]}") ;;
+  live)
+    BACKEND_REPO=${BACKEND_REPO:-$BASE_DIR/resume-builder-backend}
+    D=$BACKEND_REPO/deploy
+    ZDT=${ZDT:-$BASE_DIR/zdt/docker-compose.zdt.yml}
+    C=(docker compose --project-name "$P" --project-directory "$D" --env-file "$BACKEND_REPO/.env" -f "$D/docker-compose.prod.yml" -f "$ZDT") ;;
+  *) echo "FE_LAYOUT must be stack or live" >&2; exit 1 ;;
 esac
+FE_A=${CTR_PREFIX}fe-a; FE_B=${CTR_PREFIX}fe-b
 
 log() { echo "[$(TZ=Asia/Karachi date '+%F %T PKT')] $*"; }
 die() { log "ERROR: $*"; exit 1; }
@@ -58,6 +74,7 @@ die() { log "ERROR: $*"; exit 1; }
 MODE=build
 DRY=0
 YES=0
+NO_CLEANUP=${NO_CLEANUP:-0}   # --no-cleanup: skip the post-deploy image cleanup + buildx prune (sandbox/test runs on a shared host)
 ROLLBACK_TAG=""
 FE_BRANCH=${FE_BRANCH:-}; SRC_BRANCH=${FE_BRANCH:+env FE_BRANCH}   # the branch you mean to deploy (default: staging is expected)
 while (( $# )); do
@@ -66,6 +83,7 @@ while (( $# )); do
     --no-build) MODE=nobuild ;;
     --rollback) MODE=rollback ;;
     --cleanup-only) MODE=cleanup ;;
+    --no-cleanup) NO_CLEANUP=1 ;;
     --dry-run) DRY=1 ;;
     --yes) YES=1 ;;
     --branch) (( $# )) || die "--branch needs a branch name"; FE_BRANCH=$1; SRC_BRANCH="flag --branch"; shift ;;
@@ -77,11 +95,30 @@ done
 
 # run: execute, or in --dry-run only print the command.
 run() { if (( DRY )); then log "DRY-RUN would run: $*"; else "$@"; fi; }
+# cup [--force-recreate] SERVICE: start/recreate one frontend. stack layout: guarded rb_up (never db/redis).
+cup() {
+  local fr=(); [[ $1 == --force-recreate ]] && { fr=(--force-recreate); shift; }
+  if [[ $FE_LAYOUT == stack ]]; then
+    if (( DRY )); then rb_up --dry "${fr[@]}" "$1" | while read -r l; do log "$l"; done; return 0; fi
+    rb_up "${fr[@]}" "$1"
+  else
+    run "${C[@]}" up -d --no-deps --no-build "${fr[@]}" "$1"
+  fi
+}
 
 # Only one deploy at a time.
 if (( DRY == 0 )); then
-  exec 9>/tmp/fe-deploy.lock
+  LOCK=/tmp/fe-deploy.lock; if [[ $FE_LAYOUT == stack ]]; then mkdir -p "$STACK_DIR/run"; LOCK=$STACK_DIR/run/fe-deploy.lock; fi
+  exec 9>"$LOCK"
   flock -n 9 || die "another fe-deploy.sh is already running"
+fi
+# stack layout: no deploy while an adoption is half done; the new frontends call the API through the nginx loopback listener
+if [[ $FE_LAYOUT == stack ]] && [[ $MODE != cleanup ]]; then
+  pending=$(rb_adopt_pending); [[ -z $pending ]] || die "an adoption or restore is unresolved ($pending): run $BACKEND_DIR/deploy/stack/adopt.sh --layout $RB_LAYOUT --recover first"
+  if [[ $MODE != rollback ]] && ! rb_ssr_ready; then
+    if (( DRY )); then log "WARNING: SSR API listener $BACKEND_INTERNAL_URL/health does not answer (a real run would refuse)"
+    else die "SSR API listener $BACKEND_INTERNAL_URL/health does not answer: the new frontends would have no API for server-side calls. Install it: $BACKEND_DIR/deploy/stack/setup-server.sh --steps nginx-ssr"; fi
+  fi
 fi
 
 code() { curl -s -o /dev/null --max-time 5 -w '%{http_code}' "http://127.0.0.1:$1/" || true; }
@@ -107,10 +144,10 @@ roll() { # service port other_port other_name
   local svc=$1 port=$2 oport=$3 oname=$4
   [[ $(code "$oport") == 200 ]] || die "$oname (:$oport) is not serving 200, refusing to restart $svc"
   log "recreating $svc (:$port) while $oname (:$oport) serves traffic"
-  run "${C[@]}" up -d --no-deps --no-build --force-recreate "$svc"
+  cup --force-recreate "$svc"
   if ! wait_200 "$port" "$svc"; then
     log "ABORT: $svc is unhealthy; $oname (:$oport) is still serving the site."
-    log "logs: docker logs --tail 100 $([[ $svc == frontend-b ]] && echo fe-b || echo fe-a)"
+    log "logs: docker logs --tail 100 $([[ $svc == frontend-b ]] && echo "$FE_B" || echo "$FE_A")"
     rollback_hint
     exit 1
   fi
@@ -140,7 +177,7 @@ cleanup() {
   local cands
   cands=$( { docker images --no-trunc -q "$IMG"
              docker images --no-trunc -q -f dangling=true \
-               -f label=com.docker.compose.project=resume-builder -f label=com.docker.compose.service=frontend
+               -f "label=com.docker.compose.project=$P" -f label=com.docker.compose.service=frontend
            } 2>/dev/null | sort -u )
   for i in $cands; do
     [[ -n ${KEEP[$i]+x} ]] && continue
@@ -172,7 +209,7 @@ if [[ $MODE == cleanup ]]; then
 fi
 
 log "mode=$MODE layout=$FE_LAYOUT$([[ $DRY == 1 ]] && echo ' (DRY RUN: nothing is changed)')"
-log "before: A=$(code 3000) B=$(code 3001)"
+log "before: A=$(code "$FE_A_PORT") B=$(code "$FE_B_PORT")"
 FAIL=0
 # captured first: "config --services | grep -q" fails at random under pipefail (grep exits early -> SIGPIPE in compose)
 SERVICES_DEFINED=""
@@ -201,8 +238,8 @@ if [[ $MODE == rollback ]]; then
   run docker tag "$IMG:$SRC" "$IMG:latest"
 elif [[ $MODE == build ]]; then
   # Rollback point: the image A (container fe-a) is running right now.
-  CUR=$(docker inspect -f '{{.Image}}' fe-a 2>/dev/null || id_of "$IMG:latest")
-  [[ -n $CUR ]] || { log "PRE-FLIGHT FAILED: no running fe-a and no $IMG:latest: no rollback point to save"; FAIL=1; }
+  CUR=$(docker inspect -f '{{.Image}}' "$FE_A" 2>/dev/null || id_of "$IMG:latest")
+  [[ -n $CUR ]] || { log "PRE-FLIGHT FAILED: no running $FE_A and no $IMG:latest: no rollback point to save"; FAIL=1; }
   [[ -f $FRONTEND_REPO/Dockerfile ]] || { log "PRE-FLIGHT FAILED: $FRONTEND_REPO/Dockerfile not found"; FAIL=1; }
   if (( FAIL )); then log "STOP: a pre-flight check failed (see PRE-FLIGHT FAILED above); nothing was changed$([[ $DRY == 1 ]] && echo ' (this is what a real run would do too)')"; exit 1; fi
   # Source = the working tree of the checked-out branch: show it, and guard against deploying the wrong checkout.
@@ -242,21 +279,21 @@ elif [[ $MODE == build ]]; then
 fi
 
 # B may be missing (e.g. after a full deploy.sh run, which removes it as an orphan): start it first.
-if [[ $(code 3001) != 200 ]]; then
-  log "frontend-b (:3001) is not serving; starting it first"
-  run "${C[@]}" up -d --no-deps --no-build frontend-b
-  wait_200 3001 frontend-b || { log "ABORT: frontend-b did not start; A untouched."; rollback_hint; exit 1; }
+if [[ $(code "$FE_B_PORT") != 200 ]]; then
+  log "frontend-b (:$FE_B_PORT) is not serving; starting it first"
+  cup frontend-b
+  wait_200 "$FE_B_PORT" frontend-b || { log "ABORT: frontend-b did not start; A untouched."; rollback_hint; exit 1; }
 fi
 
-roll frontend 3000 3001 frontend-b
+roll frontend "$FE_A_PORT" "$FE_B_PORT" frontend-b
 (( DRY )) || sleep 6   # let nginx's fail_timeout (5s) for A expire before B goes down
-roll frontend-b 3001 3000 frontend
+roll frontend-b "$FE_B_PORT" "$FE_A_PORT" frontend
 
-log "done: A=$(code 3000) B=$(code 3001), image $(docker image inspect -f '{{.Id}}' $IMG:latest | cut -c8-19)"
-docker ps --filter "name=^fe-" --format '  {{.Names}}  {{.Image}}  {{.Status}}'
+log "done: A=$(code "$FE_A_PORT") B=$(code "$FE_B_PORT"), image $(docker image inspect -f '{{.Id}}' $IMG:latest | cut -c8-19)"
+docker ps --filter "name=^${CTR_PREFIX}fe-" --format '  {{.Names}}  {{.Image}}  {{.Status}}'
 
 # Both A and B passed their health checks (any failure exited above). No cleanup after --rollback.
 if [[ $MODE != rollback ]]; then
-  cleanup "$DRY" || warn "cleanup failed (deploy itself succeeded)"
+  if [[ $NO_CLEANUP == 1 ]]; then log "cleanup skipped (--no-cleanup)"; else cleanup "$DRY" || warn "cleanup failed (deploy itself succeeded)"; fi
 fi
 if (( DRY )); then log "DRY-RUN finished: nothing was changed, all pre-flight checks passed"; else log "deploy finished OK"; fi
