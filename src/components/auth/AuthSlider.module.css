@@ -971,9 +971,11 @@
     display: none;
   }
 }
+/* BUG-1958: start at 0.01, not 0. Looks the same, but Chrome skips LCP candidates painted at opacity 0,
+   so the panel's heading/text were never counted and LCP waited for the late providers-gated button. */
 @keyframes auroraFade {
   from {
-    opacity: 0;
+    opacity: 0.01;
     translate: 0 6px;
   }
   to {
