@@ -22,7 +22,15 @@
 #                                real run asks you to type yes (or needs --yes)
 #   ~/resume-builder-frontend/fe-deploy.sh --no-build    rolling restart on the existing :latest image
 #   ~/resume-builder-frontend/fe-deploy.sh --rollback [--to TAG]   retag :prev (or TAG, or else the newest keep-rollback-* tag) as
-#                                                        :latest, then rolling restart (no build)
+#                                                        :latest, then rolling restart (no build). The image :latest is about to lose is
+#                                                        SAVED and verified first (as :prev; when going back TO :prev as keep-pre-rollback-<stamp>);
+#                                                        a save that cannot be verified aborts before anything is retagged.
+#   ~/resume-builder-frontend/fe-deploy.sh promote TAG [--yes]   (also --promote TAG) ship the EXACT, already tested image :TAG (e.g. rc-test),
+#                                                        no build: 1 pre-flight (:TAG and :latest exist) 2 save :latest as :prev (older :prev ->
+#                                                        rollback-1 -> rollback-2) and VERIFY :prev exists with the old :latest id (mismatch = abort
+#                                                        BEFORE :latest is touched) 3 retag :TAG -> :latest + verify 4 rolling restart B then A
+#                                                        5 verify fe-a/fe-b run the promoted id and answer 200. No cleanup afterwards.
+#                                                        ROLLBACK to the previous image: fe-deploy.sh --rollback   (= --rollback --to prev)
 #   --no-cleanup  with any deploy: skip the post-deploy image cleanup and buildx prune (tests on a shared host)
 #   ~/resume-builder-frontend/fe-deploy.sh --cleanup-only [--dry-run]   only run the image/cache cleanup (or just print it)
 #   --dry-run with ANY mode prints every command the whole flow would run (tag, build, recreate A/B, cleanup) and changes nothing.
@@ -75,23 +83,29 @@ MODE=build
 DRY=0
 YES=0
 NO_CLEANUP=${NO_CLEANUP:-0}   # --no-cleanup: skip the post-deploy image cleanup + buildx prune (sandbox/test runs on a shared host)
-ROLLBACK_TAG=""
+ROLLBACK_TAG=""; PROMOTE_TAG=""; EXPECT_ID=""   # EXPECT_ID: the id :latest will have after promote/rollback (shown by the dry-run verify lines)
+declare -A SIM_UP=()   # --dry-run: ports whose start+wait was only simulated; a later readiness check counts them as serving (BUG-1947)
 FE_BRANCH=${FE_BRANCH:-}; SRC_BRANCH=${FE_BRANCH:+env FE_BRANCH}   # the branch you mean to deploy (default: staging is expected)
 while (( $# )); do
   a=$1; shift
   case "$a" in
     --no-build) MODE=nobuild ;;
     --rollback) MODE=rollback ;;
+    promote|--promote) (( $# )) || die "promote needs a tag (e.g. promote rc-test)"; MODE=promote; PROMOTE_TAG=$1; shift ;;
     --cleanup-only) MODE=cleanup ;;
     --no-cleanup) NO_CLEANUP=1 ;;
     --dry-run) DRY=1 ;;
     --yes) YES=1 ;;
     --branch) (( $# )) || die "--branch needs a branch name"; FE_BRANCH=$1; SRC_BRANCH="flag --branch"; shift ;;
     --to) (( $# )) || die "--to needs a tag (e.g. keep-rollback-20261214)"; ROLLBACK_TAG=$1; shift ;;
-    *) die "unknown option $a (use --no-build, --rollback [--to TAG], --cleanup-only, --dry-run, --branch BR, --yes)" ;;
+    *) die "unknown option $a (use --no-build, --rollback [--to TAG], promote TAG, --cleanup-only, --dry-run, --branch BR, --yes)" ;;
   esac
 done
 [[ -z $ROLLBACK_TAG || $MODE == rollback ]] || die "--to only goes with --rollback"
+if [[ $MODE == promote ]]; then
+  [[ $PROMOTE_TAG =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || die "promote: '$PROMOTE_TAG' is not a valid image tag"
+  [[ $PROMOTE_TAG != latest ]] || die "promote: :latest is the destination, name the tag to ship (e.g. rc-test)"
+fi
 
 # run: execute, or in --dry-run only print the command.
 run() { if (( DRY )); then log "DRY-RUN would run: $*"; else "$@"; fi; }
@@ -123,9 +137,11 @@ fi
 
 code() { curl -s -o /dev/null --max-time 5 -w '%{http_code}' "http://127.0.0.1:$1/" || true; }
 
+# serving PORT: answers 200; in --dry-run a port whose start+wait was only simulated counts as serving, so the A/B roll steps show
+serving() { (( DRY )) && [[ -n ${SIM_UP[$1]:-} ]] && return 0; [[ $(code "$1") == 200 ]]; }
 wait_200() { # port name
   local port=$1 name=$2 t=0 c=""
-  if (( DRY )); then log "DRY-RUN: would wait up to ${HEALTH_WAIT}s for $name (:$port) to return 200"; return 0; fi
+  if (( DRY )); then SIM_UP[$port]=1; log "DRY-RUN: would wait up to ${HEALTH_WAIT}s for $name (:$port) to return 200 (simulated: healthy)"; return 0; fi
   while (( t < HEALTH_WAIT )); do
     c=$(code "$port")
     if [[ $c == 200 ]]; then log "$name (:$port) is healthy (200) after ${t}s"; return 0; fi
@@ -136,13 +152,12 @@ wait_200() { # port name
 }
 
 rollback_hint() {
-  log "ROLLBACK (old image): $FRONTEND_REPO/fe-deploy.sh --rollback"
-  log "  (= docker tag $IMG:prev $IMG:latest && $FRONTEND_REPO/fe-deploy.sh --no-build)"
+  log "ROLLBACK (old image): $FRONTEND_REPO/fe-deploy.sh --rollback   (retags :prev -> :latest after saving the current :latest, then rolls)"
 }
 
 roll() { # service port other_port other_name
   local svc=$1 port=$2 oport=$3 oname=$4
-  [[ $(code "$oport") == 200 ]] || die "$oname (:$oport) is not serving 200, refusing to restart $svc"
+  serving "$oport" || die "$oname (:$oport) is not serving 200, refusing to restart $svc"
   log "recreating $svc (:$port) while $oname (:$oport) serves traffic"
   cup --force-recreate "$svc"
   if ! wait_200 "$port" "$svc"; then
@@ -155,6 +170,44 @@ roll() { # service port other_port other_name
 
 id_of() { docker image inspect -f '{{.Id}}' "$1" 2>/dev/null || true; }
 warn() { log "WARNING: $*"; }
+
+# verify_tag TAG WANT_ID: the tag must exist and resolve to exactly WANT_ID, else abort (a dry run only reports the check)
+verify_tag() {
+  local t=$1 want=$2 got
+  if (( DRY )); then log "DRY-RUN would verify $IMG:$t exists and its image id == ${want:7:12}"; return 0; fi
+  got=$(id_of "$IMG:$t")
+  [[ -n $got && $got == "$want" ]] || die "VERIFY FAILED: $IMG:$t is '${got:7:12}' (missing or wrong), expected ${want:7:12}; aborting before anything else is changed"
+  log "verified $IMG:$t exists = ${got:7:12}"
+}
+# save_point NAME CUR_ID: tag CUR_ID as $IMG:NAME and VERIFY it. NAME=prev rotates the older :prev first (rollback-1, rollback-2).
+save_point() {
+  local name=$1 cur=$2 oldprev r1
+  if [[ $name == prev ]]; then
+    oldprev=$(id_of "$IMG:prev")
+    if [[ -n $oldprev && $oldprev != "$cur" ]]; then   # rotate: rollback-1 -> rollback-2, prev -> rollback-1
+      r1=$(id_of "$IMG:rollback-1")
+      [[ -n $r1 && $r1 != "$oldprev" ]] && run docker tag "$r1" "$IMG:rollback-2"
+      run docker tag "$oldprev" "$IMG:rollback-1"
+      log "rotated rollback tags: rollback-1=${oldprev:7:12} rollback-2=$(id_of "$IMG:rollback-2" | cut -c8-19)"
+    fi
+  fi
+  run docker tag "$cur" "$IMG:$name"
+  verify_tag "$name" "$cur"
+}
+# verify_rolled: fe-a and fe-b run the :latest image and answer 200 (promote / rollback)
+verify_rolled() {
+  local want c port
+  want=$(id_of "$IMG:latest"); (( DRY )) && want=${EXPECT_ID:-$want}   # dry-run: nothing was retagged, show the expected id
+  log "verify: fe-a and fe-b must run the :latest image id and answer 200"
+  for c in "$FE_A:$FE_A_PORT" "$FE_B:$FE_B_PORT"; do
+    port=${c##*:}; c=${c%:*}
+    if (( DRY )); then log "DRY-RUN would verify $c runs ${want:7:12} ($IMG:latest) and :$port answers 200"; continue; fi
+    if [[ $(docker inspect -f '{{.Image}}' "$c" 2>/dev/null || true) != "$want" ]]; then
+      log "VERIFY FAILED: $c does not run ${want:7:12}"; log "ABORT: ROLLBACK: $FRONTEND_REPO/fe-deploy.sh --rollback --to prev"; exit 1; fi
+    if [[ $(code "$port") != 200 ]]; then log "VERIFY FAILED: $c (:$port) does not answer 200"; log "ABORT: ROLLBACK: $FRONTEND_REPO/fe-deploy.sh --rollback --to prev"; exit 1; fi
+    log "verified $c runs ${want:7:12}, :$port 200"
+  done
+}
 
 # Delete old frontend images by exact ID (never prune -a / system prune / volumes), then trim the
 # buildx cache. Never fatal: every failure is a warning.
@@ -234,8 +287,34 @@ if [[ $MODE == rollback ]]; then
     log "no rollback point for $IMG (no :prev, no keep-rollback-* tag${ROLLBACK_TAG:+, no :$ROLLBACK_TAG}): nothing to roll back"
     (( DRY )) && exit 0; exit 1
   fi
-  log "retag $IMG:$SRC ($(id_of "$IMG:$SRC" | cut -c8-19)) -> $IMG:latest"
+  TGT=$(id_of "$IMG:$SRC"); CUR=$(id_of "$IMG:latest"); EXPECT_ID=$TGT
+  if [[ -z $CUR ]]; then log "PRE-FLIGHT FAILED: no $IMG:latest: cannot save the image the rollback replaces; nothing was changed"; exit 1; fi
+  # save the image :latest is about to lose (verified) BEFORE retagging: as :prev, or - going back TO :prev (which must stay) - keep-pre-rollback-<stamp>
+  if [[ $TGT == "$CUR" ]]; then log "$IMG:$SRC is already :latest, nothing to save"
+  elif [[ $SRC == prev ]]; then save_point "keep-pre-rollback-$(TZ=Asia/Karachi date +%Y%m%d-%H%M%S)" "$CUR"; log "replaced :latest ${CUR:7:12} saved as keep-pre-rollback-* (:prev stays)"
+  else save_point prev "$CUR"; log "replaced :latest ${CUR:7:12} saved as :prev"; fi
+  log "retag $IMG:$SRC (${TGT:7:12}) -> $IMG:latest"
   run docker tag "$IMG:$SRC" "$IMG:latest"
+  verify_tag latest "$TGT"
+elif [[ $MODE == promote ]]; then
+  TGT=$(id_of "$IMG:$PROMOTE_TAG"); CUR=$(id_of "$IMG:latest"); EXPECT_ID=$TGT
+  [[ -n $TGT ]] || { log "PRE-FLIGHT FAILED: $IMG has no :$PROMOTE_TAG: nothing to promote"; FAIL=1; }
+  [[ -n $CUR ]] || { log "PRE-FLIGHT FAILED: $IMG has no :latest: no rollback point can be saved"; FAIL=1; }
+  if (( FAIL )); then log "STOP: a pre-flight check failed (see above); nothing was changed$([[ $DRY == 1 ]] && echo ' (this is what a real run would do too)')"; exit 1; fi
+  [[ $TGT != "$CUR" ]] || die ":$PROMOTE_TAG is already :latest (${CUR:7:12}): nothing to promote (use --no-build to just re-roll)"
+  RUNID=$(docker inspect -f '{{.Image}}' "$FE_A" 2>/dev/null || true)
+  log "promote $IMG: :latest ${CUR:7:12} -> :$PROMOTE_TAG ${TGT:7:12} ($(docker image inspect -f '{{.Created}}' "$IMG:$PROMOTE_TAG" | cut -c1-16)Z)"
+  if [[ -n $RUNID && $RUNID != "$CUR" ]]; then log "WARNING: !!! running $FE_A (${RUNID:7:12}) is NOT the current :latest (${CUR:7:12}): :prev will hold :latest, not the running image"; fi
+  if (( DRY )); then log "WARNING: DRY-RUN: a real run would ask you to type yes here (or need --yes)"
+  elif (( YES )); then log "--yes given: continuing (promote)"
+  else
+    [[ -t 0 ]] || die "not confirmed: no terminal to ask; pass --yes. Nothing was changed."
+    read -r -p "Type yes to promote $IMG:$PROMOTE_TAG to :latest and roll fe-a/fe-b: " ANS
+    [[ $ANS == yes ]] || die "not confirmed; nothing was changed"
+  fi
+  save_point prev "$CUR"; log "old :latest ${CUR:7:12} saved as :prev"          # rollback point first, verified; any failure aborts here
+  run docker tag "$IMG:$PROMOTE_TAG" "$IMG:latest"
+  verify_tag latest "$TGT"
 elif [[ $MODE == build ]]; then
   # Rollback point: the image A (container fe-a) is running right now.
   CUR=$(docker inspect -f '{{.Image}}' "$FE_A" 2>/dev/null || id_of "$IMG:latest")
@@ -262,14 +341,7 @@ elif [[ $MODE == build ]]; then
       [[ $ANS == yes ]] || die "not confirmed; nothing was changed"
     fi
   fi
-  OLDPREV=$(id_of "$IMG:prev")
-  if [[ -n $OLDPREV && $OLDPREV != "$CUR" ]]; then   # rotate: rollback-1 -> rollback-2, prev -> rollback-1
-    R1=$(id_of "$IMG:rollback-1")
-    [[ -n $R1 && $R1 != "$OLDPREV" ]] && run docker tag "$R1" "$IMG:rollback-2"
-    run docker tag "$OLDPREV" "$IMG:rollback-1"
-    log "rotated rollback tags: rollback-1=${OLDPREV:7:12} rollback-2=$(id_of "$IMG:rollback-2" | cut -c8-19)"
-  fi
-  run docker tag "$CUR" "$IMG:prev"
+  save_point prev "$CUR"   # rotates the older :prev and VERIFIES :prev = the running image
   log "tagged current image ${CUR:7:12} as $IMG:prev"
   FE_GIT_SHA=$(git -C "$FRONTEND_REPO" rev-parse HEAD)
   export FE_GIT_SHA
@@ -279,7 +351,7 @@ elif [[ $MODE == build ]]; then
 fi
 
 # B may be missing (e.g. after a full deploy.sh run, which removes it as an orphan): start it first.
-if [[ $(code "$FE_B_PORT") != 200 ]]; then
+if ! serving "$FE_B_PORT"; then
   log "frontend-b (:$FE_B_PORT) is not serving; starting it first"
   cup frontend-b
   wait_200 "$FE_B_PORT" frontend-b || { log "ABORT: frontend-b did not start; A untouched."; rollback_hint; exit 1; }
@@ -289,11 +361,14 @@ roll frontend "$FE_A_PORT" "$FE_B_PORT" frontend-b
 (( DRY )) || sleep 6   # let nginx's fail_timeout (5s) for A expire before B goes down
 roll frontend-b "$FE_B_PORT" "$FE_A_PORT" frontend
 
+[[ $MODE == promote || $MODE == rollback ]] && verify_rolled
 log "done: A=$(code "$FE_A_PORT") B=$(code "$FE_B_PORT"), image $(docker image inspect -f '{{.Id}}' $IMG:latest | cut -c8-19)"
 docker ps --filter "name=^${CTR_PREFIX}fe-" --format '  {{.Names}}  {{.Image}}  {{.Status}}'
 
 # Both A and B passed their health checks (any failure exited above). No cleanup after --rollback.
-if [[ $MODE != rollback ]]; then
+if [[ $MODE == promote ]]; then
+  log "no image cleanup after promote (review with: $FRONTEND_REPO/fe-deploy.sh --cleanup-only --dry-run). ROLLBACK: $FRONTEND_REPO/fe-deploy.sh --rollback   (back to :prev)"
+elif [[ $MODE != rollback ]]; then
   if [[ $NO_CLEANUP == 1 ]]; then log "cleanup skipped (--no-cleanup)"; else cleanup "$DRY" || warn "cleanup failed (deploy itself succeeded)"; fi
 fi
 if (( DRY )); then log "DRY-RUN finished: nothing was changed, all pre-flight checks passed"; else log "deploy finished OK"; fi
