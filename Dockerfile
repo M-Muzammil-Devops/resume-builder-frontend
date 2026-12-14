@@ -67,7 +67,14 @@ COPY --from=build --chown=node:node /app/public ./public
 # Lifts Node's 5-minute request timeout so slow large file uploads are not cut off.
 COPY --from=build --chown=node:node /app/server-timeouts.cjs ./server-timeouts.cjs
 # No source maps in the runtime image (they are never served and only add size).
-RUN find . -name "*.map" -type f -delete
+# Slim 2: the wasm32 sharp fallback (~9 MB) is never used on linux-musl-x64 where the native binding exists.
+RUN find . -name "*.map" -type f -delete \
+ && rm -rf /app/node_modules/@img/sharp-wasm32 \
+ && test -d /app/node_modules/@img/sharp-linuxmusl-x64
+
+# Build revision (OCI label); the version.json inside the image carries the same SHA.
+ARG GIT_SHA=
+LABEL org.opencontainers.image.revision="${GIT_SHA}" org.opencontainers.image.title="cvotter-frontend" org.opencontainers.image.source="https://github.com/M-Muzammil-Devops/resume-builder-frontend"
 
 USER node
 EXPOSE 3000
