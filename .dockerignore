@@ -2,6 +2,7 @@
 .git
 .gitignore
 node_modules
+**/node_modules
 .next
 out
 dist
@@ -26,3 +27,6 @@ logs
 Dockerfile
 .dockerignore
 docker-compose*.yml
+
+# deploy script is not part of the image
+fe-deploy.sh
