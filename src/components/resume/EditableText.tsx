@@ -397,7 +397,8 @@ export function EditableText({
           className
         )}
         dir={direction}
-        style={{ ...style, direction, textAlign: direction === "rtl" ? "right" : style?.textAlign }}
+        // BUG-1925: plaintext lets each line (split by <br>) take its direction from its own first strong character.
+        style={{ ...style, direction, unicodeBidi: "plaintext", textAlign: direction === "rtl" ? "right" : style?.textAlign }}
         data-maxlength={readOnly ? undefined : maxLength}
         onBeforeInput={(e) => {
           // BUG-1402: typing stops at maxLength (same limit the API enforces).

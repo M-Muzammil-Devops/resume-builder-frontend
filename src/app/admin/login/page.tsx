@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useEffect, useState } from "react";
 import { Fingerprint, KeyRound, LockKeyhole, ShieldCheck } from "lucide-react";
 import { AuroraBrand, AuroraError, AuroraInput, AuroraPassword, AuroraSubmit } from "@/components/auth/AuroraFields";
-import { ApiError, apiFetch, getRefreshToken, getToken, refreshAdminCookie, setSession } from "@/lib/api";
+import { ApiError, apiFetch, getRefreshToken, getToken, markAdminCookie, refreshAdminCookie, setSession } from "@/lib/api";
 import { safeAdminNext } from "@/lib/adminSession";
 import { AuthFooter } from "@/components/auth/AuthFooter";
 import s from "@/components/auth/AuthSlider.module.css";
@@ -75,7 +75,8 @@ function AdminLoginForm() {
     if (!getToken() && !getRefreshToken()) return;
     let cancelled = false;
     apiFetch("/admin/me")
-      .then(() => refreshAdminCookie())
+      // This page opens when the console found no valid cookie, so always send the token here.
+      .then(() => refreshAdminCookie({ force: true }))
       .then((ok) => {
         if (!cancelled && ok) window.location.replace(next);
       })
@@ -109,6 +110,7 @@ function AdminLoginForm() {
         return;
       }
       setSession(res.token, res.refreshToken);
+      markAdminCookie(res.token); // the sign-in response already set the console cookie
       window.location.assign(next);
     } catch (err) {
       const code =

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPage, type LegalSection } from "@/components/site/LegalPage";
+import { EmailLink } from "@/components/site/EmailLink";
 import p from "@/components/site/pages.module.css";
 
 export const metadata: Metadata = {
@@ -27,7 +28,7 @@ const sections: LegalSection[] = [
         </p>
         <p>
           For privacy questions, email us at{" "}
-          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> or use our{" "}
+          <EmailLink email={CONTACT_EMAIL} /> or use our{" "}
           <Link href="/contact">contact form</Link>. We never sell your personal data.
         </p>
       </>
@@ -191,7 +192,7 @@ const sections: LegalSection[] = [
           You can <strong>delete your account</strong> at any time from{" "}
           <Link href="/user/settings">Settings</Link>. This removes your profile, resumes, cover letters and tracked
           jobs. If you cannot use the in-app option, email{" "}
-          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> and ask us to delete your account or data. We complete
+          <EmailLink email={CONTACT_EMAIL} /> and ask us to delete your account or data. We complete
           deletion within 30 days.
         </p>
         <p>
@@ -208,7 +209,7 @@ const sections: LegalSection[] = [
       <p>
         You can view and edit your data in your account at any time. Depending on where you live, you may also have the
         right to access, correct, export or restrict the use of your data, and to withdraw consent. To make a request,
-        email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> or use our{" "}
+        email <EmailLink email={CONTACT_EMAIL} /> or use our{" "}
         <Link href="/contact">contact form</Link>.
       </p>
     ),

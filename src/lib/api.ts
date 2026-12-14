@@ -26,12 +26,65 @@ export function setToken(token: string) {
  * BUG-1221: the /admin page guard cookie is HttpOnly and set by the API only for admins.
  * Call after the admin access token changes (login page bounce, console load).
  */
-export async function refreshAdminCookie(): Promise<boolean> {
+export async function refreshAdminCookie(opts: { force?: boolean } = {}): Promise<boolean> {
+  // BUG-1931: the cookie only mirrors the access token, so one call per token is enough. Calls for the
+  // same token share one request, and a token this tab already sent (e.g. the admin sign-in page just
+  // before it opened the console) is not sent again.
+  const token = getToken();
+  const key = token ? tokenKey(token) : null;
+  if (key && adminCookieFlight?.key === key) return adminCookieFlight.done;
+  if (key && !opts.force && readAdminCookieMark() === key) return true;
+  const done = apiFetch("/auth/admin/session", { method: "POST" }).then(
+    () => {
+      // apiFetch may have refreshed the token on the way; remember the token that was actually sent.
+      const sent = getToken();
+      if (sent) writeAdminCookieMark(tokenKey(sent));
+      return true;
+    },
+    () => false,
+  );
+  adminCookieFlight = key ? { key, done } : null;
+  void done.finally(() => {
+    if (adminCookieFlight?.done === done) adminCookieFlight = null;
+  });
+  return done;
+}
+
+/** Marks the admin cookie as already set for this token (the admin sign-in response sets it). */
+export function markAdminCookie(token: string) {
+  writeAdminCookieMark(tokenKey(token));
+}
+
+const ADMIN_COOKIE_MARK = "rb_admin_cookie_for";
+/** Only skip a resend right after one (e.g. sign-in page, then console); the API cookie lives 15 min. */
+const ADMIN_COOKIE_MARK_MS = 60_000;
+let adminCookieFlight: { key: string; done: Promise<boolean> } | null = null;
+
+/** Short non-reversible fingerprint of a token (FNV-1a), so the token itself is not copied anywhere. */
+function tokenKey(token: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < token.length; i++) {
+    h ^= token.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `${token.length}.${(h >>> 0).toString(36)}`;
+}
+
+function readAdminCookieMark(): string | null {
   try {
-    await apiFetch("/auth/admin/session", { method: "POST" });
-    return true;
+    const [key, at] = (window.sessionStorage.getItem(ADMIN_COOKIE_MARK) || "").split("|");
+    const age = Date.now() - Number(at);
+    return key && age >= 0 && age < ADMIN_COOKIE_MARK_MS ? key : null;
   } catch {
-    return false;
+    return null;
+  }
+}
+
+function writeAdminCookieMark(key: string) {
+  try {
+    window.sessionStorage.setItem(ADMIN_COOKIE_MARK, `${key}|${Date.now()}`);
+  } catch {
+    /* storage blocked: the next page load just asks again */
   }
 }
 
@@ -45,6 +98,11 @@ export function clearToken() {
   if (typeof window === "undefined") return;
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(REFRESH_KEY);
+  try {
+    sessionStorage.removeItem(ADMIN_COOKIE_MARK);
+  } catch {
+    /* storage blocked */
+  }
   window.dispatchEvent(new Event("rb-session-cleared"));
   // BUG-1731: saved Sign PDF signatures (rb_sigs:<user>) and the "remember" choice leave with the session.
   try {

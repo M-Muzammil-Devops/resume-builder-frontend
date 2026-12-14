@@ -51,11 +51,12 @@ export function LibraryGallery({ initialDept = "all" }: { initialDept?: string }
           {list.slice(0, shown).map((t) => (
             <li key={t.href}>
               <div className={s.card}>
-                <a className={s.preview} href={t.href} aria-label={`Preview ${t.title} resume template, ${LIB_LEVEL_LABEL[t.level]} level`}>
+                {/* BUG-1928: the accessible name starts with the visible card text (WCAG 2.5.3 label in name). */}
+                <a className={s.preview} href={t.href} aria-label={`${t.title}, ${t.fieldName} · ${LIB_LEVEL_LABEL[t.level]} · ${t.pages === 1 ? "1 page" : "2-3 pages"}. Preview resume template`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={t.thumb} alt={`${t.title} resume template preview: ${t.fieldName}, ${LIB_LEVEL_LABEL[t.level]} level`} width={340} height={481} loading="lazy" decoding="async" />
                   <span className={s.meta}>
-                    <b>{t.title}</b>
+                    <b>{t.title}</b>{" "}
                     <small>{t.fieldName} · {LIB_LEVEL_LABEL[t.level]} · {t.pages === 1 ? "1 page" : "2-3 pages"}</small>
                   </span>
                 </a>
