@@ -1,6 +1,8 @@
 /** Pure helpers for editor phase-4 behavior. No store or DOM. */
 
 const RTL_CHARS = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+/** First strongly-directional letter: Hebrew/Arabic-script (RTL) or any other letter (LTR). Digits and punctuation are neutral. */
+const FIRST_STRONG = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]|\p{L}/u;
 
 export const CHECK_TAILOR_INTRO_KEY = "rb_check_tailor_intro_seen";
 
@@ -15,7 +17,10 @@ export function textDirection(value: string): "rtl" | "ltr" {
   const plain = (value || "")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;|&#160;/gi, " ");
-  return RTL_CHARS.test(plain) ? "rtl" : "ltr";
+  // BUG-1925: like dir="auto", the first strong character decides. An English paragraph with a few
+  // Urdu words stays LTR (word order and full stops intact); text that starts in Urdu stays RTL.
+  const first = FIRST_STRONG.exec(plain)?.[0];
+  return first && RTL_CHARS.test(first) ? "rtl" : "ltr";
 }
 
 export function isBlankText(value: string): boolean {

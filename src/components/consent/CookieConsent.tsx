@@ -133,6 +133,8 @@ export function CookieConsent() {
     setModal(true);
   }
 
+  const wantsBanner = !consent && !modal;
+
   // Publish the banner size: compact (auth) pads the top; the default bar pads the footer so
   // legal links and mobile tool lists stay above it after a viewport resize (BUG-1802).
   useEffect(() => {
@@ -142,7 +144,12 @@ export function CookieConsent() {
       root.style.removeProperty(FOOT_VAR);
       root.removeAttribute("data-consent-banner");
     };
-    if (!bannerEl) { clear(); return; }
+    // BUG-1926: public/theme-init.js reserves the compact bar's room before first paint on sign-in pages.
+    // Keep that room until we know whether the banner shows, so the card does not jump up and back down.
+    if (!bannerEl) {
+      if (checked && !wantsBanner) clear();
+      return;
+    }
     let alive = true;
     const isCompact = bannerEl.classList.contains(s.compact);
     const sync = () => {
@@ -185,7 +192,7 @@ export function CookieConsent() {
       window.clearTimeout(later);
       clear();
     };
-  }, [bannerEl, compact]);
+  }, [bannerEl, compact, checked, wantsBanner]);
 
   if (silent || !checked) return null;
   const showBanner = !consent && !modal;
